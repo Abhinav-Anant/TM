@@ -105,7 +105,7 @@ app.use((err, req, res, next) => {
 });
 
 // Start Server
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 8000; // matches .env.example, the Vite proxy and deploy/nginx
 
 app.listen(PORT, async () => {
     try {

@@ -25,19 +25,21 @@ const getUser = async (req, res) => {
             .select("-password")
             .populate("memberships.department", "name");
 
-        const usersWithTaskCounts = [];
-        for (const user of users) {
-            const pendingTasks = await Task.countDocuments({ assignedTo: user._id, status: "To Do" });
-            const inProgressTasks = await Task.countDocuments({ assignedTo: user._id, status: "In Progress" });
-            const completedTasks = await Task.countDocuments({ assignedTo: user._id, status: "Completed" });
+        // One aggregate for every user's counts, instead of 3 queries per user.
+        const counts = await Task.aggregate([
+            { $match: { assignedTo: { $in: users.map((u) => u._id) }, status: { $in: ["To Do", "In Progress", "Completed"] } } },
+            { $unwind: "$assignedTo" },
+            { $group: { _id: { user: "$assignedTo", status: "$status" }, n: { $sum: 1 } } },
+        ]);
+        const countOf = (userId, status) =>
+            counts.find((c) => String(c._id.user) === String(userId) && c._id.status === status)?.n || 0;
 
-            usersWithTaskCounts.push({
-                ...user._doc,
-                pendingTasks,
-                inProgressTasks,
-                completedTasks,
-            });
-        }
+        const usersWithTaskCounts = users.map((user) => ({
+            ...user._doc,
+            pendingTasks: countOf(user._id, "To Do"),
+            inProgressTasks: countOf(user._id, "In Progress"),
+            completedTasks: countOf(user._id, "Completed"),
+        }));
 
         res.json(usersWithTaskCounts);
     } catch (error) {
