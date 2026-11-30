@@ -5,7 +5,7 @@
  */
 const assert = require("assert");
 
-const { buildFilters, buildSort, syncProgress, escapeRegex } = require("./controller/task.controller.js");
+const { buildFilters, buildSort, syncProgress, escapeRegex, applyTicks } = require("./controller/task.controller.js");
 const { addClient, push, connectionCount } = require("./utils/sse.js");
 const { normalizePhone } = require("./utils/phone.js");
 const { parseMembersCsv } = require("./utils/csv.js");
@@ -222,6 +222,34 @@ assert.strictEqual(escapeRegex("a+b(c)"), "a\\+b\\(c\\)");
 assert.deepStrictEqual(buildSort({ sortBy: "dueDate", sortOrder: "asc" }), { dueDate: 1 });
 assert.deepStrictEqual(buildSort({ sortBy: "$where" }), { createdAt: -1 }, "unknown sort falls back");
 assert.deepStrictEqual(buildSort({}), { createdAt: -1 });
+
+// --- checklist ticks: assignees flip `completed`, never rewrite the list ---
+{
+    const list = [{ _id: "a", text: "Draft", completed: false }, { _id: "b", text: "Send", completed: true }];
+    applyTicks(list, [
+        { _id: "a", text: "RENAMED", completed: true },
+        { _id: "b", completed: "yes" },          // anything but true is unticked
+        { _id: "zzz", text: "injected", completed: true },
+        { text: "no id", completed: true },
+        null,
+    ]);
+    assert.deepStrictEqual(list, [
+        { _id: "a", text: "Draft", completed: true },
+        { _id: "b", text: "Send", completed: false },
+    ], "only completed changes; text, extra and id-less items are ignored");
+
+    // Id-less items (older clients, e2e) apply by position - still only `completed`.
+    const positional = [{ _id: "a", text: "One", completed: false }, { _id: "b", text: "Two", completed: true }];
+    applyTicks(positional, [{ text: "x", completed: true }, { text: "y", completed: false }, { text: "extra", completed: true }]);
+    assert.deepStrictEqual(positional, [
+        { _id: "a", text: "One", completed: true },
+        { _id: "b", text: "Two", completed: false },
+    ], "positional ticks, no renames, no additions");
+
+    const untouched = [{ _id: "a", text: "Keep", completed: true }];
+    applyTicks(untouched, []);
+    assert.deepStrictEqual(untouched, [{ _id: "a", text: "Keep", completed: true }], "omitted items keep their state");
+}
 
 // --- progress -------------------------------------------------------------
 {

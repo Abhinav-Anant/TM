@@ -666,7 +666,20 @@ const updateTask = async (req, res) => {
         task.description = body.description || task.description;
         task.priority = body.priority || task.priority;
         task.category = body.category || task.category;
-        task.todoChecklist = body.todoChecklist || task.todoChecklist;
+        const statusBeforeEdit = task.status;
+        if (body.todoChecklist) {
+            if (!Array.isArray(body.todoChecklist)) {
+                return res.status(400).json({ message: "todoChecklist must be an array" });
+            }
+            task.todoChecklist = body.todoChecklist;
+            // A new or edited checklist must move progress/status with it, e.g. adding
+            // items to a Completed task reopens it instead of leaving it at 100%.
+            syncProgress(task, {
+                needsReview: task.requiresReview && !await canReview(req.user, task),
+                wasCompleted: statusBeforeEdit === "Completed",
+            });
+            logStatusChange(task, statusBeforeEdit, req.user);
+        }
         task.attachments = body.attachments || task.attachments;
         // Dates can be cleared by sending null / "", unlike text fields above.
         if ("dueDate" in body) task.dueDate = body.dueDate || null;
@@ -739,6 +752,7 @@ const updateTask = async (req, res) => {
         }
 
         const updatedTask = await task.save();
+        await afterStatusChange(task, statusBeforeEdit, req.user); // no-op unless the checklist edit moved status
 
         const currentAssignees = (updatedTask.assignedTo || []).map(String);
 
@@ -794,6 +808,18 @@ const syncProgress = (task, { needsReview = false, wasCompleted = false } = {}) 
     task.completedAt = task.status === "Completed" ? (task.completedAt || new Date()) : null;
 };
 
+/**
+ * Copies only `completed` from submitted items onto existing ones: matched by _id
+ * when given, else by position. Text, extra items and removals are ignored.
+ */
+const applyTicks = (checklist, submitted) => {
+    const byId = new Map(submitted.filter((i) => i && i._id).map((i) => [String(i._id), i.completed === true]));
+    checklist.forEach((item, idx) => {
+        if (byId.has(String(item._id))) item.completed = byId.get(String(item._id));
+        else if (submitted[idx] && !submitted[idx]._id) item.completed = submitted[idx].completed === true;
+    });
+};
+
 const updateTaskCheckList = async (req, res) => {
     try {
         const { todoChecklist } = req.body;
@@ -807,8 +833,15 @@ const updateTaskCheckList = async (req, res) => {
             return res.status(403).json({ message: "Not authorized to update checklist" });
         }
 
+        // Assignees tick boxes; they don't rewrite the list. Only `completed` is taken
+        // from the request, matched by item _id - text, additions and removals go
+        // through PUT /:id (admin/head).
+        if (!Array.isArray(todoChecklist)) {
+            return res.status(400).json({ message: "todoChecklist must be an array" });
+        }
+        applyTicks(task.todoChecklist, todoChecklist);
+
         const previousStatus = task.status;
-        task.todoChecklist = todoChecklist;
         syncProgress(task, {
             needsReview: task.requiresReview && !await canReview(req.user, task),
             wasCompleted: previousStatus === "Completed",
@@ -1046,5 +1079,5 @@ module.exports = {
     addComment, deleteComment,
     deleteTask,
     // exported for server/test.smoke.js
-    buildFilters, buildSort, syncProgress, escapeRegex,
+    buildFilters, buildSort, syncProgress, escapeRegex, applyTicks,
 };

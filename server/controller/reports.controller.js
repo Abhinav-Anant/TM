@@ -54,11 +54,12 @@ const exportTasksReport = async (req, res) => {
         res.setHeader('Content-Disposition', 'attachment; filename=tasks_report.xlsx');
 
         // Write the workbook to the response
-        workbook.xlsx.write(res).then(() => {
-            res.end();
-        });
+        // Awaited so a write failure lands in the catch below instead of an unhandled rejection.
+        await workbook.xlsx.write(res);
+        res.end();
 
     } catch (error) {
+        if (res.headersSent) return res.end(); // failed mid-download: can't switch to JSON now
         res.status(500).json({
             message: "Error exporting tasks",
             error: error.message
@@ -143,6 +144,7 @@ const exportUsersReport = async (req, res) => {
         res.end();
 
     } catch (error) {
+        if (res.headersSent) return res.end();
         res.status(500).json({
             message: "Error exporting users",
             error: error.message
