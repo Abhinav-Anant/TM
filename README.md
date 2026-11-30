@@ -30,7 +30,7 @@ A full-featured task management web application built with the **MERN stack** (M
 The Task Management application supports two distinct user roles with different capabilities:
 
 - **Users** can view assigned tasks and update their completion status
-- **Admins** can create, assign, and manage tasks with priority levels and deadlines (requires 5-digit PIN for registration)
+- **Admins** can create, assign, and manage tasks with priority levels and deadlines (requires the admin invite code for registration)
 
 ## 🚀 Key Features
 
@@ -46,7 +46,7 @@ The Task Management application supports two distinct user roles with different 
 - ⏰ **Priority & Deadlines:** Set task priorities and due dates
 - 🔄 **Status Management:** Update status for any task in the system
 - 👤 **User Management:** View all registered users and their task assignments
-- 🛡️ **Secure Registration:** Admin account creation requires a 5-digit PIN
+- 🛡️ **Secure Registration:** Admin account creation requires a secret invite code
 
 ## 🧑‍💻 Tech Stack
 
@@ -85,7 +85,7 @@ Create a `.env` file in the `/backend` directory:
 PORT=5000
 MONGO_URI=your_mongodb_connection_string
 JWT_SECRET=your_jwt_secret_key
-ADMIN_PIN=98935
+ADMIN_INVITE_TOKEN=a_long_random_secret   # e.g. openssl rand -hex 16 (see .env.example)
 NODE_ENV=development
 ```
 
@@ -114,7 +114,7 @@ The frontend application will run on `http://localhost:5173`
 4. Update task status as you progress
 
 ### For Admins:
-1. Register using the 5-digit PIN (default: 98935)
+1. Register using the admin invite code set in `ADMIN_INVITE_TOKEN` (10 wrong codes per IP lock it for 15 minutes)
 2. Login to access the admin dashboard
 3. Create new tasks and assign them to users
 4. Set priorities (Low, Medium, High) and deadlines
@@ -189,7 +189,7 @@ Task-Management/
 - **Password Encryption:** All passwords are hashed using bcryptjs
 - **JWT Authentication:** Secure token-based authentication system
 - **Role-Based Access Control:** Separate permissions for Users and Admins
-- **Admin PIN Verification:** Additional security layer for admin registration
+- **Admin Invite Code:** Secret code for admin registration, throttled against guessing
 - **Input Validation:** Server-side validation for all user inputs
 - **CORS Protection:** Cross-Origin Resource Sharing configuration
 
