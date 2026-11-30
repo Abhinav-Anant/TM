@@ -54,11 +54,24 @@ const registerUser = async (req, res) => {
             return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
         }
 
+        // Invite codes grant admin/head, so guessing is throttled like login: a wrong
+        // code is rejected (never silently downgraded to member) and counts as a failure.
+        const invited = typeof adminInviteToken === "string" && adminInviteToken !== "" &&
+            [process.env.ADMIN_INVITE_TOKEN, process.env.HEAD_INVITE_TOKEN].includes(adminInviteToken);
+        if (adminInviteToken) {
+            const inviteKey = `invite|${req.ip}`;
+            if (isThrottled(inviteKey)) {
+                return res.status(429).json({ message: "Too many invalid invite codes. Try again in a few minutes." });
+            }
+            if (!invited) {
+                recordFailure(inviteKey);
+                return res.status(403).json({ message: "Invalid invite code" });
+            }
+        }
+
         // Accounts are made by an admin (Team page). Open signup is opt-in; the
         // very first account bootstraps the deployment as its admin.
         const bootstrap = (await User.estimatedDocumentCount()) === 0;
-        const invited = typeof adminInviteToken === "string" && adminInviteToken !== "" &&
-            [process.env.ADMIN_INVITE_TOKEN, process.env.HEAD_INVITE_TOKEN].includes(adminInviteToken);
         if (!bootstrap && !invited && process.env.ALLOW_SIGNUP !== "true") {
             return res.status(403).json({ message: "Sign-up is closed. Ask an admin to create your account." });
         }

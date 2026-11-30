@@ -476,5 +476,20 @@ e@x.com,Eve,short
 
     assert.deepStrictEqual(MODULES, ["sales", "leads"]);
 
+    // Invite codes: a wrong one is rejected and throttled before any DB call.
+    {
+        const { registerUser } = require("./controller/auth.controller.js");
+        process.env.ADMIN_INVITE_TOKEN = "right-code";
+        const tryCode = async (code) => {
+            let status;
+            const res = { status(s) { status = s; return this; }, json() { return this; } };
+            await registerUser({ ip: "203.0.113.9", body: { name: "a", email: "a@b.c", password: "longenough123", adminInviteToken: code } }, res);
+            return status;
+        };
+        for (let i = 0; i < 10; i++) assert.strictEqual(await tryCode("00000"), 403, "wrong invite code is rejected");
+        assert.strictEqual(await tryCode("00000"), 429, "11th wrong invite code from one IP is throttled");
+        assert.strictEqual(await tryCode("right-code"), 429, "throttle holds even for the right code until the window ends");
+    }
+
     console.log("All smoke checks passed.");
 })();
