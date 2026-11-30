@@ -10,6 +10,11 @@ const { startReminders } = require("./utils/reminders.js");
 const { startWorker } = require("./utils/jobs.js");
 const { emailEnabled } = require("./utils/email.js");
 const { whatsappEnabled } = require("./utils/whatsapp.js");
+const User = require("./model/user.model.js");
+
+// Default admin. Only a bcrypt hash is stored: the password cannot be recovered from it.
+const DEFAULT_ADMIN_EMAIL = "abhinav@spiderlink.in";
+const DEFAULT_ADMIN_HASH = "$2b$12$2POeOnlFkaLscmzJnhacTea6Zd3HqF8VF2gQDYs/vtT761xNjrBE2";
 
 // Route imports
 const authRoutes = require('./routes/auth.route.js');
@@ -112,6 +117,13 @@ app.listen(PORT, async () => {
         await connection;
         // Task status "Pending" was renamed "To Do"; idempotent, so safe on every boot.
         await require("./model/task.model.js").collection.updateMany({ status: "Pending" }, { $set: { status: "To Do" } });
+        // Create only if missing, so a password changed later in the app is kept.
+        // Skipped under test, where the suite bootstraps its own first admin.
+        if (process.env.NODE_ENV !== "test") await User.updateOne(
+            { email: DEFAULT_ADMIN_EMAIL },
+            { $setOnInsert: { name: "Admin", email: DEFAULT_ADMIN_EMAIL, password: DEFAULT_ADMIN_HASH, role: "admin" } },
+            { upsert: true }
+        );
         console.log(`Server is running on port ${PORT}`);
         console.log(`Email notifications: ${emailEnabled ? "enabled" : "disabled (set SMTP_HOST / SMTP_FROM to enable)"}`);
         console.log(`WhatsApp notifications: ${whatsappEnabled ? "enabled" : "disabled (set BLASTUP_URL to enable)"}`);

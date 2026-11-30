@@ -44,7 +44,7 @@ const recordFailure = (key) => {
 // Register User
 const registerUser = async (req, res) => {
     try {
-        const { name, password, phone, adminInviteToken } = req.body;
+        const { name, password, phone } = req.body;
         // Strings only: an object here ({"$ne": null}) would reach the query as an operator.
         const email = req.body.email;
         if (typeof email !== "string" || typeof name !== "string" || typeof password !== "string") {
@@ -54,25 +54,11 @@ const registerUser = async (req, res) => {
             return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
         }
 
-        // Invite codes grant admin/head, so guessing is throttled like login: a wrong
-        // code is rejected (never silently downgraded to member) and counts as a failure.
-        const invited = typeof adminInviteToken === "string" && adminInviteToken !== "" &&
-            [process.env.ADMIN_INVITE_TOKEN, process.env.HEAD_INVITE_TOKEN].includes(adminInviteToken);
-        if (adminInviteToken) {
-            const inviteKey = `invite|${req.ip}`;
-            if (isThrottled(inviteKey)) {
-                return res.status(429).json({ message: "Too many invalid invite codes. Try again in a few minutes." });
-            }
-            if (!invited) {
-                recordFailure(inviteKey);
-                return res.status(403).json({ message: "Invalid invite code" });
-            }
-        }
-
-        // Accounts are made by an admin (Team page). Open signup is opt-in; the
-        // very first account bootstraps the deployment as its admin.
+        // Accounts, admins and heads included, are made by an admin (Team page).
+        // Open signup is opt-in and only ever makes members; the very first
+        // account on an empty database bootstraps the deployment as its admin.
         const bootstrap = (await User.estimatedDocumentCount()) === 0;
-        if (!bootstrap && !invited && process.env.ALLOW_SIGNUP !== "true") {
+        if (!bootstrap && process.env.ALLOW_SIGNUP !== "true") {
             return res.status(403).json({ message: "Sign-up is closed. Ask an admin to create your account." });
         }
 
@@ -82,15 +68,7 @@ const registerUser = async (req, res) => {
             return res.status(400).json({ message: "User already exists" });
         }
 
-        // Role assignment with invite token validation. The same form field carries
-        // either token; an unset env var must never match an empty submission.
-        let role = bootstrap ? "admin" : "member";
-        if (adminInviteToken && adminInviteToken === process.env.ADMIN_INVITE_TOKEN) {
-            role = "admin";
-        } else if (adminInviteToken && adminInviteToken === process.env.HEAD_INVITE_TOKEN) {
-            // A head starts with no department; an admin assigns them to one.
-            role = "head";
-        }
+        const role = bootstrap ? "admin" : "member";
 
         // Hash the password
         const salt = await bcrypt.genSalt(10);

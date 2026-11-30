@@ -14,7 +14,6 @@ const SignUp = () => {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [adminInviteToken, setAdminInviteToken] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const { updatedUser } = useContext(UserContext);
@@ -51,7 +50,6 @@ const SignUp = () => {
         name: fullName,
         email,
         password,
-        adminInviteToken
       });
       let account = response.data;
 
@@ -112,13 +110,6 @@ const SignUp = () => {
               onChange={({ target }) => setPassword(target.value)}
               placeholder="At least 8 characters"
               type="password"
-            />
-            <Input
-              label="Admin invite code"
-              value={adminInviteToken}
-              onChange={({ target }) => setAdminInviteToken(target.value)}
-              placeholder="Leave blank to join as a member"
-              type="text"
             />
           </div>
 

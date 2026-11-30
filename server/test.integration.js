@@ -17,8 +17,6 @@ const PORT = 4321;
 const BLASTUP_PORT = 4325;
 const BLASTUP_KEY = "e2e-gateway-key";
 const BASE = `http://127.0.0.1:${PORT}`;
-const ADMIN_TOKEN = "let-me-in";
-const HEAD_TOKEN = "lead-me-in";
 const UPLOAD_DIR = path.join(__dirname, "uploads");
 
 
@@ -275,8 +273,6 @@ const waitForServer = async () => {
             PORT: String(PORT),
             MONGO_URI: mongo.getUri("taskmanager_e2e"),
             JWT_SECRET: "e2e-secret",
-            ADMIN_INVITE_TOKEN: ADMIN_TOKEN,
-            HEAD_INVITE_TOKEN: HEAD_TOKEN,
             CLIENT_URL: "http://localhost:5173",
             BLASTUP_URL: `http://127.0.0.1:${BLASTUP_PORT}`,
             BLASTUP_API_KEY: BLASTUP_KEY,
@@ -317,19 +313,19 @@ const waitForServer = async () => {
 
         // ---------- accounts ----------
         const admin = (await call("POST", "/api/auth/register", {
-            body: { name: "Ada Admin", email: "admin@example.test", password: "pw123456", adminInviteToken: ADMIN_TOKEN },
+            body: { name: "Ada Admin", email: "admin@example.test", password: "pw123456" },
         })).body;
         const A0 = admin.token;
         // Accounts are admin-created now: sign-up is closed once the first admin exists.
-        const signUp = async ({ name, email, password, phone }) => {
-            const made = await call("POST", "/api/users", { token: A0, body: { name, email, password, phone, role: "member" } });
+        const signUp = async ({ name, email, password, phone, role = "member" }) => {
+            const made = await call("POST", "/api/users", { token: A0, body: { name, email, password, phone, role } });
             assert.strictEqual(made.status, 201, `create user failed: ${made.text}`);
             return (await call("POST", "/api/auth/login", { body: { email, password } })).body;
         };
         const member = (await signUp({ name: "Mo Member", email: "member@example.test", password: "pw123456", phone: "98765 43210" }));
         const outsider = (await signUp({ name: "Otto Outsider", email: "outsider@example.test", password: "pw123456" }));
 
-        assert.strictEqual(admin.role, "admin", "admin invite token should grant admin");
+        assert.strictEqual(admin.role, "admin", "the first account on an empty database is the admin");
         assert.strictEqual(member.role, "member");
         const A = admin.token, M = member.token, O = outsider.token;
 
@@ -772,10 +768,8 @@ const waitForServer = async () => {
             "duplicate department name is rejected"
         );
 
-        const headSales = (await call("POST", "/api/auth/register", {
-            body: { name: "Hana Head", email: "head@example.test", password: "pw123456", adminInviteToken: HEAD_TOKEN },
-        })).body;
-        assert.strictEqual(headSales.role, "head", "head invite token grants the head role");
+        const headSales = (await signUp({ name: "Hana Head", email: "head@example.test", password: "pw123456", role: "head" }));
+        assert.strictEqual(headSales.role, "head", "an admin can create a head");
         const H = headSales.token;
 
         const salesMember = (await signUp({ name: "Sam Sales", email: "sam@example.test", password: "pw123456" }));
@@ -794,9 +788,7 @@ const waitForServer = async () => {
         await call("POST", "/api/departments/" + eng._id + "/members", { token: A, body: { userId: engMember._id } });
 
         // One head per department.
-        const secondHead = (await call("POST", "/api/auth/register", {
-            body: { name: "Hugo Head", email: "hugo@example.test", password: "pw123456", adminInviteToken: HEAD_TOKEN },
-        })).body;
+        const secondHead = (await signUp({ name: "Hugo Head", email: "hugo@example.test", password: "pw123456", role: "head" }));
         assert.strictEqual(
             (await call("POST", "/api/departments/" + sales._id + "/members", { token: A, body: { userId: secondHead._id, head: true } })).status,
             409, "a department may only have one head"
@@ -1132,9 +1124,7 @@ const waitForServer = async () => {
         // Fresh actors: this block must not depend on departments earlier
         // blocks create and delete.
         const crm = (await call("POST", "/api/departments", { token: A, body: { name: "CRM" } })).body.department;
-        const crmHead = (await call("POST", "/api/auth/register", {
-            body: { name: "Hera Head", email: "crmhead@example.test", password: "pw123456", adminInviteToken: HEAD_TOKEN },
-        })).body;
+        const crmHead = (await signUp({ name: "Hera Head", email: "crmhead@example.test", password: "pw123456", role: "head" }));
         const rep = (await signUp({ name: "Ravi Rep", email: "rep@example.test", password: "pw123456", phone: "98765 11111" }));
         const rival = (await signUp({ name: "Rita Rival", email: "rival@example.test", password: "pw123456" }));
         for (const u of [crmHead, rep, rival]) {
@@ -1350,9 +1340,7 @@ const waitForServer = async () => {
         await call("PUT", "/api/departments/" + mkt._id, { token: A, body: { modules: ["leads"] } });
         // `walled` deliberately gets no modules at all.
 
-        const mktHead = (await call("POST", "/api/auth/register", {
-            body: { name: "Maya Marketing", email: "mkthead@example.test", password: "pw123456", adminInviteToken: HEAD_TOKEN },
-        })).body;
+        const mktHead = (await signUp({ name: "Maya Marketing", email: "mkthead@example.test", password: "pw123456", role: "head" }));
         const walledOff = (await signUp({ name: "Owen Outsider", email: "walledoff@example.test", password: "pw123456" }));
         const MH = mktHead.token, OU = walledOff.token;
 
@@ -1401,9 +1389,7 @@ const waitForServer = async () => {
             409, "joining the same department twice is refused");
 
         // One head per department still holds...
-        const spare = (await call("POST", "/api/auth/register", {
-            body: { name: "Sam Spare", email: "spare@example.test", password: "pw123456", adminInviteToken: HEAD_TOKEN },
-        })).body;
+        const spare = (await signUp({ name: "Sam Spare", email: "spare@example.test", password: "pw123456", role: "head" }));
         assert.strictEqual(
             (await call("POST", "/api/departments/" + mkt._id + "/members", { token: A, body: { userId: spare._id, head: true } })).status,
             409, "a department still cannot have two heads");
@@ -1559,14 +1545,14 @@ const waitForServer = async () => {
         assert.strictEqual((await mkProject(M, { name: "Sneaky" })).status, 403, "members cannot create projects");
         assert.strictEqual((await mkProject(undefined, { name: "Anon" })).status, 401);
 
-        const pjHead = await call("POST", "/api/auth/register", { body: { name: "Pia Head", email: "pia@example.test", password: "pw123456", adminInviteToken: HEAD_TOKEN } });
-        const PH = pjHead.body.token;
+        const pjHead = await signUp({ name: "Pia Head", email: "pia@example.test", password: "pw123456", role: "head" });
+        const PH = pjHead.token;
         const pjDeptA = (await call("POST", "/api/departments", { token: A, body: { name: "Projects A" } })).body;
         const pjDeptB = (await call("POST", "/api/departments", { token: A, body: { name: "Projects B" } })).body;
         const pjDeptAId = pjDeptA._id || pjDeptA.department?._id;
         const pjDeptBId = pjDeptB._id || pjDeptB.department?._id;
         assert.ok(pjDeptAId && pjDeptBId, "departments created");
-        await call("POST", `/api/departments/${pjDeptAId}/members`, { token: A, body: { userId: pjHead.body._id, head: true } });
+        await call("POST", `/api/departments/${pjDeptAId}/members`, { token: A, body: { userId: pjHead._id, head: true } });
         const pjMate = await signUp({ name: "Dee Mate", email: "dee@example.test", password: "pw123456" });
         await call("POST", `/api/departments/${pjDeptAId}/members`, { token: A, body: { userId: pjMate._id } });
 
@@ -1997,15 +1983,15 @@ const waitForServer = async () => {
         };
 
         // a small world with known numbers: one department, a head, two employees
-        const p7_head = await call("POST", "/api/auth/register", { body: { name: "Rhea Reports", email: "rhea@example.test", password: "pw123456", adminInviteToken: HEAD_TOKEN } });
-        const RH = p7_head.body.token;
+        const p7_head = await signUp({ name: "Rhea Reports", email: "rhea@example.test", password: "pw123456", role: "head" });
+        const RH = p7_head.token;
         const p7_dept = (await call("POST", "/api/departments", { token: A, body: { name: "Reports Dept" } })).body;
         const p7_deptId = p7_dept._id || p7_dept.department._id;
-        await call("POST", `/api/departments/${p7_deptId}/members`, { token: A, body: { userId: p7_head.body._id, head: true } });
+        await call("POST", `/api/departments/${p7_deptId}/members`, { token: A, body: { userId: p7_head._id, head: true } });
         const p7_e1 = await signUp({ name: "Eli One", email: "eli@example.test", password: "pw123456" });
         const p7_e2 = await signUp({ name: "Eva Two", email: "eva@example.test", password: "pw123456" });
         for (const e of [p7_e1, p7_e2]) await call("POST", `/api/departments/${p7_deptId}/members`, { token: A, body: { userId: e._id } });
-        const p7_project = (await call("POST", "/api/projects", { token: A, body: { name: "=HYPERLINK(\"http://evil.example\")", department: p7_deptId, manager: p7_head.body._id } })).body.project;
+        const p7_project = (await call("POST", "/api/projects", { token: A, body: { name: "=HYPERLINK(\"http://evil.example\")", department: p7_deptId, manager: p7_head._id } })).body.project;
 
         const p7_mk = (assignee, over) => mk({ assignedTo: [assignee._id], todoChecklist: [], ...over });
         const p7_t1 = await p7_mk(p7_e1, { title: "Done on time", dueDate: day(2), project: p7_project._id });
