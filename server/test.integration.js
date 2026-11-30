@@ -811,6 +811,20 @@ const waitForServer = async () => {
             "head cannot read another department's members"
         );
 
+        // The members list behind "Manage members" on /admin/departments.
+        const salesRoster = await call("GET", "/api/departments/" + sales._id + "/members", { token: A });
+        assert.strictEqual(salesRoster.status, 200, "admin can read a department roster");
+        assert.deepStrictEqual(
+            (salesRoster.body.members || []).map((m) => m.name),
+            ["Hana Head", "Sam Sales"],
+            "roster lists every member of the department"
+        );
+        assert.strictEqual(
+            (salesRoster.body.members.find((m) => m.name === "Hana Head").memberships || [])
+                .some((m) => String(m.department) === String(sales._id) && m.head),
+            true, "roster says who heads this department"
+        );
+
         // Assignment hierarchy.
         const headTask = await call("POST", "/api/tasks", {
             token: H, body: { title: "Head assigns in-dept", dueDate: day(3), assignedTo: [salesMember._id] },

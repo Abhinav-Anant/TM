@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
@@ -15,6 +15,7 @@ const ManageDepartments = () => {
   const [selected, setSelected] = useState(null); // { department, members }
   const [addUserId, setAddUserId] = useState('');
   const [asHead, setAsHead] = useState(false);
+  const membersRef = useRef(null);
 
   const loadDepartments = async () => {
     try {
@@ -136,6 +137,13 @@ const ManageDepartments = () => {
     loadUsers();
   }, []);
 
+  // The panel sits below the grid, so opening one department moves nothing on
+  // screen and the click reads as broken. Keyed on the id, not on `selected`,
+  // so the reloads after adding or removing someone leave the scroll alone.
+  useEffect(() => {
+    membersRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [selected?.department?._id]);
+
   // Anyone not already in the department being viewed.
   const selectedId = String(selected?.department?._id || '');
   const candidates = assignableUsers.filter(
@@ -241,7 +249,7 @@ const ManageDepartments = () => {
         )}
 
         {selected && (
-          <div className="enter-depth panel panel-raised p-6 mt-6">
+          <div ref={membersRef} className="enter-depth panel panel-raised p-6 mt-6">
             <h3 className="font-display text-lg text-beam">
               Members of {selected.department.name}
             </h3>
