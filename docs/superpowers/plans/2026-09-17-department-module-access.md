@@ -1318,7 +1318,7 @@ Expected: a per-department line for Sales and Marketing, then the migrated/skipp
 - [ ] **Step 4: Restart and verify**
 
 ```bash
-ssh taskmanager-prod "sudo systemctl restart taskmanager && sleep 3 && systemctl is-active taskmanager && curl -s -o /dev/null -w '%{http_code}\n' https://tm.leoprime.in"
+ssh taskmanager-prod "sudo systemctl restart taskmanager && sleep 3 && systemctl is-active taskmanager && curl -s -o /dev/null -w '%{http_code}\n' https://<new-server-domain>"
 ```
 
 Expected: `active` then `200`.
