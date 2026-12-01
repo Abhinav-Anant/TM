@@ -13,7 +13,8 @@ const StatCell = ({ label, count, status }) => (
 );
 
 // `whatsapp`: the number they linked, null if not linked, undefined to show nothing (non-admins).
-const UserCard = ({ userInfo, whatsapp }) => {
+// `email`: 'connected' | 'broken' | null for their own mailbox, undefined to show nothing.
+const UserCard = ({ userInfo, whatsapp, email }) => {
     const initial = (userInfo?.name || '?').trim().charAt(0).toUpperCase();
 
     return (
@@ -41,6 +42,14 @@ const UserCard = ({ userInfo, whatsapp }) => {
                     {whatsapp !== undefined && (
                         <span className={`chip shrink-0 ${whatsapp ? 'chip-done' : ''}`} title={whatsapp ? `WhatsApp linked as +${whatsapp}` : 'WhatsApp not linked'}>
                             {whatsapp ? 'WhatsApp' : 'No WhatsApp'}
+                        </span>
+                    )}
+                    {email !== undefined && (
+                        <span
+                            className={`chip shrink-0 ${email === 'connected' ? 'chip-done' : email === 'broken' ? 'chip-alert' : ''}`}
+                            title={email === 'connected' ? 'Sends from their own mailbox' : email === 'broken' ? 'Their mailbox password stopped working' : 'Mailbox not connected'}
+                        >
+                            {email === 'connected' ? 'Email' : email === 'broken' ? 'Email: reconnect' : 'No email'}
                         </span>
                     )}
                 </div>

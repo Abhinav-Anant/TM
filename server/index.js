@@ -30,6 +30,7 @@ const searchRoutes = require('./routes/search.route.js');
 const calendarRoutes = require('./routes/calendar.route.js');
 const savedFilterRoutes = require('./routes/savedFilter.route.js');
 const whatsappRoutes = require('./routes/whatsapp.route.js');
+const emailRoutes = require('./routes/email.route.js');
 
 const app = express();
 // Behind a local reverse proxy (nginx), take the client IP from X-Forwarded-For so the
@@ -78,6 +79,7 @@ app.use('/api/search', searchRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/saved-filters', savedFilterRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/email', emailRoutes);
 
 // Uploads are NOT served statically: /api/files/:id checks who is asking.
 
@@ -128,7 +130,7 @@ app.listen(PORT, async () => {
             { upsert: true }
         );
         console.log(`Server is running on port ${PORT}`);
-        console.log(`Email notifications: ${emailEnabled ? "enabled" : "disabled (set SMTP_HOST / SMTP_FROM to enable)"}`);
+        console.log(`Email notifications: personal mailboxes on; company mailbox ${emailEnabled ? "set" : "not set (SMTP_HOST / SMTP_FROM)"}`);
         console.log(`WhatsApp notifications: ${whatsappEnabled ? "enabled" : "disabled (set BLASTUP_URL to enable)"}`);
         startWorker();
         startReminders();

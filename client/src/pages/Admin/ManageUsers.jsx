@@ -17,6 +17,8 @@ const ManageUsers = () => {
   const [allUsers, setAllUsers] = useState([]);
   // Admin only: who has linked their own WhatsApp (null while unknown or when the server has no gateway).
   const [wa, setWa] = useState(null);
+  // Admin only: who has connected their own mailbox, { [userId]: 'connected' | 'broken' } (null while unknown).
+  const [mail, setMail] = useState(null);
   const [openSend, setOpenSend] = useState(false);
   const [openAdd, setOpenAdd] = useState(false);
   const [openImport, setOpenImport] = useState(false);
@@ -111,6 +113,9 @@ const ManageUsers = () => {
         linked: Object.fromEntries(data.users.filter((u) => u.linkedAs).map((u) => [u._id, u.linkedAs])),
       }))
       .catch(() => setWa(null));
+    axiosInstance.get(API_PATHS.EMAIL.ACCOUNTS)
+      .then(({ data }) => setMail(Object.fromEntries(data.users.map((u) => [u._id, u.mailbox]))))
+      .catch(() => setMail(null));
   }, [user?.role])
 
 
@@ -151,7 +156,7 @@ const ManageUsers = () => {
         {allUsers.length > 0 ? (
           <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-5'>
             {allUsers.map((member) => (
-              <UserCard key={member._id} userInfo={member} whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined} />
+              <UserCard key={member._id} userInfo={member} whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined} email={mail ? mail[member._id] || null : undefined} />
             ))}
           </div>
         ) : (

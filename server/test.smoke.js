@@ -504,5 +504,17 @@ e@x.com,Eve,short
 
     assert.deepStrictEqual(MODULES, ["sales", "leads"]);
 
+    // --- personal mailbox transports: TLS, login and timeouts are not optional ---
+    {
+        const { personalTransport } = require("./utils/email.js");
+        const t = await personalTransport({ host: "93.184.216.34", port: 587, secure: false }, "pw");
+        assert.strictEqual(t.options.requireTLS, true, "587 never sends the password without STARTTLS");
+        assert.strictEqual(t.options.forceAuth, true, "a server that asks for no login cannot pass the test");
+        assert.ok(t.options.greetingTimeout <= 10000 && t.options.connectionTimeout <= 10000, "a dead mailbox cannot hold the queue long");
+        for (const host of ["127.0.0.1", "10.1.2.3", "172.16.0.9", "192.168.1.5", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "::ffff:10.0.0.1", "localhost"]) {
+            await assert.rejects(personalTransport({ host, port: 587, secure: false }, "pw"), (e) => e.code === "EPRIVATE", `${host} is refused`);
+        }
+    }
+
     console.log("All smoke checks passed.");
 })();
