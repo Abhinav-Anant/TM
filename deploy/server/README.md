@@ -20,6 +20,7 @@ Open `https://<domain>` and create the first account: it becomes the admin.
 | Logs | `journalctl -u taskmanager -f` |
 | Restart after editing `.env` | `systemctl restart taskmanager` |
 | Also answer on `http://<server ip>` (DNS trouble) | re-run with `IP_ACCESS=true` (plain http; `IP_ACCESS=false` turns it off) |
+| Publish a new Android APK | from your PC: `scp task-manager.apk root@<server>:/opt/taskmanager/download/` (create the folder once with `mkdir -p`); served at `/download/task-manager.apk` |
 | Back up the database | `mongodump --db taskmanager --archive=/root/tm-$(date +%F).gz --gzip` |
 
 Uploaded files live in `/opt/taskmanager/server/uploads` (back these up too) unless `STORAGE_DRIVER=s3`.

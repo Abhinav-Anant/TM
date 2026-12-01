@@ -81,6 +81,9 @@ app.use('/api/whatsapp', whatsappRoutes);
 
 // Uploads are NOT served statically: /api/files/:id checks who is asking.
 
+// Android APK for the "Download the Android app" links: copied onto the server, not kept in git.
+app.use('/download', express.static(path.join(__dirname, '../download'), { fallthrough: false }));
+
 // Serve frontend (for Single Page App, e.g., React)
 app.use(express.static(path.join(__dirname, '../client/dist')));
 
