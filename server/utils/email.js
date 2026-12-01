@@ -5,16 +5,35 @@ const nodemailer = require('nodemailer');
 
 const emailEnabled = Boolean(process.env.SMTP_HOST && process.env.SMTP_FROM);
 
+// Personal mailboxes: each person can connect their own (My Profile) and the alerts they trigger go from it.
+// Defaults suit Stackmail, where the company's mail lives. Only mail ports may be saved, so nobody can point
+// the server at its own database or gateway.
+const PERSONAL_DEFAULTS = {
+    host: process.env.PERSONAL_SMTP_HOST || 'smtp.stackmail.com',
+    port: Number(process.env.PERSONAL_SMTP_PORT) || 465,
+    secure: (Number(process.env.PERSONAL_SMTP_PORT) || 465) === 465,
+};
+const PERSONAL_PORTS = (process.env.PERSONAL_SMTP_PORTS || '25,465,587,2525').split(',').map(Number).filter(Boolean);
+
+const transportFor = ({ host, port, secure, user, pass }) => nodemailer.createTransport({
+    host, port, secure,
+    auth: user ? { user, pass } : undefined,
+    connectionTimeout: 10000,
+    socketTimeout: 15000,
+});
+
+/** The mailbox refused the address / password (as opposed to being unreachable). */
+const isAuthError = (error) => error?.code === 'EAUTH' || error?.responseCode === 535;
+
 let transport = null;
 const getTransport = () => {
     if (!transport) {
-        transport = nodemailer.createTransport({
+        transport = transportFor({
             host: process.env.SMTP_HOST,
             port: Number(process.env.SMTP_PORT) || 587,
             secure: process.env.SMTP_SECURE === 'true',
-            auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
-            connectionTimeout: 10000,
-            socketTimeout: 15000,
+            user: process.env.SMTP_USER,
+            pass: process.env.SMTP_PASS,
         });
     }
     return transport;
@@ -30,4 +49,4 @@ const sendEmail = async ({ to, subject, text }) => {
     return true;
 };
 
-module.exports = { sendEmail, emailEnabled };
+module.exports = { sendEmail, emailEnabled, PERSONAL_DEFAULTS, PERSONAL_PORTS, transportFor, isAuthError };
