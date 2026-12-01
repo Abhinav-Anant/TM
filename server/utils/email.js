@@ -2,6 +2,8 @@
 // sent and nothing breaks. Works with any provider that speaks SMTP (Mailgun, SES, Resend's SMTP, a mail server).
 //   SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS, SMTP_SECURE=true (port 465), SMTP_FROM
 const nodemailer = require('nodemailer');
+const User = require('../model/user.model.js');
+const { open } = require('./secretBox.js');
 
 const emailEnabled = Boolean(process.env.SMTP_HOST && process.env.SMTP_FROM);
 
@@ -43,10 +45,32 @@ const getTransport = () => {
  * Sends one plain-text email. THROWS on failure: the caller is a queue job, and the queue
  * retries with backoff. Returns false only when email is not configured.
  */
-const sendEmail = async ({ to, subject, text }) => {
-    if (!emailEnabled || !to || !subject) return false;
+const sendEmail = async ({ to, subject, text, from }) => {
+    if (!to || !subject) return false;
+    if (from) return sendFromMailbox({ to, subject, text, from });
+    if (!emailEnabled) return false;
     await getTransport().sendMail({ from: process.env.SMTP_FROM, to, subject, text });
     return true;
+};
+
+/**
+ * Sends from user `from`'s own mailbox. "not-connected" when they have no working one; "auth-failed" when its
+ * login is refused, which also marks it broken so their profile asks them to reconnect. Other errors throw.
+ */
+const sendFromMailbox = async ({ to, subject, text, from }) => {
+    const sender = await User.findById(from).select('+mailPass name mailbox').lean();
+    const box = sender?.mailbox;
+    const pass = box && !box.broken && sender.mailPass && open(sender.mailPass);
+    if (!pass) return 'not-connected';
+    try {
+        await transportFor({ host: box.host, port: box.port, secure: box.secure, user: box.address, pass })
+            .sendMail({ from: { name: sender.name || box.address, address: box.address }, to, subject, text });
+        return true;
+    } catch (error) {
+        if (!isAuthError(error)) throw error;
+        await User.updateOne({ _id: from }, { $set: { 'mailbox.broken': true } });
+        return 'auth-failed';
+    }
 };
 
 module.exports = { sendEmail, emailEnabled, PERSONAL_DEFAULTS, PERSONAL_PORTS, transportFor, isAuthError };

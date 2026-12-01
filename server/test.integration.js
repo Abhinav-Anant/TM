@@ -2315,6 +2315,40 @@ const waitForServer = async () => {
         assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box })).status, 200);
         pass("Email mailbox per person", "save & test (wrong password / bad port refused, nothing stored), disconnect, admin view, password never returned");
 
+        // sending: Hank (Meg's head) and Ari (admin) opt into "completed" by email
+        for (const u of [p9_hank, p9_ari]) {
+            await call("PUT", "/api/notifications/preferences", { token: u.token, body: { events: { completed: { email: true } } } });
+        }
+        const p10_got = (to, title) => waitFor(() => smtp.mails.find((m) => m.to.includes(to) && m.subject.includes(title)));
+        const p10_t = (await call("POST", "/api/tasks", { token: p9_hank.token, body: { title: "Drain survey", assignedTo: [p9_meg.id], dueDate: day(2) } })).body.task;
+        await call("PUT", `/api/tasks/${p10_t._id}/status`, { token: p9_meg.token, body: { status: "Completed" } });
+
+        const p10_toHead = await p10_got("hank@e2e.test", "Drain survey");
+        assert.strictEqual(p10_toHead.authUser, "meg@leoprime.test", "member -> head, from the member's own mailbox");
+        assert.strictEqual(p10_toHead.from, "meg@leoprime.test");
+        const p10_toAdmin = await p10_got("ari@e2e.test", "Drain survey");
+        assert.strictEqual(p10_toAdmin.authUser, null, "a member's mailbox never emails the admins; the company mailbox does");
+
+        // the password is nowhere in the database in plain text (users, notifications, the job queue...)
+        const { MongoClient } = require("mongodb"); // ships with mongoose
+        const p10_db = await MongoClient.connect(mongo.getUri());
+        const p10_store = p10_db.db("taskmanager_e2e");
+        for (const { name } of await p10_store.listCollections().toArray()) {
+            const docs = await p10_store.collection(name).find().toArray();
+            assert.ok(!JSON.stringify(docs).includes("mailpw"), `no plain-text password in ${name}`);
+        }
+        await p10_db.close();
+
+        // her password changes at the provider: the alert still lands, from the company mailbox, and her card says so
+        smtp.rejects.add("meg@leoprime.test");
+        await call("PUT", `/api/tasks/${p10_t._id}/status`, { token: p9_meg.token, body: { status: "In Progress" } });
+        await call("PUT", `/api/tasks/${p10_t._id}/status`, { token: p9_meg.token, body: { status: "Completed" } });
+        const p10_after = await waitFor(() => smtp.mails.filter((m) => m.to.includes("hank@e2e.test") && m.subject.includes("Drain survey"))[1]);
+        assert.strictEqual(p10_after.authUser, null, "fell back to the company mailbox");
+        assert.strictEqual((await p10_me(p9_meg)).mailbox.status, "broken");
+        smtp.rejects.delete("meg@leoprime.test");
+        pass("Email per person", "member->head from own mailbox, admin via company, no password in the queue, auth-failure fallback");
+
         console.log("\n  FEATURE VERIFICATION\n  " + "=".repeat(74));
         results.forEach((r) => console.log(`  [PASS] ${r.feature.padEnd(28)} ${r.detail}`));
         console.log("  " + "=".repeat(74));

@@ -3,7 +3,6 @@ const User = require('../model/user.model.js');
 const { addClient } = require('../utils/sse.js');
 const { describe, mergePrefs } = require('../utils/notificationPrefs.js');
 const { whatsappEnabled } = require('../utils/whatsapp.js');
-const { emailEnabled } = require('../utils/email.js');
 const { isPushToken } = require('../utils/push.js');
 
 const HEARTBEAT_MS = 25000;
@@ -84,7 +83,7 @@ const prefsReply = (user) => ({
     availability: {
         // "configured" is the server's side, the rest is theirs: a switch with nothing behind it should say so.
         whatsapp: { configured: whatsappEnabled, hasPhone: Boolean(user.phone) },
-        email: { configured: emailEnabled },
+        email: { configured: true }, // personal mailboxes always work; the company one is optional
         push: { devices: (user.pushTokens || []).length },
     },
 });

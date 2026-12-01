@@ -28,15 +28,19 @@ registerJob("whatsapp", async ({ to, text, from }) => {
     if (result === "not-linked" && from && companyNumber) result = await sendWhatsApp({ to, text });
     if (result === "failed") throw new Error("WhatsApp gateway unreachable or rejected the message");
 });
-registerJob("email", async (payload) => { await sendEmail(payload); });
+registerJob("email", async (payload) => {
+    const result = await sendEmail(payload);
+    // The sender's mailbox is gone or its login was refused: the company mailbox carries it, if there is one.
+    if (payload.from && (result === "not-connected" || result === "auth-failed")) await sendEmail({ ...payload, from: null });
+});
 registerJob("push", async (payload) => { await sendPush(payload); });
 
 /**
- * Who may get a WhatsApp from this person's own phone: up the chain and down to their own people.
+ * Who may hear from this person's own phone or mailbox: up the chain and down to their own people.
  * A member reaches their department heads; a head reaches the admins and the departments they lead;
- * an admin reaches anyone (null). Everyone else on an alert hears from the company number, if any.
+ * an admin reaches anyone (null). Everyone else on an alert hears from the company number / mailbox, if any.
  */
-const whatsappReach = async (sender) => {
+const personalReach = async (sender) => {
     if (sender.role === "admin") return null;
     const ids = await departmentHeadsOf([sender._id]);
     const headed = headedDepartmentIds(sender);
@@ -94,14 +98,16 @@ const notify = async ({ userIds, actor, type, title, message = "", task, event }
     // Everything below is best-effort and off the request path: a missing phone, an unset SMTP host or a
     // dead gateway degrades reach, never delivery of the in-app alert that already landed.
     const link = task ? `${CLIENT_URL}/user/task-details/${task}` : CLIENT_URL;
-    // WhatsApp goes from the actor's own linked phone where whatsappReach allows, else the company number.
-    const sender = whatsappEnabled && actorId
-        ? await User.findById(actorId).select("role memberships waPhone").lean()
-        : null;
-    const reach = sender?.waPhone ? await whatsappReach(sender) : undefined;
+    // WhatsApp and email go from the actor's own phone / mailbox where personalReach allows, else the company's.
+    const sender = actorId ? await User.findById(actorId).select("role memberships waPhone mailbox").lean() : null;
+    const phoneOn = Boolean(whatsappEnabled && sender?.waPhone);
+    const mailboxOn = Boolean(sender?.mailbox && !sender.mailbox.broken);
+    const reach = phoneOn || mailboxOn ? await personalReach(sender) : undefined;
+    const reaches = (user) => reach !== undefined && (reach === null || reach.has(String(user._id)));
     const jobs = [];
     for (const user of users) {
-        const from = reach !== undefined && (reach === null || reach.has(String(user._id))) ? String(sender._id) : null;
+        const from = phoneOn && reaches(user) ? String(sender._id) : null;
+        const mailFrom = mailboxOn && reaches(user) ? String(sender._id) : null;
         if (whatsappEnabled && (from || companyNumber) && user.phone && wants(user, ev, "whatsapp")) {
             jobs.push(enqueue("whatsapp", {
                 to: user.phone,
@@ -109,8 +115,9 @@ const notify = async ({ userIds, actor, type, title, message = "", task, event }
                 text: `*${title}*\n\nHi ${user.name},\n${message}` + (link ? `\n\n${link}` : ""),
             }));
         }
-        if (emailEnabled && user.email && wants(user, ev, "email")) {
+        if ((mailFrom || emailEnabled) && user.email && wants(user, ev, "email")) {
             jobs.push(enqueue("email", {
+                from: mailFrom,
                 to: user.email,
                 subject: title,
                 text: `Hi ${user.name},\n\n${message}` + (link ? `\n\nOpen the task: ${link}` : ""),

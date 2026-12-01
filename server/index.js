@@ -130,7 +130,7 @@ app.listen(PORT, async () => {
             { upsert: true }
         );
         console.log(`Server is running on port ${PORT}`);
-        console.log(`Email notifications: ${emailEnabled ? "enabled" : "disabled (set SMTP_HOST / SMTP_FROM to enable)"}`);
+        console.log(`Email notifications: personal mailboxes on; company mailbox ${emailEnabled ? "set" : "not set (SMTP_HOST / SMTP_FROM)"}`);
         console.log(`WhatsApp notifications: ${whatsappEnabled ? "enabled" : "disabled (set BLASTUP_URL to enable)"}`);
         startWorker();
         startReminders();
