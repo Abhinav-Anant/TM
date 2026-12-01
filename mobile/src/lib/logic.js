@@ -121,3 +121,7 @@ export const reportRange = (preset, now = new Date()) => {
 export const cellText = (value) => (value === null || value === undefined ? '\u2014' : String(value));
 
 export const reportFileName = (kind, format, range) => `${kind}-report-${range.from}-to-${range.to}.${format}`;
+
+/** Why an export cannot run here, or null. The browser build has no file system even when it has Web Share. */
+export const exportBlockedReason = (os, sharingAvailable) =>
+    (os === 'web' || !sharingAvailable ? 'Sharing is not available on this device.' : null);

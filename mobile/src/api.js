@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { exportBlockedReason } from './lib/logic';
 
 // Point this at your server: EXPO_PUBLIC_API_URL in .env, or `extra.apiUrl` in app.json.
 // A physical device cannot reach "localhost" - use your machine's LAN IP.
@@ -101,7 +102,8 @@ export const uploadAndAttach = async (taskId, asset) => {
  * Throws an Error with a readable message on any failure; a 401 also signs the user out.
  */
 export const downloadAndShare = async (path, params, fileName) => {
-    if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
+    const blocked = exportBlockedReason(Platform.OS, Platform.OS !== 'web' && await Sharing.isAvailableAsync());
+    if (blocked) throw new Error(blocked);
     const token = await AsyncStorage.getItem(TOKEN_KEY);
     const query = new URLSearchParams(params).toString();
     const target = `${FileSystem.cacheDirectory}${fileName}`;

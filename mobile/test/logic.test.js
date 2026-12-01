@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import {
     toDayText, parseDay, quickDays, tabParams, formatMinutes, parseDuration, monthGrid, itemsByDay,
     mentionSuggestions, applyMention, mentionIds, fileLabel, fileId, isImageName,
-    REPORT_KINDS, RANGE_PRESETS, reportRange, cellText, reportFileName,
+    REPORT_KINDS, RANGE_PRESETS, reportRange, cellText, reportFileName, exportBlockedReason,
 } from '../src/lib/logic.js';
 
 // --- dates ------------------------------------------------------------------
@@ -100,5 +100,9 @@ assert.strictEqual(cellText('Sales'), 'Sales');
 assert.strictEqual(reportFileName('tasks', 'csv', { from: '2026-11-02', to: '2026-12-01' }), 'tasks-report-2026-11-02-to-2026-12-01.csv');
 assert.strictEqual(REPORT_KINDS.length, 4);
 assert.strictEqual(RANGE_PRESETS[1][0], '30');
+
+assert.strictEqual(exportBlockedReason('web', true), 'Sharing is not available on this device.', 'browsers with Web Share still cannot download files');
+assert.strictEqual(exportBlockedReason('android', false), 'Sharing is not available on this device.');
+assert.strictEqual(exportBlockedReason('android', true), null);
 
 console.log('Mobile logic checks passed.');
