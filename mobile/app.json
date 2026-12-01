@@ -25,7 +25,7 @@
       "bundler": "metro"
     },
     "extra": {
-      "apiUrl": "https://43-229-72-9.sslip.io"
+      "apiUrl": "https://tm.leoprime.in"
     },
     "plugins": [
       "expo-asset",

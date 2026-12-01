@@ -17,7 +17,7 @@ Then press `a` (Android), `i` (iOS) or scan the QR code with Expo Go.
 The app reads the API base URL from, in order:
 
 1. `EXPO_PUBLIC_API_URL` environment variable
-2. `expo.extra.apiUrl` in `app.json` (the production server, `https://43-229-72-9.sslip.io`)
+2. `expo.extra.apiUrl` in `app.json` (the production server, `https://tm.leoprime.in`)
 3. `http://localhost:8000`
 
 A physical device cannot reach `localhost` - use your machine's LAN IP:
