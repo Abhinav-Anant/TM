@@ -25,7 +25,7 @@
       "bundler": "metro"
     },
     "extra": {
-      "apiUrl": "http://localhost:8000"
+      "apiUrl": "https://43-229-72-9.sslip.io"
     },
     "plugins": [
       "expo-asset",

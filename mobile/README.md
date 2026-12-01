@@ -17,7 +17,7 @@ Then press `a` (Android), `i` (iOS) or scan the QR code with Expo Go.
 The app reads the API base URL from, in order:
 
 1. `EXPO_PUBLIC_API_URL` environment variable
-2. `expo.extra.apiUrl` in `app.json`
+2. `expo.extra.apiUrl` in `app.json` (the production server, `https://43-229-72-9.sslip.io`)
 3. `http://localhost:8000`
 
 A physical device cannot reach `localhost` - use your machine's LAN IP:
@@ -74,7 +74,7 @@ Local Gradle build, no EAS. You need JDK 17, the Android SDK, your signing key, 
 
 ```powershell
 cd mobile
-$env:EXPO_PUBLIC_API_URL = "https://<server-address>"
+# extra.apiUrl in app.json already points at production; set $env:EXPO_PUBLIC_API_URL only to build for another server
 npx expo prebuild --platform android --clean
 cd android; .\gradlew assembleRelease
 # APK: mobile/android/app/build/outputs/apk/release/app-release.apk
