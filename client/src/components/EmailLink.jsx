@@ -42,7 +42,8 @@ const EmailLink = ({ defaultAddress }) => {
     try {
       const body = { address: form.address, password: form.password };
       if (custom) Object.assign(body, { host: form.host, port: Number(form.port), secure: form.secure });
-      const { data } = await axiosInstance.put(API_PATHS.EMAIL.ME, body);
+      // The server's test send can take up to ~35s against a slow mail server: outwait it so its answer is shown.
+      const { data } = await axiosInstance.put(API_PATHS.EMAIL.ME, body, { timeout: 45000 });
       setState(data);
       fill(data);
       toast.success('Mailbox connected. A test email is in your inbox.');

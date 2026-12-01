@@ -5,7 +5,7 @@ const { sendWhatsApp, whatsappEnabled, companyNumber } = require('./whatsapp.js'
 const { departmentHeadsOf, departmentMemberIds, headedDepartmentIds } = require('./scope.js');
 const { sendEmail, emailEnabled } = require('./email.js');
 const { sendPush } = require('./push.js');
-const { registerJob, enqueue, acquireLock } = require('./jobs.js');
+const { registerJob, enqueue, acquireLock, MAX_ATTEMPTS } = require('./jobs.js');
 const { eventFor, wants } = require('./notificationPrefs.js');
 
 const CLIENT_URL = process.env.CLIENT_URL || "";
@@ -28,10 +28,19 @@ registerJob("whatsapp", async ({ to, text, from }) => {
     if (result === "not-linked" && from && companyNumber) result = await sendWhatsApp({ to, text });
     if (result === "failed") throw new Error("WhatsApp gateway unreachable or rejected the message");
 });
-registerJob("email", async (payload) => {
-    const result = await sendEmail(payload);
-    // The sender's mailbox is gone or its login was refused: the company mailbox carries it, if there is one.
-    if (payload.from && (result === "not-connected" || result === "auth-failed")) await sendEmail({ ...payload, from: null });
+registerJob("email", async (payload, job) => {
+    let result;
+    try {
+        result = await sendEmail(payload);
+    } catch (error) {
+        // A personal mailbox that refuses for good (any 5xx, a private host) or has used up its retries: hand the
+        // email to the company mailbox rather than lose it. Anything else (a blip) retries from the same mailbox.
+        const permanent = error.responseCode >= 500 || error.code === "EPRIVATE" || job.attempts >= MAX_ATTEMPTS;
+        if (!payload.from || !permanent || !emailEnabled) throw error;
+        result = "failed";
+    }
+    // The sender's mailbox is gone, refused the login, or failed for good: the company mailbox carries it, if any.
+    if (payload.from && result !== true) await sendEmail({ ...payload, from: null });
 });
 registerJob("push", async (payload) => { await sendPush(payload); });
 

@@ -1,5 +1,5 @@
 const User = require('../model/user.model.js');
-const { emailEnabled, PERSONAL_DEFAULTS, PERSONAL_PORTS, transportFor, isAuthError } = require('../utils/email.js');
+const { emailEnabled, PERSONAL_DEFAULTS, PERSONAL_PORTS, personalTransport, isAuthError } = require('../utils/email.js');
 const { seal } = require('../utils/secretBox.js');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -35,7 +35,7 @@ const saveMyMailbox = async (req, res) => {
     if (typeof secure !== "boolean") return res.status(400).json({ message: "secure must be true or false." });
 
     try {
-        await transportFor({ host, port, secure, user: address, pass: password }).sendMail({
+        await (await personalTransport({ host, port, secure, address }, password)).sendMail({
             from: { name: req.user.name || address, address },
             to: address,
             subject: "Task Manager: your mailbox is connected",
@@ -43,6 +43,7 @@ const saveMyMailbox = async (req, res) => {
         });
     } catch (error) {
         console.error(`Mailbox test for ${address} failed:`, error.code || "", error.message);
+        if (error.code === "EPRIVATE") return res.status(400).json({ message: "That mail server is on a private network. Use your provider's public SMTP server." });
         if (isAuthError(error)) return res.status(400).json({ message: "The mailbox rejected that address or password." });
         return res.status(400).json({ message: `Could not reach ${host}:${port}. Check the server settings.` });
     }

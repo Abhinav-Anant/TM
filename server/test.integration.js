@@ -26,6 +26,10 @@ const startSmtp = () => {
     const mails = [];
     // Mailboxes whose login is refused (a changed password); the password "wrong" always is.
     const rejects = new Set();
+    // Senders refused with a permanent (non-login) 5xx, e.g. a quota or "sender rejected".
+    const failFrom = new Set();
+    // noAuth: behave like an open relay that never asks for a login.
+    const state = { noAuth: false };
     const server = net.createServer((socket) => {
         let inData = false, buffer = "", authUser = null, mail = { to: [], raw: "", from: null };
         socket.write("220 fake ESMTP\r\n");
@@ -48,13 +52,17 @@ const startSmtp = () => {
                 const line = buffer.slice(0, eol);
                 buffer = buffer.slice(eol + 2);
                 const cmd = line.slice(0, 4).toUpperCase();
-                if (cmd === "EHLO") socket.write("250-fake\r\n250-AUTH PLAIN\r\n250 8BITMIME\r\n");
+                if (cmd === "EHLO") socket.write(state.noAuth ? "250-fake\r\n250 8BITMIME\r\n" : "250-fake\r\n250-AUTH PLAIN\r\n250 8BITMIME\r\n");
+                else if (cmd === "AUTH" && state.noAuth) socket.write("502 5.5.1 AUTH not supported\r\n");
                 else if (cmd === "AUTH") {
                     const [, user, pass] = Buffer.from(line.split(" ")[2] || "", "base64").toString().split("\0");
                     if (rejects.has(user) || pass === "wrong") socket.write("535 bad credentials\r\n");
                     else { authUser = user; socket.write("235 ok\r\n"); }
                 }
-                else if (cmd === "MAIL") { mail.from = (/<(.*)>/.exec(line) || [])[1] || null; socket.write("250 ok\r\n"); }
+                else if (cmd === "MAIL") {
+                    mail.from = (/<(.*)>/.exec(line) || [])[1] || null;
+                    socket.write(failFrom.has(mail.from) ? "550 sender rejected\r\n" : "250 ok\r\n");
+                }
                 else if (cmd === "RCPT") { mail.to.push(/<(.+)>/.exec(line)[1]); socket.write("250 ok\r\n"); }
                 else if (cmd === "DATA") { inData = true; socket.write("354 go\r\n"); }
                 else if (cmd === "QUIT") { socket.write("221 bye\r\n"); socket.end(); return; }
@@ -63,7 +71,7 @@ const startSmtp = () => {
         });
         socket.on("error", () => {});
     });
-    return new Promise((resolve) => server.listen(SMTP_PORT, "127.0.0.1", () => resolve({ server, mails, rejects })));
+    return new Promise((resolve) => server.listen(SMTP_PORT, "127.0.0.1", () => resolve({ server, mails, rejects, failFrom, state })));
 };
 
 // --- fake Expo push service: records messages, reports tokens containing "dead" as unregistered ---
@@ -292,6 +300,8 @@ const waitForServer = async () => {
             SMTP_PORT: String(SMTP_PORT),
             SMTP_FROM: "tm@example.test",
             PERSONAL_SMTP_PORTS: `465,587,${SMTP_PORT}`,
+            PERSONAL_SMTP_ALLOW_HOSTS: "127.0.0.1", // the fake SMTP server lives on loopback
+            PERSONAL_SMTP_REQUIRE_TLS: "false",     // ...and speaks no STARTTLS
             EXPO_PUSH_URL: `http://127.0.0.1:${EXPO_PORT}`,
             JOB_POLL_MS: "200",
             NODE_ENV: "test",
@@ -1873,7 +1883,7 @@ const waitForServer = async () => {
         const ev = (table, key) => table.events.find((e) => e.key === key);
         assert.deepStrictEqual([ev(prefs0, "assigned").whatsapp, ev(prefs0, "assigned").email, ev(prefs0, "mention").whatsapp, ev(prefs0, "overdue").email], [true, false, false, true], "spec defaults");
         assert.deepStrictEqual(prefs0.channels, { whatsapp: true, email: true, push: true });
-        assert.deepStrictEqual(prefs0.availability, { whatsapp: { configured: true, hasPhone: true }, email: { configured: true }, push: { devices: 0 } });
+        assert.deepStrictEqual(prefs0.availability, { whatsapp: { configured: true, hasPhone: true }, email: { configured: true, personal: true }, push: { devices: 0 } });
         assert.strictEqual((await call("GET", "/api/notifications/preferences", { token: Y })).body.availability.whatsapp.hasPhone, false, "availability says when a channel has nothing behind it");
         for (const bad of [{ events: { nope: { email: true } } }, { events: { assigned: { sms: true } } }, { events: { assigned: { email: "yes" } } }, { channels: { inApp: false } }, { channels: { email: 0 } }]) {
             assert.strictEqual((await call("PUT", "/api/notifications/preferences", { token: X, body: bad })).status, 400, `rejects ${JSON.stringify(bad)}`);
@@ -2290,6 +2300,18 @@ const waitForServer = async () => {
         assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, address: "not-an-email" } })).status, 400);
         assert.strictEqual(smtp.mails.length, p10_mails0);
 
+        // a server on a private network is refused before any connection (review: SSRF / internal relay)
+        const p10_lan = await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, host: "10.1.2.3" } });
+        assert.strictEqual(p10_lan.status, 400);
+        assert.match(p10_lan.body.message, /private network/i);
+
+        // a server that never asks for a login cannot pass the test with any password (review: open relay)
+        smtp.state.noAuth = true;
+        const p10_open = await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box });
+        smtp.state.noAuth = false;
+        assert.strictEqual(p10_open.status, 400, "an open relay is not a mailbox");
+        assert.strictEqual((await p10_me(p9_meg)).mailbox, null);
+
         // right password: the test mail goes out from her mailbox, to her mailbox, and it is saved
         const p10_ok = await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box });
         assert.strictEqual(p10_ok.status, 200, p10_ok.text);
@@ -2347,6 +2369,15 @@ const waitForServer = async () => {
         assert.strictEqual(p10_after.authUser, null, "fell back to the company mailbox");
         assert.strictEqual((await p10_me(p9_meg)).mailbox.status, "broken");
         smtp.rejects.delete("meg@leoprime.test");
+
+        // a permanent non-login refusal (quota, sender rejected) also falls back at once, not after hours of retries
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box })).status, 200, "reconnected");
+        smtp.failFrom.add("meg@leoprime.test");
+        const p10_t2 = (await call("POST", "/api/tasks", { token: p9_hank.token, body: { title: "Culvert check", assignedTo: [p9_meg.id], dueDate: day(2) } })).body.task;
+        await call("PUT", `/api/tasks/${p10_t2._id}/status`, { token: p9_meg.token, body: { status: "Completed" } });
+        const p10_quota = await p10_got("hank@e2e.test", "Culvert check");
+        assert.strictEqual(p10_quota.authUser, null, "a 5xx from her mailbox: the company mailbox carries it");
+        smtp.failFrom.delete("meg@leoprime.test");
         pass("Email per person", "member->head from own mailbox, admin via company, no password in the queue, auth-failure fallback");
 
         console.log("\n  FEATURE VERIFICATION\n  " + "=".repeat(74));
