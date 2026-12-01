@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-box install on Ubuntu 24.04: firewall, swap, Node 22, MongoDB 8 (local only), nginx, HTTPS.
+# One-box install on Ubuntu 22.04 or 24.04: firewall, swap, Node 22, MongoDB 8 (local only), nginx, HTTPS.
 # Safe to re-run; a second run updates the code and keeps .env and the database.
 #   sudo DOMAIN=tm.example.com bash install.sh
 # Optional: REPO=<git url>  BRANCH=<branch>
@@ -7,7 +7,7 @@
 set -euo pipefail
 
 DOMAIN=${DOMAIN:?set DOMAIN, e.g. DOMAIN=tm.example.com}
-REPO=${REPO:-https://github.com/Jitugandhare/Task-management.git}
+REPO=${REPO:-https://github.com/Abhinav-Anant/TM.git}
 BRANCH=${BRANCH:-main}
 APP=/opt/taskmanager
 export DEBIAN_FRONTEND=noninteractive
@@ -34,7 +34,7 @@ fi
 
 if ! command -v mongod >/dev/null; then
     curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
-    echo "deb [ signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" \
+    echo "deb [ signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu $(. /etc/os-release; echo "$VERSION_CODENAME")/mongodb-org/8.0 multiverse" \
         > /etc/apt/sources.list.d/mongodb-org-8.0.list
     apt-get update -q
     apt-get install -yq mongodb-org
