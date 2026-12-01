@@ -22,6 +22,7 @@ import TaskFormScreen from './src/screens/TaskFormScreen';
 import CalendarScreen from './src/screens/CalendarScreen';
 import AnalyticsScreen from './src/screens/AnalyticsScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
+import PersonTasksScreen from './src/screens/PersonTasksScreen';
 import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator();
@@ -59,6 +60,7 @@ const AppStack = () => (
         <Stack.Screen name="Calendar" component={CalendarScreen} />
         <Stack.Screen name="Progress" component={AnalyticsScreen} />
         <Stack.Screen name="Reports" component={ReportsScreen} />
+        <Stack.Screen name="PersonTasks" component={PersonTasksScreen} options={{ title: 'Tasks' }} />
         <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ title: 'Notification settings' }} />
     </Stack.Navigator>
 );
