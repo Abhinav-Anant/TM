@@ -92,6 +92,7 @@ const HomeScreen = ({ navigation }) => {
                 <Button title="New task" onPress={() => navigation.navigate('TaskForm')} />
                 <Button title="Calendar" kind="secondary" onPress={() => navigation.navigate('Calendar')} />
                 <Button title="Progress" kind="secondary" onPress={() => navigation.navigate('Progress')} />
+                {canManage(user) && <Button title="Reports" kind="secondary" onPress={() => navigation.navigate('Reports')} />}
             </View>
         </ScrollView>
     );

@@ -2,6 +2,8 @@ import axios from 'axios';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 
 // Point this at your server: EXPO_PUBLIC_API_URL in .env, or `extra.apiUrl` in app.json.
 // A physical device cannot reach "localhost" - use your machine's LAN IP.
@@ -53,6 +55,7 @@ export const API_PATHS = {
     CATEGORIES: '/api/tasks/categories',
     TAGS: '/api/tasks/tags',
     ANALYTICS: '/api/tasks/analytics',
+    REPORT: (kind) => `/api/reports/${kind}`,
     MY_DASHBOARD: '/api/tasks/my-dashboard',
     MANAGER_DASHBOARD: '/api/tasks/manager-dashboard',
     COMPANY_DASHBOARD: '/api/tasks/company-dashboard',
@@ -91,6 +94,29 @@ export const uploadAndAttach = async (taskId, asset) => {
     });
     const attached = await api.post(API_PATHS.ATTACH(taskId), { urls: data.urls });
     return attached.data.attachments;
+};
+
+/**
+ * Downloads a file the server builds (CSV / Excel) and opens the share sheet for it.
+ * Throws an Error with a readable message on any failure; a 401 also signs the user out.
+ */
+export const downloadAndShare = async (path, params, fileName) => {
+    if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device.');
+    const token = await AsyncStorage.getItem(TOKEN_KEY);
+    const query = new URLSearchParams(params).toString();
+    const target = `${FileSystem.cacheDirectory}${fileName}`;
+    const result = await FileSystem.downloadAsync(`${BASE_URL}${path}?${query}`, target, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (result.status !== 200) {
+        // The body is the server's JSON error, not a report: never share it.
+        let message = 'Could not download the report.';
+        try { message = JSON.parse(await FileSystem.readAsStringAsync(result.uri)).message || message; } catch { /* not JSON */ }
+        await FileSystem.deleteAsync(result.uri, { idempotent: true });
+        if (result.status === 401) onSessionExpired();
+        throw new Error(message);
+    }
+    await Sharing.shareAsync(result.uri);
 };
 
 export default api;
