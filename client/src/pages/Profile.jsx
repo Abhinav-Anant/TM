@@ -8,6 +8,7 @@ import { API_PATHS } from '../utils/apiPaths';
 import Input from '../customcomponent/Input';
 import NotificationSettings from '../components/NotificationSettings';
 import WhatsAppLink from '../components/WhatsAppLink';
+import EmailLink from '../components/EmailLink';
 
 /**
  * Where a member puts the number their task alerts go to. Deliberately the only
@@ -113,6 +114,7 @@ const Profile = () => {
         </form>
 
         <WhatsAppLink defaultPhone={user?.phone} />
+        <EmailLink defaultAddress={user?.email} />
 
         <NotificationSettings />
 

@@ -95,6 +95,10 @@ export const API_PATHS = {
         ACCOUNTS: "/api/whatsapp/accounts",   // GET (admin) who has linked
         SEND: "/api/whatsapp/send",           // POST (admin) { text, userIds | departmentId | everyone }
     },
+    EMAIL: {
+        ME: "/api/email/me",                  // GET { companyMailbox, defaults, mailbox }; PUT { address, password, host?, port?, secure? } tests then saves; DELETE
+        ACCOUNTS: "/api/email/accounts",      // GET (admin) { users: [{ _id, mailbox: connected|broken|null }] }
+    },
     REPORTS: {
         BASE: '/api/reports', // /:kind = tasks | employees | departments | projects; ?from&to&format=csv|xlsx
         EXPORT_TASKS: '/api/reports/export/tasks',
