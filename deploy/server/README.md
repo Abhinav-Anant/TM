@@ -1,4 +1,4 @@
-# Single-server deploy (Ubuntu 24.04)
+# Single-server deploy (Ubuntu 22.04 or 24.04)
 
 One box runs MongoDB (local only), the Node app (serves the API and the built web app on port 8000) and nginx (HTTPS in front).
 About 2 GB of RAM is enough; the script adds 1 GB of swap.
@@ -6,7 +6,7 @@ About 2 GB of RAM is enough; the script adds 1 GB of swap.
 Point your domain's A record at the server, then as root:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/Jitugandhare/Task-management/main/deploy/server/install.sh
+curl -fsSLO https://raw.githubusercontent.com/Abhinav-Anant/TM/main/deploy/server/install.sh
 DOMAIN=tm.example.com bash install.sh
 ```
 
@@ -24,3 +24,6 @@ Open `https://<domain>` and create the first account: it becomes the admin.
 
 Uploaded files live in `/opt/taskmanager/server/uploads` (back these up too) unless `STORAGE_DRIVER=s3`.
 Optional settings (email, WhatsApp, S3) are described in `.env.example`.
+
+No domain yet? Use the server's IP through sslip.io, which resolves `<ip with dashes>.sslip.io` to that IP and can
+get a certificate, e.g. for 203.0.113.5: `DOMAIN=203-0-113-5.sslip.io IP_ACCESS=true bash install.sh`.

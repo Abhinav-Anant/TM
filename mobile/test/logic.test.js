@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import {
     toDayText, parseDay, quickDays, tabParams, formatMinutes, parseDuration, monthGrid, itemsByDay,
     mentionSuggestions, applyMention, mentionIds, fileLabel, fileId, isImageName,
+    REPORT_KINDS, RANGE_PRESETS, reportRange, cellText, reportFileName, exportBlockedReason,
 } from '../src/lib/logic.js';
 
 // --- dates ------------------------------------------------------------------
@@ -84,5 +85,24 @@ assert.strictEqual(fileId(`/api/files/${id}/x.png`), id);
 assert.strictEqual(fileId('https://example.com/x.png'), null, 'an outside link is not one of ours');
 assert.strictEqual(isImageName('a.JPG'), true);
 assert.strictEqual(isImageName('a.pdf'), false);
+
+// --- reports ----------------------------------------------------------------
+const reportNow = new Date(2026, 11, 1); // 1 Dec 2026
+assert.deepStrictEqual(reportRange('7', reportNow), { from: '2026-11-25', to: '2026-12-01' });
+assert.deepStrictEqual(reportRange('30', reportNow), { from: '2026-11-02', to: '2026-12-01' });
+assert.deepStrictEqual(reportRange('month', reportNow), { from: '2026-12-01', to: '2026-12-01' });
+assert.deepStrictEqual(reportRange('lastmonth', reportNow), { from: '2026-11-01', to: '2026-11-30' });
+assert.deepStrictEqual(reportRange('lastmonth', new Date(2027, 0, 15)), { from: '2026-12-01', to: '2026-12-31' }, 'January -> last December');
+assert.deepStrictEqual(reportRange('lastmonth', new Date(2026, 2, 31)), { from: '2026-02-01', to: '2026-02-28' }, 'no month rollover');
+assert.strictEqual(cellText(null), '—');
+assert.strictEqual(cellText(0), '0');
+assert.strictEqual(cellText('Sales'), 'Sales');
+assert.strictEqual(reportFileName('tasks', 'csv', { from: '2026-11-02', to: '2026-12-01' }), 'tasks-report-2026-11-02-to-2026-12-01.csv');
+assert.strictEqual(REPORT_KINDS.length, 4);
+assert.strictEqual(RANGE_PRESETS[1][0], '30');
+
+assert.strictEqual(exportBlockedReason('web', true), 'Sharing is not available on this device.', 'browsers with Web Share still cannot download files');
+assert.strictEqual(exportBlockedReason('android', false), 'Sharing is not available on this device.');
+assert.strictEqual(exportBlockedReason('android', true), null);
 
 console.log('Mobile logic checks passed.');
