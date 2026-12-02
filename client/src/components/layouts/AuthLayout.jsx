@@ -14,7 +14,7 @@ const DECK = [
 
 const AuthLayout = ({ children }) => {
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-dvh flex">
       <div className="w-full md:w-[55%] lg:w-[50%] flex flex-col px-6 sm:px-12 lg:px-20 py-8">
         <div className="flex items-center gap-2.5">
           <span className="relative grid place-items-center w-7 h-7 rounded-lg bg-deck border border-white/10">

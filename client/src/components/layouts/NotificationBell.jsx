@@ -1,6 +1,6 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import moment from 'moment';
+import { timeAgo } from '../../utils/dates';
 import {
     LuBell, LuCheckCheck, LuX, LuCircleAlert, LuClock,
     LuMessageSquare, LuUserPlus, LuRefreshCw, LuCircleCheck, LuAtSign, LuBan, LuClipboardCheck, LuTriangleAlert,
@@ -27,38 +27,33 @@ const NotificationBell = () => {
     const { notifications, unreadCount, connected, markAsRead, markAllAsRead, removeNotification } =
         useContext(NotificationContext);
     const [open, setOpen] = useState(false);
+    const panelId = useId();
     const panelRef = useRef(null);
     const navigate = useNavigate();
 
+    // A popover: the browser closes it on an outside click or Escape and sets
+    // the button's expanded state. This only mirrors open/closed for rendering.
     useEffect(() => {
-        if (!open) return undefined;
-        const onClickOutside = (e) => {
-            if (panelRef.current && !panelRef.current.contains(e.target)) setOpen(false);
-        };
-        const onKey = (e) => e.key === 'Escape' && setOpen(false);
-        document.addEventListener('mousedown', onClickOutside);
-        document.addEventListener('keydown', onKey);
-        return () => {
-            document.removeEventListener('mousedown', onClickOutside);
-            document.removeEventListener('keydown', onKey);
-        };
-    }, [open]);
+        const panel = panelRef.current;
+        const onToggle = (e) => setOpen(e.newState === 'open');
+        panel.addEventListener('toggle', onToggle);
+        return () => panel.removeEventListener('toggle', onToggle);
+    }, []);
 
     const handleOpenTask = (notification) => {
         if (!notification.read) markAsRead(notification._id);
-        setOpen(false);
+        panelRef.current?.hidePopover();
         const taskId = notification.task?._id || notification.task;
         if (taskId) navigate(`/user/task-details/${taskId}`, { viewTransition: true });
     };
 
     return (
-        <div className="relative" ref={panelRef}>
+        <>
             <button
                 type="button"
+                popoverTarget={panelId}
                 aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
-                aria-expanded={open}
                 className="relative grid place-items-center w-10 h-10 rounded-lg text-mist hover:text-beam hover:bg-white/6 transition-colors cursor-pointer"
-                onClick={() => setOpen((v) => !v)}
             >
                 <LuBell className="text-xl" />
 
@@ -77,8 +72,15 @@ const NotificationBell = () => {
                 />
             </button>
 
-            {open && (
-                <div className="enter-drop absolute right-0 mt-2 w-[min(92vw,380px)] panel panel-raised panel-blur bg-hull z-50 overflow-hidden">
+            <div
+                id={panelId}
+                ref={panelRef}
+                popover="auto"
+                className="anchored enter-drop w-[min(92vw,380px)] panel panel-raised panel-blur bg-hull overflow-hidden"
+            >
+              {/* Rendered only while open, so "5 minutes ago" is fresh each time. */}
+              {open && (
+                <>
                     <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/8">
                         <h4 className="font-display text-sm text-beam">Notifications</h4>
                         {unreadCount > 0 && (
@@ -122,7 +124,7 @@ const NotificationBell = () => {
                                             {item.message && (
                                                 <p className="text-xs text-mist line-clamp-2 mt-0.5">{item.message}</p>
                                             )}
-                                            <p className="text-[11px] text-dusk mt-1">{moment(item.createdAt).fromNow()}</p>
+                                            <p className="text-[11px] text-dusk mt-1">{timeAgo(item.createdAt)}</p>
                                         </div>
 
                                         <button
@@ -137,9 +139,10 @@ const NotificationBell = () => {
                             })
                         )}
                     </div>
-                </div>
-            )}
-        </div>
+                </>
+              )}
+            </div>
+        </>
     );
 };
 

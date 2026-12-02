@@ -54,10 +54,10 @@ const SideMenu = ({ activeMenu, onNavigate, variant = 'rail' }) => {
       /* As a drawer it sits over page content, so it is opaque: its own
          backdrop-filter cannot sample the page through the wrapper's transform,
          and a translucent rail there leaves the content legible behind the menu. */
-      className={`vt-rail w-64 h-[calc(100vh-69px)] z-20 border-y-0 border-l-0 rounded-none flex flex-col ${
+      className={`vt-rail w-64 h-[calc(100dvh-var(--header-h))] z-20 border-y-0 border-l-0 rounded-none flex flex-col ${
         isDrawer
           ? 'bg-void border-r border-white/10'
-          : 'sticky top-[69px] panel-sunken backdrop-blur-xl'
+          : 'sticky top-(--header-h) panel-sunken backdrop-blur-xl'
       }`}
     >
       <div className="flex flex-col items-center px-6 pt-8 pb-6">

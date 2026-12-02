@@ -5,7 +5,7 @@ import DashboardLayout from '../../components/layouts/DashboardLayout';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import moment from 'moment';
+import { LONG_DATE, formatDate } from '../../utils/dates';
 import InfoCard from '../../components/Cards/InfoCard';
 import { addThousandsSeparator } from '../../utils/helper';
 import { LuArrowRight, LuListChecks, LuCircleCheck, LuLoaderCircle, LuClock } from 'react-icons/lu';
@@ -14,7 +14,7 @@ import CustomPieChart from '../../components/Charts/CustomPieChart';
 import CustomBarChart from '../../components/Charts/CustomBarChart';
 
 const greet = () => {
-  const hour = moment().hour();
+  const hour = new Date().getHours();
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
@@ -75,7 +75,7 @@ const UserDashboard = () => {
           <h2 className="font-display text-2xl md:text-3xl text-beam">
             {greet()}, {user?.name || 'there'}
           </h2>
-          <p className="text-sm text-mist mt-1.5 num">{moment().format('dddd, D MMMM YYYY')}</p>
+          <p className="text-sm text-mist mt-1.5 num">{formatDate(undefined, LONG_DATE)}</p>
         </header>
 
         <section aria-label="What needs your attention" className="grid grid-cols-2 lg:grid-cols-5 gap-4">
