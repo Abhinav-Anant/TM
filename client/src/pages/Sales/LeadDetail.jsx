@@ -211,7 +211,7 @@ const LeadDetail = () => {
 
             <div className="panel p-5">
               <h3 className="font-display text-beam">History</h3>
-              {[...(lead.history || [])].reverse().map((entry, index) => (
+              {(lead.history || []).toReversed().map((entry, index) => (
                 <div key={index} className="mt-3">
                   <p className="text-sm text-ice">{entry.text}</p>
                   <p className="text-xs text-dusk mt-0.5">

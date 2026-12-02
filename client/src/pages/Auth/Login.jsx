@@ -70,6 +70,7 @@ const Login = () => {
             label="Email address"
             placeholder="you@company.com"
             type="email"
+            autoComplete="email"
           />
           <Input
             label="Password"
@@ -77,6 +78,7 @@ const Login = () => {
             onChange={({ target }) => setPassword(target.value)}
             placeholder="Your password"
             type="password"
+            autoComplete="current-password"
           />
 
           {error && (
