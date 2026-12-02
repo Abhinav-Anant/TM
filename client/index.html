@@ -7,8 +7,23 @@
     <meta name="theme-color" content="#070a12" />
     <meta name="color-scheme" content="dark light" />
     <script>
-      // Apply the saved theme before first paint, so light mode never flashes dark.
-      try { if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
+      // Apply the theme before first paint, so light mode never flashes dark.
+      // A saved choice wins; otherwise follow the system and keep following it.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem('theme'); } catch (e) {}
+        var mq = window.matchMedia('(prefers-color-scheme: light)');
+        var apply = function (t) {
+          if (t === 'light') document.documentElement.dataset.theme = 'light';
+          else delete document.documentElement.dataset.theme;
+          document.querySelector('meta[name="color-scheme"]').content = t;
+        };
+        apply(saved || (mq.matches ? 'light' : 'dark'));
+        if (!saved) mq.addEventListener('change', function (e) {
+          try { if (localStorage.getItem('theme')) return; } catch (err) {}
+          apply(e.matches ? 'light' : 'dark');
+        });
+      })();
     </script>
     <meta name="description" content="Task Manager - assign work, track progress and hit deadlines." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

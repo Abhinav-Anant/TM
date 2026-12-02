@@ -54,9 +54,9 @@ const SelectUsers = ({ selectedUsers, setSelectedUsers }) => {
           <LuUsers className="text-sm" /> Add Members
         </button>
       ) : (
-        <div className="cursor-pointer" onClick={() => setIsModalOpen(true)}>
+        <button type="button" className="cursor-pointer rounded-full" aria-label="Change assigned members" onClick={() => setIsModalOpen(true)}>
           <AvatarGroup avatars={selectedUserAvatars} maxVisible={3} />
-        </div>
+        </button>
       )}
 
       {/* Modal to select users */}

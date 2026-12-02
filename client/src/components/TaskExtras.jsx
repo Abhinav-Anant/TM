@@ -203,7 +203,7 @@ export const ActivityTimeline = ({ activity = [] }) => (
   <div className="mt-8">
     <h3 className="font-display text-sm text-beam mb-3">Activity</h3>
     <ol className="space-y-2 border-l border-white/10 pl-4">
-      {[...activity].reverse().map((entry, i) => (
+      {activity.toReversed().map((entry, i) => (
         <li key={`${entry.at}_${i}`} className="text-sm">
           <span className="text-beam font-medium">{entry.user?.name || "Someone"}</span>{" "}
           <span className="text-mist">{entry.text}</span>

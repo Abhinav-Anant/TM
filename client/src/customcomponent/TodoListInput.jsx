@@ -47,7 +47,7 @@ const TodoListInput = ({ todoList = [], setTodoList }) => {
                     value={option}
                     onChange={({ target }) => setOption(target.value)}
                     onKeyDown={(e) => {
-                        if (e.key === 'Enter') { e.preventDefault(); handleAddOption(); }
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); handleAddOption(); }
                     }}
                 />
                 <button type="button" className="btn shrink-0" onClick={handleAddOption}>

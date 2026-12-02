@@ -5,6 +5,8 @@ import { API_PATHS } from '../../utils/apiPaths';
 import toast from 'react-hot-toast';
 import { LuTrash2, LuPlus, LuUsers, LuPencil } from 'react-icons/lu';
 import { tilt } from '../../utils/tilt';
+import Modal from '../../components/layouts/Modal';
+import DeleteAlert from '../../customcomponent/DeleteAlert';
 
 const roleLabel = { head: 'Head of Department', member: 'Member' };
 
@@ -15,6 +17,7 @@ const ManageDepartments = () => {
   const [selected, setSelected] = useState(null); // { department, members }
   const [addUserId, setAddUserId] = useState('');
   const [asHead, setAsHead] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(null);
   const membersRef = useRef(null);
 
   const loadDepartments = async () => {
@@ -86,9 +89,9 @@ const ManageDepartments = () => {
     }
   };
 
-  const deleteDepartment = async (department) => {
-    const warning = 'Delete "' + department.name + '"? Its members will be left without a department.';
-    if (!window.confirm(warning)) return;
+  const deleteDepartment = async () => {
+    const department = pendingDelete;
+    setPendingDelete(null);
     try {
       await axiosInstance.delete(API_PATHS.DEPARTMENTS.DELETE(department._id));
       toast.success('Department deleted');
@@ -200,7 +203,7 @@ const ManageDepartments = () => {
                           <LuPencil />
                         </button>
                         <button
-                          onClick={() => deleteDepartment(department)}
+                          onClick={() => setPendingDelete(department)}
                           aria-label={`Delete ${department.name}`}
                           className="grid place-items-center w-8 h-8 rounded-lg text-dusk hover:text-alert hover:bg-white/8 transition-colors cursor-pointer"
                         >
@@ -317,6 +320,10 @@ const ManageDepartments = () => {
           </div>
         )}
       </div>
+
+      <Modal isOpen={!!pendingDelete} onClose={() => setPendingDelete(null)} title={`Delete "${pendingDelete?.name ?? ''}"?`}>
+        <DeleteAlert content="Its members will be left without a department." onDelete={deleteDepartment} />
+      </Modal>
     </DashboardLayout>
   );
 };
