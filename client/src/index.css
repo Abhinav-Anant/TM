@@ -52,6 +52,7 @@
 
 :root {
   color-scheme: dark; /* native selects, date pickers and scrollbars follow */
+  --header-h: 4.5rem; /* the navbar's height; the rail and drawer sit below it */
   --lift: 0;          /* set by useTilt; drives every depth response */
   --tilt-x: 0deg;
   --tilt-y: 0deg;
@@ -128,7 +129,7 @@ body {
   font-family: var(--font-sans);
   font-feature-settings: 'cv05' 1, 'ss01' 1;
   -webkit-font-smoothing: antialiased;
-  min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
 }
 
@@ -251,7 +252,6 @@ h1, h2, h3, h4, h5 {
    that actually overlay content: the bar, the rail, dropdowns and modals. */
 .panel-blur {
   backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
 }
 
 .panel::before,
@@ -562,6 +562,55 @@ input[type='date'].field::-webkit-calendar-picker-indicator {
   }
 }
 
+/* The mobile menu: a .modal dialog whose panel hugs the left edge below the
+   navbar instead of centring. Taps on the rest of the dialog close it. */
+.drawer {
+  padding: var(--header-h) 0 0;
+  place-items: stretch start;
+}
+
+.drawer-panel {
+  transform: translateX(0);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@starting-style {
+  .drawer[open] .drawer-panel { transform: translateX(-100%); }
+}
+
+/* Dropdowns are popover="auto": the browser puts them in the top layer (above
+   modals, never clipped by a scrolling parent) and closes them on an outside
+   click or Escape. Anchor positioning tethers them to their trigger and flips
+   them at the viewport edge. Where it is missing (Firefox) they keep the
+   browser's own centred popover placement - gated, so they are never stranded
+   at (0, 0). Never give an .anchored element a display utility: that would
+   override the browser's display: none while closed. */
+.anchored {
+  position: fixed; /* .panel sets relative; a popover must stay fixed */
+  padding: 0;
+  color: inherit;
+}
+
+@supports (position-area: block-end) {
+  .anchored {
+    inset: auto;
+    margin: 0.5rem 0 0;
+    /* Below the trigger, right edges aligned: opens toward the page. */
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+
+  /* Selects: below, left edges aligned, as wide as the field. */
+  .anchored-field {
+    position-area: block-end span-inline-end;
+    width: anchor-size(width);
+  }
+}
+
+@supports not (position-area: block-end) {
+  .anchored-field { min-width: min(90vw, 20rem); }
+}
+
 /* Dropdowns and popovers drop forward from the surface behind them. */
 .enter-drop {
   opacity: 1;
@@ -802,14 +851,16 @@ input[type='date'].field::-webkit-calendar-picker-indicator {
   .enter-depth,
   .enter-drop,
   .enter-fade,
-  .modal-panel {
+  .modal-panel,
+  .drawer-panel {
     transition-duration: 0.01ms;
     transform: none;
   }
 
   @starting-style {
     .enter-depth, .enter-drop { transform: none; }
-    .modal[open] .modal-panel { transform: none; }
+    .modal[open] .modal-panel,
+    .drawer[open] .drawer-panel { transform: none; }
   }
 
   ::view-transition-group(*),

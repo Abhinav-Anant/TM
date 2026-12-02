@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import moment from 'moment';
+import { dayKey } from '../utils/dates';
 import toast from 'react-hot-toast';
 import axiosInstance from '../utils/axiosInstance';
 import { API_PATHS } from '../utils/apiPaths';
 import { PRIORITY_DATA, PROJECT_STATUS_DATA } from '../utils/data';
 
-const dateInput = (value) => (value ? moment(value).format('YYYY-MM-DD') : '');
+const dateInput = (value) => (value ? dayKey(value) : '');
 
 const blank = {
   name: '', description: '', manager: '', department: '', members: [],

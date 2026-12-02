@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { API_PATHS } from '../../utils/apiPaths';
 import axiosInstance from '../../utils/axiosInstance';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
-import moment from 'moment'
+import { durationText, formatDate, isPastDay } from '../../utils/dates';
 import AvatarGroup from '../../components/layouts/AvatarGroup';
 import Progress from '../../components/layouts/Progress';
 import TaskComments from '../../components/TaskComments';
@@ -118,7 +118,7 @@ const ViewTaskDetails = () => {
     if (id) getTaskDetailsById()
   }, [id])
 
-  const isOverdue = task && task.dueDate && !["Completed", "Cancelled"].includes(task.status) && moment(task.dueDate).isBefore(moment(), 'day');
+  const isOverdue = task && task.dueDate && !["Completed", "Cancelled"].includes(task.status) && isPastDay(task.dueDate);
   const doneCount = (task?.todoChecklist || []).filter((t) => t.completed).length;
 
   if (!task) {
@@ -291,12 +291,12 @@ const ViewTaskDetails = () => {
             <p className="field-label mb-2">Due date</p>
             <p className={`text-sm font-medium flex items-center gap-1.5 num ${isOverdue ? 'text-alert' : 'text-beam'}`}>
               {isOverdue && <LuTriangleAlert className="shrink-0" />}
-              {task.dueDate ? moment(task.dueDate).format("D MMM YYYY") : 'Not set'}
+              {task.dueDate ? formatDate(task.dueDate) : 'Not set'}
             </p>
             {task.dueDate && <p className="text-xs text-dusk mt-1">Reminder: {reminderLabel(task.reminder)}</p>}
             {isOverdue && (
               <p className="text-xs text-alert/80 mt-1">
-                Overdue by {moment(task.dueDate).fromNow(true)}.
+                Overdue by {durationText(task.dueDate)}.
               </p>
             )}
           </div>

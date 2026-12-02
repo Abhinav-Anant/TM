@@ -1,5 +1,5 @@
 import React from 'react';
-import moment from 'moment';
+import { formatDate, isPastDay } from '../../utils/dates';
 import Progress from '../layouts/Progress';
 import AvatarGroup from '../layouts/AvatarGroup';
 import { LuPaperclip, LuMessageSquare, LuTriangleAlert, LuCalendar, LuBan } from 'react-icons/lu';
@@ -15,9 +15,9 @@ const TaskCard = ({
     dueDate, assignedTo, attachmentCount, commentCount,
     completedTodoCount, todoChecklist, tags = [], waitingFor = [], onClick
 }) => {
-    const formattedDueDate = dueDate ? moment(dueDate).format("D MMM YYYY") : 'No due date';
+    const formattedDueDate = dueDate ? formatDate(dueDate) : 'No due date';
     const totalTodoChecklistLength = todoChecklist?.length || 0;
-    const isOverdue = !["Completed", "Cancelled"].includes(status) && dueDate && moment(dueDate).isBefore(moment(), 'day');
+    const isOverdue = !["Completed", "Cancelled"].includes(status) && dueDate && isPastDay(dueDate);
 
     return (
         <article

@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import moment from 'moment';
+import { formatDate } from '../../utils/dates';
 import toast from 'react-hot-toast';
 import { LuPencil, LuTrash2, LuPlus, LuInbox } from 'react-icons/lu';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
@@ -119,8 +119,8 @@ const ProjectDetail = () => {
           <dl className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm pt-4 border-t border-white/8">
             <div><dt className="text-xs text-dusk">Manager</dt><dd className="text-beam">{project.manager?.name || 'None'}</dd></div>
             <div><dt className="text-xs text-dusk">Department</dt><dd className="text-beam">{project.department?.name || 'None'}</dd></div>
-            <div><dt className="text-xs text-dusk">Start</dt><dd className="text-beam num">{project.startDate ? moment(project.startDate).format('D MMM YYYY') : 'Not set'}</dd></div>
-            <div><dt className="text-xs text-dusk">Due</dt><dd className="text-beam num">{project.dueDate ? moment(project.dueDate).format('D MMM YYYY') : 'Not set'}</dd></div>
+            <div><dt className="text-xs text-dusk">Start</dt><dd className="text-beam num">{project.startDate ? formatDate(project.startDate) : 'Not set'}</dd></div>
+            <div><dt className="text-xs text-dusk">Due</dt><dd className="text-beam num">{project.dueDate ? formatDate(project.dueDate) : 'Not set'}</dd></div>
             <div className="col-span-2 md:col-span-4">
               <dt className="text-xs text-dusk">Members</dt>
               <dd className="text-beam">{project.members.length ? project.members.map((m) => m.name).join(', ') : 'No members yet'}</dd>

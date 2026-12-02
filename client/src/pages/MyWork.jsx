@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import moment from 'moment';
+import { addDays, startOfDay } from '../utils/dates';
 import toast from 'react-hot-toast';
 import { LuInbox, LuPlus } from 'react-icons/lu';
 import DashboardLayout from '../components/layouts/DashboardLayout';
@@ -18,9 +18,9 @@ const COUNT_KEY = { Today: 'dueToday', Upcoming: 'upcoming', Overdue: 'overdue' 
 
 /** Each tab is an ordinary filter over the task list; "today" is the browser's today. */
 const tabParams = (tab) => {
-  const start = moment().startOf('day');
-  const end = moment(start).add(1, 'day');
-  const before = (m) => moment(m).subtract(1, 'ms').toISOString();
+  const start = startOfDay();
+  const end = addDays(start, 1);
+  const before = (d) => new Date(d - 1).toISOString();
   switch (tab) {
     case 'Today': return { open: 'true', dueAfter: start.toISOString(), dueBefore: before(end) };
     case 'Upcoming': return { open: 'true', dueAfter: end.toISOString() };
