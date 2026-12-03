@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { STAGES, CLOSED_STAGES, OUTCOMES, stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
-import { LuArrowLeft, LuPhone, LuMail } from 'react-icons/lu';
+import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2 } from 'react-icons/lu';
+import { UserContext } from '../../context/userContext';
+import { canAssignTasks } from '../../utils/roles';
 
 const BLANK_OUTCOME = { taskId: '', outcome: 'Interested', note: '', nextFollowUp: '' };
 
@@ -15,6 +17,14 @@ const LeadDetail = () => {
   const [lead, setLead] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [outcome, setOutcome] = useState(BLANK_OUTCOME);
+  const { user } = useContext(UserContext);
+  const canAssign = canAssignTasks(user);
+  const [people, setPeople] = useState([]);
+
+  useEffect(() => {
+    if (!canAssign) return;
+    axiosInstance.get(API_PATHS.USERS.GET_ALL_USERS).then(({ data }) => setPeople(data || [])).catch(() => {});
+  }, [canAssign]);
 
   const loadLead = useCallback(async () => {
     try {
@@ -32,6 +42,16 @@ const LeadDetail = () => {
   }, [id, navigate]);
 
   useEffect(() => { loadLead(); }, [loadLead]);
+
+  const reassign = async (owner) => {
+    try {
+      await axiosInstance.put(API_PATHS.LEADS.UPDATE(id), { owner });
+      toast.success('Lead reassigned');
+      loadLead();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to reassign the lead');
+    }
+  };
 
   const moveStage = async (stage) => {
     try {
@@ -94,7 +114,12 @@ const LeadDetail = () => {
                   <div className="flex flex-wrap gap-4 mt-3 text-xs text-dusk">
                     {lead.phone && <span className="flex items-center gap-1.5"><LuPhone /> {lead.phone}</span>}
                     {lead.email && <span className="flex items-center gap-1.5"><LuMail /> {lead.email}</span>}
+                    {(lead.city || lead.state) && (
+                      <span className="flex items-center gap-1.5"><LuMapPin /> {[lead.city, lead.state].filter(Boolean).join(', ')}</span>
+                    )}
+                    {lead.industry && <span className="flex items-center gap-1.5"><LuBuilding2 /> {lead.industry}</span>}
                   </div>
+                  {lead.notes && <p className="text-sm text-mist mt-3 whitespace-pre-line">{lead.notes}</p>}
                 </div>
                 <div className="text-right shrink-0">
                   <p className="text-2xl text-ice">
@@ -106,7 +131,27 @@ const LeadDetail = () => {
 
               <div className="hairline my-4" />
 
-              <p className="field-label">Move to</p>
+              <p className="field-label">Owner</p>
+              {canAssign ? (
+                <div className="select-wrap mt-2 max-w-xs">
+                  <select
+                    value={lead.owner?._id || ''}
+                    onChange={(event) => reassign(event.target.value)}
+                    className="field cursor-pointer"
+                    aria-label="Assign lead to"
+                  >
+                    {/* The current owner may sit outside the picker's scope - keep them selectable. */}
+                    {lead.owner && !people.some((person) => person._id === lead.owner._id) && (
+                      <option value={lead.owner._id}>{lead.owner.name}</option>
+                    )}
+                    {people.map((person) => <option key={person._id} value={person._id}>{person.name}</option>)}
+                  </select>
+                </div>
+              ) : (
+                <p className="text-sm text-ice mt-2">{lead.owner?.name || 'Unassigned'}</p>
+              )}
+
+              <p className="field-label mt-4">Move to</p>
               <div className="flex flex-wrap gap-2 mt-2">
                 {STAGES.map((stage) => (
                   <button

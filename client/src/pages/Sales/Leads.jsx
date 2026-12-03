@@ -1,17 +1,35 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import { STAGES, PRODUCTS, SOURCES, stageChip, formatRupees } from '../../utils/leadFormat';
+import { STAGES, PRODUCTS, SOURCES, INDUSTRIES, stageChip, formatRupees } from '../../utils/leadFormat';
+import { INDIA_LOCATIONS, STATES } from '../../utils/indiaLocations';
+import { UserContext } from '../../context/userContext';
+import { canAssignTasks } from '../../utils/roles';
 import toast from 'react-hot-toast';
 import { LuPlus, LuInbox } from 'react-icons/lu';
 import { tilt } from '../../utils/tilt';
 
-const BLANK = { company: '', contactName: '', phone: '', email: '', product: 'Other', source: 'Other', value: '' };
+const OTHER = 'Other';
+const BLANK = {
+  company: '', contactName: '', phone: '', email: '', product: 'Other', source: 'Other', value: '',
+  state: '', city: '', cityOther: '', industry: '', industryOther: '', notes: '', owner: '',
+};
+
+/** The form keeps "Other" and its write-in apart; the API only wants the final word. */
+const toPayload = ({ cityOther, industryOther, ...form }) => ({
+  ...form,
+  city: form.city === OTHER ? cityOther.trim() : form.city,
+  industry: form.industry === OTHER ? industryOther.trim() : form.industry,
+  owner: form.owner || undefined,
+});
 
 const Leads = () => {
   const navigate = useNavigate();
+  const { user } = useContext(UserContext);
+  const canAssign = canAssignTasks(user);
+  const [people, setPeople] = useState([]);
   const [leads, setLeads] = useState([]);
   const [filters, setFilters] = useState({ stage: 'All', product: 'All', q: '' });
   const [form, setForm] = useState(BLANK);
@@ -40,12 +58,21 @@ const Leads = () => {
     return () => clearTimeout(timer);
   }, [loadLeads]);
 
+  // Admins get everyone, heads get their departments - the API scopes the list
+  // exactly as it scopes who a lead may be assigned to.
+  useEffect(() => {
+    if (!canAssign || !showForm || people.length) return;
+    axiosInstance.get(API_PATHS.USERS.GET_ALL_USERS).then(({ data }) => setPeople(data || [])).catch(() => {});
+  }, [canAssign, showForm, people.length]);
+
   const createLead = async (event) => {
     event.preventDefault();
     if (!form.company.trim()) return toast.error('Company is required');
+    if (form.city === OTHER && !form.cityOther.trim()) return toast.error('Type the city name');
+    if (form.industry === OTHER && !form.industryOther.trim()) return toast.error('Type the industry name');
 
     try {
-      const { data } = await axiosInstance.post(API_PATHS.LEADS.CREATE, form);
+      const { data } = await axiosInstance.post(API_PATHS.LEADS.CREATE, toPayload(form));
       // Every lead gets a first follow-up. Say so - the rep needs to know the
       // task is already sitting in their list.
       toast.success(`Lead added - follow up by ${new Date(data.task.dueDate).toLocaleDateString()}`);
@@ -94,6 +121,52 @@ const Leads = () => {
               </select>
             </div>
             <input {...bind('value')} className="field" placeholder="Value in ₹" aria-label="Value in rupees" type="number" min="0" />
+            <div className="select-wrap">
+              <select
+                value={form.state}
+                onChange={(event) => setForm({ ...form, state: event.target.value, city: '', cityOther: '' })}
+                className="field cursor-pointer"
+                aria-label="State"
+              >
+                <option value="">State</option>
+                {STATES.map((state) => <option key={state} value={state}>{state}</option>)}
+              </select>
+            </div>
+            <div className="select-wrap">
+              <select {...bind('city')} className="field cursor-pointer" aria-label="City" disabled={!form.state}>
+                <option value="">{form.state ? 'City' : 'Pick a state first'}</option>
+                {(INDIA_LOCATIONS[form.state] || []).map((city) => <option key={city} value={city}>{city}</option>)}
+                {form.state && <option value={OTHER}>Other</option>}
+              </select>
+            </div>
+            {form.city === OTHER && (
+              <input {...bind('cityOther')} className="field" placeholder="City name" aria-label="City name" />
+            )}
+            <div className="select-wrap">
+              <select {...bind('industry')} className="field cursor-pointer" aria-label="Industry">
+                <option value="">Industry</option>
+                {INDUSTRIES.map((industry) => <option key={industry} value={industry}>{industry}</option>)}
+              </select>
+            </div>
+            {form.industry === OTHER && (
+              <input {...bind('industryOther')} className="field" placeholder="Industry name" aria-label="Industry name" />
+            )}
+            {canAssign && (
+              <div className="select-wrap">
+                <select {...bind('owner')} className="field cursor-pointer" aria-label="Assign to">
+                  <option value="">Assign to me</option>
+                  {people
+                    .filter((person) => person._id !== user?._id)
+                    .map((person) => <option key={person._id} value={person._id}>{person.name}</option>)}
+                </select>
+              </div>
+            )}
+            <textarea
+              {...bind('notes')}
+              className="field md:col-span-3 min-h-[88px]"
+              placeholder="Notes - anything specific about this lead"
+              aria-label="Notes"
+            />
             <button type="submit" className="btn btn-primary md:col-start-3">Save lead</button>
           </form>
         )}
