@@ -24,8 +24,14 @@ const UPLOAD_DIR = path.join(__dirname, "uploads");
 const SMTP_PORT = 4326;
 const startSmtp = () => {
     const mails = [];
+    // Mailboxes whose login is refused (a changed password); the password "wrong" always is.
+    const rejects = new Set();
+    // Senders refused with a permanent (non-login) 5xx, e.g. a quota or "sender rejected".
+    const failFrom = new Set();
+    // noAuth: behave like an open relay that never asks for a login.
+    const state = { noAuth: false };
     const server = net.createServer((socket) => {
-        let inData = false, buffer = "", mail = { to: [], raw: "" };
+        let inData = false, buffer = "", authUser = null, mail = { to: [], raw: "", from: null };
         socket.write("220 fake ESMTP\r\n");
         socket.on("data", (chunk) => {
             buffer += chunk.toString();
@@ -36,8 +42,8 @@ const startSmtp = () => {
                     mail.raw = buffer.slice(0, end);
                     buffer = buffer.slice(end + 5);
                     inData = false;
-                    mails.push({ to: mail.to, subject: (/^Subject: (.*)$/m.exec(mail.raw) || [])[1] || "", raw: mail.raw });
-                    mail = { to: [], raw: "" };
+                    mails.push({ to: mail.to, from: mail.from, authUser, subject: (/^Subject: (.*)$/m.exec(mail.raw) || [])[1] || "", raw: mail.raw });
+                    mail = { to: [], raw: "", from: null };
                     socket.write("250 queued\r\n");
                     continue;
                 }
@@ -46,7 +52,17 @@ const startSmtp = () => {
                 const line = buffer.slice(0, eol);
                 buffer = buffer.slice(eol + 2);
                 const cmd = line.slice(0, 4).toUpperCase();
-                if (cmd === "EHLO") socket.write("250-fake\r\n250 8BITMIME\r\n");
+                if (cmd === "EHLO") socket.write(state.noAuth ? "250-fake\r\n250 8BITMIME\r\n" : "250-fake\r\n250-AUTH PLAIN\r\n250 8BITMIME\r\n");
+                else if (cmd === "AUTH" && state.noAuth) socket.write("502 5.5.1 AUTH not supported\r\n");
+                else if (cmd === "AUTH") {
+                    const [, user, pass] = Buffer.from(line.split(" ")[2] || "", "base64").toString().split("\0");
+                    if (rejects.has(user) || pass === "wrong") socket.write("535 bad credentials\r\n");
+                    else { authUser = user; socket.write("235 ok\r\n"); }
+                }
+                else if (cmd === "MAIL") {
+                    mail.from = (/<(.*)>/.exec(line) || [])[1] || null;
+                    socket.write(failFrom.has(mail.from) ? "550 sender rejected\r\n" : "250 ok\r\n");
+                }
                 else if (cmd === "RCPT") { mail.to.push(/<(.+)>/.exec(line)[1]); socket.write("250 ok\r\n"); }
                 else if (cmd === "DATA") { inData = true; socket.write("354 go\r\n"); }
                 else if (cmd === "QUIT") { socket.write("221 bye\r\n"); socket.end(); return; }
@@ -55,7 +71,7 @@ const startSmtp = () => {
         });
         socket.on("error", () => {});
     });
-    return new Promise((resolve) => server.listen(SMTP_PORT, "127.0.0.1", () => resolve({ server, mails })));
+    return new Promise((resolve) => server.listen(SMTP_PORT, "127.0.0.1", () => resolve({ server, mails, rejects, failFrom, state })));
 };
 
 // --- fake Expo push service: records messages, reports tokens containing "dead" as unregistered ---
@@ -283,6 +299,9 @@ const waitForServer = async () => {
             SMTP_HOST: "127.0.0.1",
             SMTP_PORT: String(SMTP_PORT),
             SMTP_FROM: "tm@example.test",
+            PERSONAL_SMTP_PORTS: `465,587,${SMTP_PORT}`,
+            PERSONAL_SMTP_ALLOW_HOSTS: "127.0.0.1", // the fake SMTP server lives on loopback
+            PERSONAL_SMTP_REQUIRE_TLS: "false",     // ...and speaks no STARTTLS
             EXPO_PUSH_URL: `http://127.0.0.1:${EXPO_PORT}`,
             JOB_POLL_MS: "200",
             NODE_ENV: "test",
@@ -1883,7 +1902,7 @@ const waitForServer = async () => {
         const ev = (table, key) => table.events.find((e) => e.key === key);
         assert.deepStrictEqual([ev(prefs0, "assigned").whatsapp, ev(prefs0, "assigned").email, ev(prefs0, "mention").whatsapp, ev(prefs0, "overdue").email], [true, false, false, true], "spec defaults");
         assert.deepStrictEqual(prefs0.channels, { whatsapp: true, email: true, push: true });
-        assert.deepStrictEqual(prefs0.availability, { whatsapp: { configured: true, hasPhone: true }, email: { configured: true }, push: { devices: 0 } });
+        assert.deepStrictEqual(prefs0.availability, { whatsapp: { configured: true, hasPhone: true }, email: { configured: true, personal: true }, push: { devices: 0 } });
         assert.strictEqual((await call("GET", "/api/notifications/preferences", { token: Y })).body.availability.whatsapp.hasPhone, false, "availability says when a channel has nothing behind it");
         for (const bad of [{ events: { nope: { email: true } } }, { events: { assigned: { sms: true } } }, { events: { assigned: { email: "yes" } } }, { channels: { inApp: false } }, { channels: { email: 0 } }]) {
             assert.strictEqual((await call("PUT", "/api/notifications/preferences", { token: X, body: bad })).status, 400, `rejects ${JSON.stringify(bad)}`);
@@ -2279,6 +2298,106 @@ const waitForServer = async () => {
         await call("PUT", `/api/tasks/${p9_t3._id}/status`, { token: p9_meg.token, body: { status: "In Progress" } });
         assert.strictEqual((await p9_got("919800000001", "Fence repair is now In Progress")).from, "company");
         pass("WhatsApp per person", "QR + pairing-code linking, member->head / head->admin / admin->anyone from own phones, company fallback, admin broadcast");
+
+        // ---------- email from each person's own mailbox ----------
+        const p10_me = async (u) => (await call("GET", "/api/email/me", { token: u.token })).body;
+        const p10_box = { address: " Meg@Leoprime.Test ", password: "mailpw", host: "127.0.0.1", port: SMTP_PORT, secure: false };
+
+        assert.deepStrictEqual((await p10_me(p9_meg)).defaults, { host: "smtp.stackmail.com", port: 465, secure: true });
+        assert.strictEqual((await p10_me(p9_meg)).mailbox, null);
+        assert.strictEqual((await call("GET", "/api/email/me")).status, 401);
+
+        // wrong password: refused, nothing stored
+        const p10_bad = await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, password: "wrong" } });
+        assert.strictEqual(p10_bad.status, 400);
+        assert.match(p10_bad.body.message, /address or password/i);
+        assert.strictEqual((await p10_me(p9_meg)).mailbox, null);
+
+        // a port that is not a mail port, or a junk address: refused before any connection
+        const p10_mails0 = smtp.mails.length;
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, port: 27017 } })).status, 400);
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, address: "not-an-email" } })).status, 400);
+        assert.strictEqual(smtp.mails.length, p10_mails0);
+
+        // a server on a private network is refused before any connection (review: SSRF / internal relay)
+        const p10_lan = await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, host: "10.1.2.3" } });
+        assert.strictEqual(p10_lan.status, 400);
+        assert.match(p10_lan.body.message, /private network/i);
+
+        // a server that never asks for a login cannot pass the test with any password (review: open relay)
+        smtp.state.noAuth = true;
+        const p10_open = await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box });
+        smtp.state.noAuth = false;
+        assert.strictEqual(p10_open.status, 400, "an open relay is not a mailbox");
+        assert.strictEqual((await p10_me(p9_meg)).mailbox, null);
+
+        // right password: the test mail goes out from her mailbox, to her mailbox, and it is saved
+        const p10_ok = await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box });
+        assert.strictEqual(p10_ok.status, 200, p10_ok.text);
+        assert.deepStrictEqual(p10_ok.body.mailbox, { address: "meg@leoprime.test", host: "127.0.0.1", port: SMTP_PORT, secure: false, status: "connected" });
+        const p10_test = await waitFor(() => smtp.mails.find((m) => m.authUser === "meg@leoprime.test"));
+        assert.deepStrictEqual(p10_test.to, ["meg@leoprime.test"]);
+        assert.ok(!JSON.stringify(await p10_me(p9_meg)).includes("mailpw"), "the password never comes back");
+
+        // a later failed save leaves the working mailbox alone
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, password: "wrong" } })).status, 400);
+        assert.strictEqual((await p10_me(p9_meg)).mailbox.status, "connected");
+
+        // admin view
+        const p10_acc = await call("GET", "/api/email/accounts", { token: p9_ari.token });
+        assert.strictEqual(p10_acc.body.users.find((u) => u._id === p9_meg.id).mailbox, "connected");
+        assert.strictEqual(p10_acc.body.users.find((u) => u._id === p9_hank.id).mailbox, null);
+        assert.ok(!JSON.stringify(p10_acc.body).includes("mailpw"));
+        assert.strictEqual((await call("GET", "/api/email/accounts", { token: p9_meg.token })).status, 403);
+
+        // disconnect, then reconnect for the sending checks
+        assert.strictEqual((await call("DELETE", "/api/email/me", { token: p9_meg.token })).status, 200);
+        assert.strictEqual((await p10_me(p9_meg)).mailbox, null);
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box })).status, 200);
+        pass("Email mailbox per person", "save & test (wrong password / bad port refused, nothing stored), disconnect, admin view, password never returned");
+
+        // sending: Hank (Meg's head) and Ari (admin) opt into "completed" by email
+        for (const u of [p9_hank, p9_ari]) {
+            await call("PUT", "/api/notifications/preferences", { token: u.token, body: { events: { completed: { email: true } } } });
+        }
+        const p10_got = (to, title) => waitFor(() => smtp.mails.find((m) => m.to.includes(to) && m.subject.includes(title)));
+        const p10_t = (await call("POST", "/api/tasks", { token: p9_hank.token, body: { title: "Drain survey", assignedTo: [p9_meg.id], dueDate: day(2) } })).body.task;
+        await call("PUT", `/api/tasks/${p10_t._id}/status`, { token: p9_meg.token, body: { status: "Completed" } });
+
+        const p10_toHead = await p10_got("hank@e2e.test", "Drain survey");
+        assert.strictEqual(p10_toHead.authUser, "meg@leoprime.test", "member -> head, from the member's own mailbox");
+        assert.strictEqual(p10_toHead.from, "meg@leoprime.test");
+        const p10_toAdmin = await p10_got("ari@e2e.test", "Drain survey");
+        assert.strictEqual(p10_toAdmin.authUser, null, "a member's mailbox never emails the admins; the company mailbox does");
+
+        // the password is nowhere in the database in plain text (users, notifications, the job queue...)
+        const { MongoClient } = require("mongodb"); // ships with mongoose
+        const p10_db = await MongoClient.connect(mongo.getUri());
+        const p10_store = p10_db.db("taskmanager_e2e");
+        for (const { name } of await p10_store.listCollections().toArray()) {
+            const docs = await p10_store.collection(name).find().toArray();
+            assert.ok(!JSON.stringify(docs).includes("mailpw"), `no plain-text password in ${name}`);
+        }
+        await p10_db.close();
+
+        // her password changes at the provider: the alert still lands, from the company mailbox, and her card says so
+        smtp.rejects.add("meg@leoprime.test");
+        await call("PUT", `/api/tasks/${p10_t._id}/status`, { token: p9_meg.token, body: { status: "In Progress" } });
+        await call("PUT", `/api/tasks/${p10_t._id}/status`, { token: p9_meg.token, body: { status: "Completed" } });
+        const p10_after = await waitFor(() => smtp.mails.filter((m) => m.to.includes("hank@e2e.test") && m.subject.includes("Drain survey"))[1]);
+        assert.strictEqual(p10_after.authUser, null, "fell back to the company mailbox");
+        assert.strictEqual((await p10_me(p9_meg)).mailbox.status, "broken");
+        smtp.rejects.delete("meg@leoprime.test");
+
+        // a permanent non-login refusal (quota, sender rejected) also falls back at once, not after hours of retries
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box })).status, 200, "reconnected");
+        smtp.failFrom.add("meg@leoprime.test");
+        const p10_t2 = (await call("POST", "/api/tasks", { token: p9_hank.token, body: { title: "Culvert check", assignedTo: [p9_meg.id], dueDate: day(2) } })).body.task;
+        await call("PUT", `/api/tasks/${p10_t2._id}/status`, { token: p9_meg.token, body: { status: "Completed" } });
+        const p10_quota = await p10_got("hank@e2e.test", "Culvert check");
+        assert.strictEqual(p10_quota.authUser, null, "a 5xx from her mailbox: the company mailbox carries it");
+        smtp.failFrom.delete("meg@leoprime.test");
+        pass("Email per person", "member->head from own mailbox, admin via company, no password in the queue, auth-failure fallback");
 
         console.log("\n  FEATURE VERIFICATION\n  " + "=".repeat(74));
         results.forEach((r) => console.log(`  [PASS] ${r.feature.padEnd(28)} ${r.detail}`));

@@ -29,6 +29,10 @@ const userSchema = new mongoose.Schema({
     // and the number it is connected as. waPhone null = not linked, alerts fall back to the company number.
     waKey: { type: String, default: null, select: false },
     waPhone: { type: String, default: null },
+    // Their own mailbox (utils/email.js): { address, host, port, secure, broken } and the password, sealed.
+    // null = not connected, their alerts go from the company mailbox. broken = the login stopped working.
+    mailbox: { type: mongoose.Schema.Types.Mixed, default: null },
+    mailPass: { type: String, default: null, select: false },
 },
 {
     timestamps: true 

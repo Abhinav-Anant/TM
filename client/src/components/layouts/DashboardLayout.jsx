@@ -52,7 +52,7 @@ const DashboardLayout = ({ children, activeMenu }) => {
   const { user } = useContext(UserContext);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-dvh">
       <Navbar activeMenu={activeMenu} />
 
       {user && (

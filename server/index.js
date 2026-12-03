@@ -30,6 +30,7 @@ const searchRoutes = require('./routes/search.route.js');
 const calendarRoutes = require('./routes/calendar.route.js');
 const savedFilterRoutes = require('./routes/savedFilter.route.js');
 const whatsappRoutes = require('./routes/whatsapp.route.js');
+const emailRoutes = require('./routes/email.route.js');
 
 const app = express();
 // Behind a local reverse proxy (nginx), take the client IP from X-Forwarded-For so the
@@ -49,7 +50,7 @@ app.use(cors({ origin: allowedOrigins, credentials: true }));
 
 app.use(express.json({ limit: "1mb" }));
 
-// Baseline hardening headers (the script hash is the theme-init snippet in client/index.html - update it if that changes). The app is served from this origin only; images may be data:/blob: (avatar and
+// Baseline hardening headers. No inline scripts: the theme snippet is client/public/theme-init.js. The app is served from this origin only; images may be data:/blob: (avatar and
 // attachment previews). 'unsafe-inline' for styles because the UI uses inline style attributes.
 app.use((req, res, next) => {
     res.set({
@@ -57,7 +58,7 @@ app.use((req, res, next) => {
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'same-origin',
         'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-        'Content-Security-Policy': "default-src 'self'; script-src 'self' 'sha256-kJywjTDqqXum47dEfn7hPC29Ac2FYxml8SsXdti4xJE='; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        'Content-Security-Policy': "default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     });
     if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
     next();
@@ -78,8 +79,12 @@ app.use('/api/search', searchRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/saved-filters', savedFilterRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/email', emailRoutes);
 
 // Uploads are NOT served statically: /api/files/:id checks who is asking.
+
+// Android APK for the "Download the Android app" links: copied onto the server, not kept in git.
+app.use('/download', express.static(path.join(__dirname, '../download'), { fallthrough: false }));
 
 // Serve frontend (for Single Page App, e.g., React)
 app.use(express.static(path.join(__dirname, '../client/dist')));
@@ -125,7 +130,7 @@ app.listen(PORT, async () => {
             { upsert: true }
         );
         console.log(`Server is running on port ${PORT}`);
-        console.log(`Email notifications: ${emailEnabled ? "enabled" : "disabled (set SMTP_HOST / SMTP_FROM to enable)"}`);
+        console.log(`Email notifications: personal mailboxes on; company mailbox ${emailEnabled ? "set" : "not set (SMTP_HOST / SMTP_FROM)"}`);
         console.log(`WhatsApp notifications: ${whatsappEnabled ? "enabled" : "disabled (set BLASTUP_URL to enable)"}`);
         startWorker();
         startReminders();

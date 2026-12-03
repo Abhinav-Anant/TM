@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import moment from 'moment';
+import { addDays, addMonths, dayKey, endOfMonth, formatDate, startOfMonth } from '../utils/dates';
 import toast from 'react-hot-toast';
 import { LuFileSpreadsheet, LuFileText } from 'react-icons/lu';
 import DashboardLayout from '../components/layouts/DashboardLayout';
@@ -22,15 +22,14 @@ const PRESETS = [
 ];
 
 const TEXT_COLUMNS = ['name', 'email', 'departments', 'department', 'status', 'manager', 'dueDate']; // the rest are numbers
-const DAY_FORMAT = 'YYYY-MM-DD';
 const rangeFor = (preset) => {
-  const today = moment();
-  if (preset === 'month') return { from: today.clone().startOf('month').format(DAY_FORMAT), to: today.format(DAY_FORMAT) };
+  const today = new Date();
+  if (preset === 'month') return { from: dayKey(startOfMonth(today)), to: dayKey(today) };
   if (preset === 'lastmonth') {
-    const last = today.clone().subtract(1, 'month');
-    return { from: last.startOf('month').format(DAY_FORMAT), to: last.endOf('month').format(DAY_FORMAT) };
+    const last = addMonths(today, -1);
+    return { from: dayKey(startOfMonth(last)), to: dayKey(endOfMonth(last)) };
   }
-  return { from: today.clone().subtract(Number(preset) - 1, 'days').format(DAY_FORMAT), to: today.format(DAY_FORMAT) };
+  return { from: dayKey(addDays(today, -(Number(preset) - 1))), to: dayKey(today) };
 };
 
 const Reports = () => {
@@ -158,7 +157,7 @@ const Reports = () => {
                     <tbody>
                       {report.trend.map((d) => (
                         <tr key={d.date} className="border-t border-white/8">
-                          <td className="py-2 pr-4 text-beam num">{moment(d.date).format('ddd D MMM')}</td>
+                          <td className="py-2 pr-4 text-beam num">{formatDate(d.date, { weekday: 'short', day: 'numeric', month: 'short' })}</td>
                           <td className={`py-2 px-4 text-right num ${d.created ? 'text-beam' : 'text-dusk'}`}>{d.created}</td>
                           <td className={`py-2 pl-4 text-right num ${d.completed ? 'text-done' : 'text-dusk'}`}>{d.completed}</td>
                         </tr>

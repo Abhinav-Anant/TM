@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import moment from 'moment';
+import { formatDate } from '../../utils/dates';
 import { LuPlus, LuFolderKanban, LuSearch } from 'react-icons/lu';
 import toast from 'react-hot-toast';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
@@ -119,7 +119,7 @@ const Projects = () => {
                   <Progress progress={p.stats.progress} status={p.status === 'Completed' ? 'Completed' : 'In Progress'} />
                 </div>
                 <ProjectStats stats={p.stats} />
-                {p.dueDate && <p className="text-xs text-dusk num">Due {moment(p.dueDate).format('D MMM YYYY')}</p>}
+                {p.dueDate && <p className="text-xs text-dusk num">Due {formatDate(p.dueDate)}</p>}
               </article>
             ))}
           </div>

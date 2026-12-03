@@ -51,7 +51,9 @@ const NotificationSettings = () => {
   const { availability } = prefs;
   const notes = {
     whatsapp: !availability.whatsapp.configured ? 'Not set up on this server.' : !availability.whatsapp.hasPhone ? 'Add your number above first.' : null,
-    email: !availability.email.configured ? 'Not set up on this server.' : null,
+    email: availability.email.configured ? null
+      : availability.email.personal ? 'Only from teammates who connected their mailbox; reminders are not emailed.'
+      : 'Not set up on this server.',
     push: availability.push.devices === 0 ? 'Sign in on the mobile app to receive these.' : null,
   };
   const rows = prefs.events.filter((e) => e.group === 'main' || showMore);

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import moment from 'moment';
+import { DAY_MONTH, formatDate, timeAgo } from '../utils/dates';
 import toast from 'react-hot-toast';
 import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -64,7 +64,7 @@ const Analytics = () => {
     const totals = data?.totals || {};
     const trend = (data?.trend || []).map((point) => ({
         ...point,
-        label: moment(point.date).format("D MMM"),
+        label: formatDate(point.date, DAY_MONTH),
     }));
 
     // Server groups byStatus alphabetically by _id, not in the fixed status order
@@ -216,7 +216,7 @@ const Analytics = () => {
                                                 </p>
                                             </div>
                                             <span className="text-[11px] text-mist whitespace-nowrap num">
-                                                {moment(task.dueDate).fromNow()}
+                                                {timeAgo(task.dueDate)}
                                             </span>
                                         </button>
                                     ))}

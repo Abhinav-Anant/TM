@@ -1,5 +1,5 @@
 import React, { useContext, useState } from 'react';
-import moment from 'moment';
+import { timeAgo } from '../utils/dates';
 import toast from 'react-hot-toast';
 import { LuSend, LuTrash2, LuMessageSquare } from 'react-icons/lu';
 import axiosInstance from '../utils/axiosInstance';
@@ -81,7 +81,7 @@ const TaskComments = ({ taskId, comments = [], people = [], onChange }) => {
                                 <p className="text-[13px] font-medium text-beam">
                                     {comment.user?.name || "Unknown"}
                                     <span className="ml-2 text-[11px] font-normal text-dusk">
-                                        {moment(comment.createdAt).fromNow()}
+                                        {timeAgo(comment.createdAt)}
                                     </span>
                                 </p>
                                 {canDelete(comment) && (

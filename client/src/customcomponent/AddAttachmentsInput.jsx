@@ -105,7 +105,7 @@ const AddAttachmentsInput = ({ attachments = [], setAttachments }) => {
                         placeholder='Paste a file link'
                         value={option}
                         onChange={({ target }) => setOption(target.value)}
-                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddOption(); } }}
+                        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); handleAddOption(); } }}
                         className='w-full text-sm text-beam placeholder:text-dusk outline-none bg-transparent py-2.5'
                     />
                 </div>

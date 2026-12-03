@@ -96,6 +96,7 @@ const SignUp = () => {
               label="Full name"
               placeholder="Jordan Mehta"
               type="text"
+              autoComplete="name"
             />
             <Input
               label="Email address"
@@ -103,6 +104,7 @@ const SignUp = () => {
               onChange={({ target }) => setEmail(target.value)}
               placeholder="you@company.com"
               type="email"
+              autoComplete="email"
             />
             <Input
               label="Password"
@@ -110,6 +112,7 @@ const SignUp = () => {
               onChange={({ target }) => setPassword(target.value)}
               placeholder="At least 8 characters"
               type="password"
+              autoComplete="new-password"
             />
           </div>
 
