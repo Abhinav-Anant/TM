@@ -32,6 +32,12 @@ const leadSchema = new mongoose.Schema({
     product: { type: String, enum: PRODUCTS, default: 'Other' },
     // Plain rupees. The client is the only thing that formats this as lakhs.
     value: { type: Number, default: 0 },
+    // Free text, not enums: the form offers lists but "Other" lets a rep type
+    // anything, so the server stores whatever was picked or written.
+    state: { type: String, trim: true, default: "" },
+    city: { type: String, trim: true, default: "" },
+    industry: { type: String, trim: true, default: "" },
+    notes: { type: String, trim: true, default: "" },
     stage: { type: String, enum: STAGES, default: 'New' },
     // One owner, not an array - a lead belongs to exactly one salesperson.
     owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },

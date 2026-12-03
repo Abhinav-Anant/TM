@@ -1428,6 +1428,25 @@ const waitForServer = async () => {
 
         pass("Module Access", "sales/leads gated per department, dual membership, explicit headship");
 
+        // Location, industry and notes round-trip; a head reassigns and the
+        // open follow-up moves with the lead.
+        const resortLead = await mkLead(CH, {
+            company: "Lakeview Resort", owner: rep._id, state: "Uttarakhand", city: "Nainital",
+            industry: "Hospitality / Hotels", notes: "Wants 50 rooms covered",
+        });
+        assert.strictEqual(resortLead.status, 201, `lead create failed: ${resortLead.text}`);
+        assert.deepStrictEqual(
+            ["state", "city", "industry", "notes"].map((k) => resortLead.body.lead[k]),
+            ["Uttarakhand", "Nainital", "Hospitality / Hotels", "Wants 50 rooms covered"],
+        );
+        const handedOver = await call("PUT", `/api/leads/${resortLead.body.lead._id}`, { token: CH, body: { owner: crmHead._id } });
+        assert.strictEqual(handedOver.status, 200, `reassign failed: ${handedOver.text}`);
+        const afterHandover = await call("GET", `/api/leads/${resortLead.body.lead._id}`, { token: CH });
+        assert.strictEqual(String(afterHandover.body.lead.owner._id), String(crmHead._id));
+        assert.ok(afterHandover.body.tasks.filter((t) => t.status !== "Completed")
+            .every((t) => t.assignedTo.map((u) => String(u._id)).join() === String(crmHead._id)),
+            "open follow-ups move to the new owner");
+
         pass("Sales Pipeline", `${headPipe.body.totals.leads} leads: scope isolation, follow-up invariant, stage history, outcomes, funnel`);
 
         // ---------- 5c. SIMPLE TASK MODEL: tags, subtasks, blocked-by, watchers, activity ----------

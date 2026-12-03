@@ -72,6 +72,7 @@ const createLead = async (req, res) => {
     try {
         const {
             company, contactName, phone, email, source, product, value,
+            state, city, industry, notes,
             owner, firstFollowUp, firstTitle,
         } = req.body;
 
@@ -99,6 +100,7 @@ const createLead = async (req, res) => {
             phone: normalizePhone(phone),
             source, product,
             value: Number(value) || 0,
+            state, city, industry, notes,
             owner: ownerId,
             history: [{ by: req.user._id, text: `Lead created by ${req.user.name}` }],
         });
@@ -191,8 +193,12 @@ const updateLead = async (req, res) => {
         const lead = await findScopedLead(req);
         if (!lead) return res.status(404).json({ message: "Lead not found" });
 
-        const { company, contactName, phone, email, source, product, value, owner } = req.body;
+        const {
+            company, contactName, phone, email, source, product, value,
+            state, city, industry, notes, owner,
+        } = req.body;
 
+        let reassignedTo = null;
         if (owner && String(owner) !== String(lead.owner)) {
             if (req.user.role === "member") {
                 return res.status(403).json({ message: "You cannot reassign a lead" });
@@ -200,8 +206,11 @@ const updateLead = async (req, res) => {
             if (!await canAssignTo(req.user, [owner])) {
                 return res.status(403).json({ message: "You can only assign leads to members of a department you head" });
             }
+            const target = await User.findById(owner).select("name");
+            if (!target) return res.status(400).json({ message: "Assignee not found" });
             lead.owner = owner;
-            lead.history.push({ by: req.user._id, text: `Reassigned by ${req.user.name}` });
+            lead.history.push({ by: req.user._id, text: `Reassigned to ${target.name} by ${req.user.name}` });
+            reassignedTo = owner;
         }
 
         if (company !== undefined) lead.company = String(company).trim();
@@ -211,10 +220,30 @@ const updateLead = async (req, res) => {
         if (source !== undefined) lead.source = source;
         if (product !== undefined) lead.product = product;
         if (value !== undefined) lead.value = Number(value) || 0;
+        if (state !== undefined) lead.state = state;
+        if (city !== undefined) lead.city = city;
+        if (industry !== undefined) lead.industry = industry;
+        if (notes !== undefined) lead.notes = notes;
         // `stage` is deliberately absent: it moves only through PUT /:id/stage,
         // which is what guarantees every stage change appends history.
 
         await lead.save();
+
+        if (reassignedTo) {
+            // The open follow-ups travel with the lead - left on the old owner,
+            // the new one would have a lead with no next action in their list.
+            const open = await Task.find({ lead: lead._id, status: OPEN });
+            await Task.updateMany({ lead: lead._id, status: OPEN }, { $set: { assignedTo: [reassignedTo] } });
+            await notify({
+                userIds: [reassignedTo],
+                actor: req.user,
+                type: "assigned",
+                task: open[0]?._id,
+                title: `Lead assigned: ${lead.company}`,
+                message: `${req.user.name} assigned you ${lead.company} (${lead.product}).`,
+            });
+        }
+
         res.json({ message: "Lead updated successfully", lead });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
