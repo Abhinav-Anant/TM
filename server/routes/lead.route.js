@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const mongoose = require('mongoose');
 const { protect, adminOnly, requireModule } = require('../middleware/authMiddleware.js');
 const {
     listLeads, createLead, getPipeline, getLeadById,
@@ -9,6 +10,10 @@ const {
 // Which department grants which screen - see Department.modules.
 const sales = requireModule('sales');
 const leads = requireModule('leads');
+
+// A malformed id can name no lead: 404 here, instead of a cast error (500) in every handler.
+router.param('id', (req, res, next, id) =>
+    mongoose.isValidObjectId(id) ? next() : res.status(404).json({ message: "Lead not found" }));
 
 // Static paths must stay above '/:id' or Express matches them as a lead id.
 // The dashboard is the only 'sales' endpoint; everything else is 'leads'.
