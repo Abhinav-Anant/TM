@@ -1,7 +1,7 @@
 const express = require("express");
 const router=express.Router();
 const {protect,adminOnly,allowRoles}=require('../middleware/authMiddleware.js')
-const {getUser,getUserById,importMembers,createUser}=require('../controller/user.controller.js')
+const {getUser,getUserById,importMembers,createUser,setUserActive}=require('../controller/user.controller.js')
 const {csvUpload}=require('../middleware/uploadMiddleware.js')
 
 
@@ -13,8 +13,7 @@ router.post('/import',protect,adminOnly,csvUpload.single('file'),importMembers);
 router.post('/',protect,adminOnly,createUser);
 router.get('/:id',protect,getUserById)
 
-/*  router.delete('/:id',protect,adminOnly,deleteUser);
-*/
+router.put('/:id/active',protect,adminOnly,setUserActive);
 
 
 

@@ -20,6 +20,8 @@ const userSchema = new mongoose.Schema({
     // Bumped on logout and password change; a token carries the value it was issued under, so older ones stop working.
     tokenVersion: { type: Number, default: 0 },
     role: { type: String, enum: ["admin", "head", "member"], default: "member" },
+    // Deactivated: cannot sign in, gets no alerts, hidden from pickers. History (tasks, leads) stays theirs.
+    active: { type: Boolean, default: true },
     memberships: { type: [membershipSchema], default: [] },
     // Overrides only - see utils/notificationPrefs.js for the defaults and the shape.
     notificationPrefs: { type: mongoose.Schema.Types.Mixed, default: {} },

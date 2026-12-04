@@ -14,11 +14,13 @@ const StatCell = ({ label, count, status }) => (
 
 // `whatsapp`: the number they linked, null if not linked, undefined to show nothing (non-admins).
 // `email`: 'connected' | 'broken' | null for their own mailbox, undefined to show nothing.
-const UserCard = ({ userInfo, whatsapp, email }) => {
+// `onToggleActive`: admin only - shows the Deactivate / Reactivate button.
+const UserCard = ({ userInfo, whatsapp, email, onToggleActive }) => {
+    const inactive = userInfo?.active === false;
     const initial = (userInfo?.name || '?').trim().charAt(0).toUpperCase();
 
     return (
-        <div className="panel tilt relative overflow-hidden p-4" {...tilt}>
+        <div className={`panel tilt relative overflow-hidden p-4 ${inactive ? 'opacity-60' : ''}`} {...tilt}>
             <span className="tilt-gloss" />
 
             <div className="relative tilt-layer">
@@ -39,6 +41,7 @@ const UserCard = ({ userInfo, whatsapp, email }) => {
                         <p className="text-sm font-medium text-beam truncate">{userInfo?.name}</p>
                         <p className="text-xs text-dusk truncate">{userInfo?.email}</p>
                     </div>
+                    {inactive && <span className="chip chip-alert shrink-0">Deactivated</span>}
                     {whatsapp !== undefined && (
                         <span className={`chip shrink-0 ${whatsapp ? 'chip-done' : ''}`} title={whatsapp ? `WhatsApp linked as +${whatsapp}` : 'WhatsApp not linked'}>
                             {whatsapp ? 'WhatsApp' : 'No WhatsApp'}
@@ -59,6 +62,14 @@ const UserCard = ({ userInfo, whatsapp, email }) => {
                     <StatCell label="In progress" count={userInfo?.inProgressTasks || 0} status="In Progress" />
                     <StatCell label="Completed" count={userInfo?.completedTasks || 0} status="Completed" />
                 </div>
+
+                {onToggleActive && (
+                    <div className="flex justify-end mt-3">
+                        <button type="button" className={`btn btn-sm ${inactive ? '' : 'btn-danger'}`} onClick={() => onToggleActive(userInfo)}>
+                            {inactive ? 'Reactivate' : 'Deactivate'}
+                        </button>
+                    </div>
+                )}
             </div>
         </div>
     );

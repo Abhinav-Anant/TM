@@ -16,7 +16,7 @@ export const API_PATHS = {
         CREATE_USER: "/api/users", // Create a new user (Admin only)
         IMPORT_MEMBERS: "/api/users/import", // Bulk-create members from a CSV (Admin only)
         UPDATE_USER: (userId) => `/api/users/${userId}`, // Update user details
-        DELETE_USER: (userId) => `/api/users/${userId}`, // Delete a user
+        SET_ACTIVE: (userId) => `/api/users/${userId}/active`, // { active } - deactivate or reactivate (Admin only)
     },
     TASKS: {
         GET_DASHBOARD_DATA: "/api/tasks/dashboard-data", // Get Dashboard Data

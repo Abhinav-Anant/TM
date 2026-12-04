@@ -11,6 +11,7 @@ import { UserContext } from '../../context/userContext';
 import Modal from '../../components/layouts/Modal';
 import AddUserModal from '../../components/AddUserModal';
 import SendWhatsAppModal from '../../components/SendWhatsAppModal';
+import DeleteAlert from '../../customcomponent/DeleteAlert';
 
 const ManageUsers = () => {
   const { user } = useContext(UserContext);
@@ -25,13 +26,13 @@ const ManageUsers = () => {
   const [csvFile, setCsvFile] = useState(null);
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState(null);
+  const [pendingDeactivate, setPendingDeactivate] = useState(null);
+  const [showInactive, setShowInactive] = useState(false);
 
   const getAllUsers = async () => {
     try {
-      const response = await axiosInstance.get(API_PATHS.USERS.GET_ALL_USERS);
-      if (response.data?.length > 0) {
-        setAllUsers(response.data)
-      }
+      const response = await axiosInstance.get(API_PATHS.USERS.GET_ALL_USERS, { params: { includeInactive: true } });
+      setAllUsers(response.data || [])
 
     } catch (error) {
       console.error("Error fetching users:", error)
@@ -63,6 +64,23 @@ const ManageUsers = () => {
       toast.error("Could not build the report. Try again in a moment.");
     }
   };
+
+  const setActive = async (member, active) => {
+    try {
+      const { data } = await axiosInstance.put(API_PATHS.USERS.SET_ACTIVE(member._id), { active });
+      toast.success(data.message);
+      setPendingDeactivate(null);
+      getAllUsers();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Could not change this account. Try again.');
+    }
+  };
+
+  // Reactivating is harmless, so only deactivating asks first.
+  const toggleActive = (member) => member.active === false ? setActive(member, true) : setPendingDeactivate(member);
+
+  const inactiveCount = allUsers.filter((u) => u.active === false).length;
+  const shownUsers = showInactive ? allUsers : allUsers.filter((u) => u.active !== false);
 
   const closeImport = () => {
     setOpenImport(false);
@@ -153,10 +171,17 @@ const ManageUsers = () => {
           )}
         </div>
 
-        {allUsers.length > 0 ? (
+        {inactiveCount > 0 && (
+          <label className='inline-flex items-center gap-2 mt-4 text-sm text-mist cursor-pointer'>
+            <input type='checkbox' checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+            Show deactivated ({inactiveCount})
+          </label>
+        )}
+
+        {shownUsers.length > 0 ? (
           <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-5'>
-            {allUsers.map((member) => (
-              <UserCard key={member._id} userInfo={member} whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined} email={mail ? mail[member._id] || null : undefined} />
+            {shownUsers.map((member) => (
+              <UserCard key={member._id} userInfo={member} whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined} email={mail ? mail[member._id] || null : undefined} onToggleActive={user?.role === 'admin' ? toggleActive : undefined} />
             ))}
           </div>
         ) : (
@@ -170,6 +195,14 @@ const ManageUsers = () => {
           </div>
         )}
       </div>
+
+      <Modal isOpen={!!pendingDeactivate} onClose={() => setPendingDeactivate(null)} title={`Deactivate ${pendingDeactivate?.name ?? ''}?`}>
+        <DeleteAlert
+          label='Deactivate'
+          content="They are signed out everywhere, cannot sign in, get no alerts and no longer appear when assigning work. Their tasks, leads and history stay as they are, and you can reactivate them at any time."
+          onDelete={() => setActive(pendingDeactivate, false)}
+        />
+      </Modal>
 
       <AddUserModal isOpen={openAdd} onClose={() => setOpenAdd(false)} onCreated={getAllUsers} />
       {wa?.enabled && <SendWhatsAppModal isOpen={openSend} onClose={() => setOpenSend(false)} people={wa.users} />}

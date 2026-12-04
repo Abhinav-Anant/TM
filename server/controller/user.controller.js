@@ -20,6 +20,8 @@ const getUser = async (req, res) => {
         const filter = req.user.role === "head"
             ? { _id: { $in: await departmentMemberIds(headedDepartmentIds(req.user)) } }
             : { role: { $in: ["member", "head"] } };
+        // Pickers get active people only; the Team page passes ?includeInactive=true to manage the rest.
+        if (req.query.includeInactive !== "true") filter.active = { $ne: false };
 
         const users = await User.find(filter)
             .select("-password")
@@ -216,18 +218,32 @@ const createUser = async (req, res) => {
     }
 };
 
-// const deleteUser = async (req, res) => {
-//     try {
+// PUT /api/users/:id/active { active: bool } (admin). Deactivating instead of deleting keeps every
+// task, lead and comment pointing at a real person; it only stops sign-in, alerts and new assignments.
+const setUserActive = async (req, res) => {
+    try {
+        const { active } = req.body || {};
+        if (typeof active !== "boolean") return res.status(400).json({ message: "active must be true or false" });
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "User not found" });
+        // An admin can always reach this page, so refusing self keeps at least one admin able to sign in.
+        if (String(req.params.id) === String(req.user._id)) {
+            return res.status(400).json({ message: "You cannot deactivate your own account" });
+        }
 
-//     } catch (error) {
-//         res.status(500).json({ message: "Server error", error: error.message })
+        // Deactivating bumps tokenVersion so open sessions and mobile apps are signed out at once.
+        const update = active ? { active } : { active, pushTokens: [], $inc: { tokenVersion: 1 } };
+        const user = await User.findByIdAndUpdate(req.params.id, update, { new: true }).select("-password");
+        if (!user) return res.status(404).json({ message: "User not found" });
 
-//     }
-// }
+        res.json({ message: `${user.name} ${active ? "reactivated" : "deactivated"}`, user });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
 
 
 
 
 
 
-module.exports = { getUser, getUserById, importMembers, createUser }
+module.exports = { getUser, getUserById, importMembers, createUser, setUserActive }
