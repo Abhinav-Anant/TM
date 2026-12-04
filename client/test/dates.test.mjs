@@ -1,11 +1,15 @@
-// node client/test/dates.test.mjs - run under a few TZ values; day math must stay local.
+// node client/test/dates.test.mjs - run under a few TZ values; day math must stay IST whatever the browser's zone.
 import assert from 'node:assert/strict';
-import { toDate, dayKey, addMonths, startOfIsoWeek, isPastDay, addDays, startOfDay, timeAgo, durationText } from '../src/utils/dates.js';
+import { toDate, dayKey, addMonths, startOfIsoWeek, isPastDay, addDays, startOfDay, timeAgo, durationText, formatDate, ist } from '../src/utils/dates.js';
 
-// A bare day is local midnight, not UTC (would be the previous day west of UTC).
-assert.equal(toDate('2026-12-02').getDate(), 2);
+// A bare day is IST midnight, not UTC or browser-local.
+assert.equal(toDate('2026-12-02').toISOString(), '2026-12-01T18:30:00.000Z');
 assert.equal(dayKey('2026-12-02'), '2026-12-02');
-assert.equal(dayKey(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+// 20:00Z on the 3rd is 01:30 on the 4th in India, even in a browser west of it.
+assert.equal(dayKey('2026-12-03T20:00:00Z'), '2026-12-04');
+assert.equal(startOfDay('2026-12-03T20:00:00Z').toISOString(), '2026-12-03T18:30:00.000Z');
+assert.equal(ist('2026-12-03T20:00:00Z').hours, 1);
+assert.equal(formatDate('2026-12-03T20:00:00Z'), '4 Dec 2026', 'day first, IST day');
 
 // Month steps clamp instead of overflowing.
 assert.equal(dayKey(addMonths('2026-01-31', 1)), '2026-02-28');

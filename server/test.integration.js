@@ -1153,6 +1153,21 @@ const waitForServer = async () => {
         assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "mia.member@e2e.test", password: "secret123" } })).status, 401, "the old one does not");
         pass("Admin creates users", "member/head/admin created with department + headship; same rules as Departments; password change needs the current one");
 
+        // --- admin resets a head's or member's password ------------------
+        const reset = (id, password, token = A) => call("PUT", `/api/users/${id}/password`, { token, body: { password } });
+        const ottoToken = (await call("POST", "/api/auth/login", { body: { email: "otto@e2e.test", password: "secret123" } })).body.token;
+        assert.strictEqual((await reset(madeHead.body.user._id, "reset-head1")).status, 200, "admin resets a head");
+        assert.strictEqual((await call("GET", "/api/auth/profile", { token: ottoToken })).status, 401, "the reset signs the head out everywhere");
+        assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "otto@e2e.test", password: "reset-head1" } })).status, 200, "head logs in with the reset password");
+        assert.strictEqual((await reset(madeMember.body.user._id, "reset-mem1")).status, 200, "admin resets a member");
+        assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "mia.member@e2e.test", password: "reset-mem1" } })).status, 200, "member logs in with the reset password");
+        assert.strictEqual((await reset(madeAdmin.body.user._id, "reset-adm1")).status, 403, "another admin's password is not resettable");
+        assert.strictEqual((await reset(madeMember.body.user._id, "123")).status, 400, "reset password too short");
+        assert.strictEqual((await reset("64b000000000000000000000", "reset-mem1")).status, 404, "unknown user");
+        assert.strictEqual((await reset(madeMember.body.user._id, "reset-mem2", H)).status, 403, "heads cannot reset passwords");
+        assert.strictEqual((await reset(madeMember.body.user._id, "reset-mem2", M)).status, 403, "members cannot reset passwords");
+        pass("Admin resets passwords", "head and member only; old sessions end; admin-only");
+
         // ---------- SALES PIPELINE ----------
         // Fresh actors: this block must not depend on departments earlier
         // blocks create and delete.

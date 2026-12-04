@@ -5,13 +5,10 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
+import { formatDate, startOfDay } from '../../utils/dates';
 import { LuTriangleAlert, LuCalendarClock } from 'react-icons/lu';
 
-const startOfToday = () => {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  return date;
-};
+const startOfToday = () => startOfDay(); // IST midnight
 
 const Tile = ({ label, value }) => (
   <div className="panel p-4">
@@ -24,7 +21,7 @@ const TaskLine = ({ task, onOpen }) => (
   <button onClick={onOpen} className="block w-full text-left mt-3 cursor-pointer">
     <span className="text-sm text-ice">{task.title}</span>
     <span className="block text-xs text-dusk mt-0.5">
-      Due {new Date(task.dueDate).toLocaleDateString()}
+      Due {formatDate(task.dueDate)}
     </span>
   </button>
 );

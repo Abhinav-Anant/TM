@@ -1,3 +1,7 @@
+// The business runs in India: local-time Date calls (jobs, logs, filenames) use IST
+// whatever the host clock is set to. Must run before anything creates a Date.
+process.env.TZ = "Asia/Kolkata";
+
 const dotenv = require("dotenv");
 dotenv.config();
 

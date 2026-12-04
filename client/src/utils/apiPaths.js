@@ -15,6 +15,7 @@ export const API_PATHS = {
         GET_USER_BY_ID: (userId) => `/api/users/${userId}`, // Get user by ID
         CREATE_USER: "/api/users", // Create a new user (Admin only)
         IMPORT_MEMBERS: "/api/users/import", // Bulk-create members from a CSV (Admin only)
+        RESET_PASSWORD: (userId) => `/api/users/${userId}/password`, // Admin sets a head's or member's password
         UPDATE_USER: (userId) => `/api/users/${userId}`, // Update user details
         SET_ACTIVE: (userId) => `/api/users/${userId}/active`, // { active } - deactivate or reactivate (Admin only)
     },

@@ -56,7 +56,7 @@ const HomeScreen = ({ navigation }) => {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
         >
             <Text style={styles.hello}>{greeting()}, {user?.name?.split(' ')[0] || 'there'}</Text>
-            <Text style={styles.sub}>{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
+            <Text style={styles.sub}>{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })}</Text>
 
             <ErrorNote text={error} />
 
