@@ -246,4 +246,29 @@ const setUserActive = async (req, res) => {
 
 
 
-module.exports = { getUser, getUserById, importMembers, createUser, setUserActive }
+// Admin sets a new password for a head or member (someone locked out). Other admins are
+// off-limits so one admin cannot take over another. Bumping tokenVersion ends their old sessions.
+const resetPassword = async (req, res) => {
+    try {
+        const { password } = req.body;
+        if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+            return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+        }
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "User not found" });
+
+        const user = await User.findById(req.params.id);
+        if (!user) return res.status(404).json({ message: "User not found" });
+        if (!["head", "member"].includes(user.role)) {
+            return res.status(403).json({ message: "Only a head's or member's password can be reset" });
+        }
+
+        user.password = await bcrypt.hash(password, await bcrypt.genSalt(10));
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
+        await user.save();
+        res.json({ message: `Password reset for ${user.name}` });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+module.exports = { getUser, getUserById, importMembers, createUser, setUserActive, resetPassword }

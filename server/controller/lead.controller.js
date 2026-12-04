@@ -6,6 +6,7 @@ const { normalizePhone } = require('../utils/phone.js');
 const { notify } = require('../utils/notify.js');
 const { escapeRegex } = require('./task.controller.js');
 const User = require('../model/user.model.js');
+const { formatDate } = require('../utils/workTime.js');
 
 const CLOSED_STAGES = ['Won', 'Lost'];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,7 +37,7 @@ const createFollowUp = async ({ lead, actor, dueDate, title }) => {
         type: "assigned",
         task: task._id,
         title: `New lead: ${lead.company}`,
-        message: `${actor.name} assigned you ${lead.company} (${lead.product}), next action due ${new Date(task.dueDate).toDateString()}.`,
+        message: `${actor.name} assigned you ${lead.company} (${lead.product}), next action due ${formatDate(task.dueDate)}.`,
     });
 
     return task;

@@ -25,7 +25,7 @@ export const PRIORITY_COLOR = {
 };
 
 export const formatDate = (value) =>
-    value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'N/A';
+    value ? new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' }) : 'N/A';
 
 export const isOverdue = (task) =>
     !['Completed', 'Cancelled'].includes(task?.status) && task?.dueDate && new Date(task.dueDate) < new Date(new Date().toDateString());

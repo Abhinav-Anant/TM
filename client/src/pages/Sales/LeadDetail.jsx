@@ -5,6 +5,7 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { STAGES, CLOSED_STAGES, OUTCOMES, stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
+import { formatDate } from '../../utils/dates';
 import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2, LuPencil, LuTrash2 } from 'react-icons/lu';
 import Modal from '../../components/layouts/Modal';
 import DeleteAlert from '../../customcomponent/DeleteAlert';
@@ -103,7 +104,7 @@ const LeadDetail = () => {
       // The server suppresses a follow-up on a closed lead. Say so rather than
       // letting the rep assume one was scheduled.
       if (data.nextSkipped) toast(`Lead is ${data.lead.stage} - no follow-up scheduled`);
-      else if (data.nextTask) toast.success(`Logged - next follow-up ${new Date(data.nextTask.dueDate).toLocaleDateString()}`);
+      else if (data.nextTask) toast.success(`Logged - next follow-up ${formatDate(data.nextTask.dueDate)}`);
       else toast.success('Outcome logged');
 
       setOutcome(BLANK_OUTCOME);
@@ -226,7 +227,7 @@ const LeadDetail = () => {
                     <option value="">Do not close a task</option>
                     {openTasks.map((task) => (
                       <option key={task._id} value={task._id}>
-                        {task.title} - due {new Date(task.dueDate).toLocaleDateString()}
+                        {task.title} - due {formatDate(task.dueDate)}
                       </option>
                     ))}
                   </select>
@@ -292,7 +293,7 @@ const LeadDetail = () => {
                   >
                     <span className="text-sm text-ice">{task.title}</span>
                     <span className="block text-xs text-dusk mt-0.5">
-                      Due {new Date(task.dueDate).toLocaleDateString()}
+                      Due {formatDate(task.dueDate)}
                     </span>
                   </button>
                 ))
@@ -305,7 +306,7 @@ const LeadDetail = () => {
                 <div key={index} className="mt-3">
                   <p className="text-sm text-ice">{entry.text}</p>
                   <p className="text-xs text-dusk mt-0.5">
-                    {new Date(entry.at).toLocaleDateString()} · {entry.by?.name || 'System'}
+                    {formatDate(entry.at)} · {entry.by?.name || 'System'}
                   </p>
                 </div>
               ))}

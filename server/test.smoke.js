@@ -115,11 +115,16 @@ const { nextDueDate, RECURRENCES } = require("./utils/recurrence.js");
     assert.deepStrictEqual(merged.events.assigned, { email: true, push: false }, "updates merge, they do not replace");
     assert.strictEqual(merged.channels.push, false);
 
-    // due today vs tomorrow, by calendar day
+    // due today vs tomorrow, by calendar day in IST (12:00Z is 17:30 IST on the 7th)
     const noon = new Date("2026-10-07T12:00:00Z");
-    assert.strictEqual(dueEvent(new Date("2026-10-07T23:00:00Z"), noon), "due_today");
+    assert.strictEqual(dueEvent(new Date("2026-10-07T18:00:00Z"), noon), "due_today", "23:30 IST is still today");
     assert.strictEqual(dueEvent(new Date("2026-10-07T01:00:00Z"), noon), "due_today", "earlier today but not overdue-flagged here still reads as today");
-    assert.strictEqual(dueEvent(new Date("2026-10-08T00:30:00Z"), noon), "due_tomorrow");
+    assert.strictEqual(dueEvent(new Date("2026-10-07T19:00:00Z"), noon), "due_tomorrow", "00:30 IST on the 8th is tomorrow, though still the 7th in UTC");
+
+    // Dates in messages are DD/MM/YYYY, in IST
+    const { formatDate } = require("./utils/workTime.js");
+    assert.strictEqual(formatDate(new Date("2026-10-07T19:00:00Z")), "08/10/2026", "day first, and the IST day");
+    assert.strictEqual(formatDate("2026-12-04T05:00:00Z"), "04/12/2026");
 }
 
 // --- "today" in the caller's timezone, and reminders ----------------------

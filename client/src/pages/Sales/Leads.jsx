@@ -9,6 +9,7 @@ import { BLANK_LEAD, toLeadPayload, leadFormError } from '../../utils/leadForm';
 import { UserContext } from '../../context/userContext';
 import { canAssignTasks } from '../../utils/roles';
 import toast from 'react-hot-toast';
+import { formatDate } from '../../utils/dates';
 import { LuPlus, LuInbox } from 'react-icons/lu';
 import { tilt } from '../../utils/tilt';
 
@@ -61,7 +62,7 @@ const Leads = () => {
       const { data } = await axiosInstance.post(API_PATHS.LEADS.CREATE, toLeadPayload(form));
       // Every lead gets a first follow-up. Say so - the rep needs to know the
       // task is already sitting in their list.
-      toast.success(`Lead added - follow up by ${new Date(data.task.dueDate).toLocaleDateString()}`);
+      toast.success(`Lead added - follow up by ${formatDate(data.task.dueDate)}`);
       setForm(BLANK_LEAD);
       setShowForm(false);
       loadLeads();

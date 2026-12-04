@@ -5,7 +5,7 @@ import DashboardLayout from '../../components/layouts/DashboardLayout';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import { LONG_DATE, formatDate } from '../../utils/dates';
+import { LONG_DATE, formatDate, ist } from '../../utils/dates';
 import InfoCard from '../../components/Cards/InfoCard';
 import { addThousandsSeparator } from '../../utils/helper';
 import { LuArrowRight, LuListChecks, LuCircleCheck, LuLoaderCircle, LuClock } from 'react-icons/lu';
@@ -14,7 +14,7 @@ import CustomPieChart from '../../components/Charts/CustomPieChart';
 import CustomBarChart from '../../components/Charts/CustomBarChart';
 
 const greet = () => {
-  const hour = new Date().getHours();
+  const hour = ist().hours;
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';

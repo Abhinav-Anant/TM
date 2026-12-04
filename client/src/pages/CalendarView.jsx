@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DAY_MONTH, LONG_DATE, addDays, addMonths, dayKey, formatDate, startOfDay, startOfIsoWeek, startOfMonth, toDate } from '../utils/dates';
+import { DAY_MONTH, LONG_DATE, addDays, addMonths, dayKey, formatDate, ist, startOfDay, startOfIsoWeek, startOfMonth, toDate } from '../utils/dates';
 import toast from 'react-hot-toast';
 import { LuChevronLeft, LuChevronRight, LuCalendarDays, LuFlag, LuRepeat } from 'react-icons/lu';
 import DashboardLayout from '../components/layouts/DashboardLayout';
@@ -135,10 +135,10 @@ const CalendarView = () => {
                                             <button
                                                 key={key} type="button" aria-pressed={key === selectedDay}
                                                 onClick={() => pickDay(key)}
-                                                className={`min-h-[96px] text-left p-1.5 rounded-lg border transition-colors duration-200 cursor-pointer ${key === selectedDay ? "border-signal/50 bg-signal/8" : "border-white/6 hover:border-white/14 hover:bg-white/4"} ${day.getMonth() === cursor.getMonth() ? "" : "opacity-35"}`}
+                                                className={`min-h-[96px] text-left p-1.5 rounded-lg border transition-colors duration-200 cursor-pointer ${key === selectedDay ? "border-signal/50 bg-signal/8" : "border-white/6 hover:border-white/14 hover:bg-white/4"} ${ist(day).month === ist(cursor).month ? "" : "opacity-35"}`}
                                             >
                                                 <span className={`inline-grid place-items-center w-6 h-6 text-[11px] font-medium rounded-full num ${key === today ? "bg-signal text-ink shadow-[0_0_12px_-2px_rgba(255,176,32,0.9)]" : "text-mist"}`}>
-                                                    {day.getDate()}
+                                                    {ist(day).date}
                                                 </span>
                                                 <div className="mt-1.5 space-y-1">
                                                     {items.slice(0, 3).map((item) => <Chip key={item.key} item={item} />)}

@@ -5,14 +5,14 @@ import useUserAuth from '../../hooks/useUserAuth';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import { LONG_DATE, formatDate } from '../../utils/dates';
+import { LONG_DATE, formatDate, ist } from '../../utils/dates';
 import { LuArrowRight } from 'react-icons/lu';
 import CustomPieChart from '../../components/Charts/CustomPieChart';
 import { basePathFor } from '../../utils/roles';
 
 /** "Good morning" at 11pm is a bug people notice. */
 const greet = () => {
-  const hour = new Date().getHours();
+  const hour = ist().hours;
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
