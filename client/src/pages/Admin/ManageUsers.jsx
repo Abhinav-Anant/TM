@@ -11,6 +11,7 @@ import { UserContext } from '../../context/userContext';
 import Modal from '../../components/layouts/Modal';
 import AddUserModal from '../../components/AddUserModal';
 import SendWhatsAppModal from '../../components/SendWhatsAppModal';
+import ResetPasswordModal from '../../components/ResetPasswordModal';
 import DeleteAlert from '../../customcomponent/DeleteAlert';
 
 const ManageUsers = () => {
@@ -22,6 +23,7 @@ const ManageUsers = () => {
   const [mail, setMail] = useState(null);
   const [openSend, setOpenSend] = useState(false);
   const [openAdd, setOpenAdd] = useState(false);
+  const [resetFor, setResetFor] = useState(null);
   const [openImport, setOpenImport] = useState(false);
   const [csvFile, setCsvFile] = useState(null);
   const [importing, setImporting] = useState(false);
@@ -181,7 +183,8 @@ const ManageUsers = () => {
         {shownUsers.length > 0 ? (
           <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-5'>
             {shownUsers.map((member) => (
-              <UserCard key={member._id} userInfo={member} whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined} email={mail ? mail[member._id] || null : undefined} onToggleActive={user?.role === 'admin' ? toggleActive : undefined} />
+              <UserCard key={member._id} userInfo={member} whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined} email={mail ? mail[member._id] || null : undefined} onToggleActive={user?.role === 'admin' ? toggleActive : undefined}
+                onResetPassword={user?.role === 'admin' ? setResetFor : undefined} />
             ))}
           </div>
         ) : (
@@ -205,6 +208,7 @@ const ManageUsers = () => {
       </Modal>
 
       <AddUserModal isOpen={openAdd} onClose={() => setOpenAdd(false)} onCreated={getAllUsers} />
+      <ResetPasswordModal person={resetFor} onClose={() => setResetFor(null)} />
       {wa?.enabled && <SendWhatsAppModal isOpen={openSend} onClose={() => setOpenSend(false)} people={wa.users} />}
 
       <Modal isOpen={openImport} onClose={closeImport} title="Import members from a CSV">

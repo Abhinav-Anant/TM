@@ -15,7 +15,8 @@ const StatCell = ({ label, count, status }) => (
 // `whatsapp`: the number they linked, null if not linked, undefined to show nothing (non-admins).
 // `email`: 'connected' | 'broken' | null for their own mailbox, undefined to show nothing.
 // `onToggleActive`: admin only - shows the Deactivate / Reactivate button.
-const UserCard = ({ userInfo, whatsapp, email, onToggleActive }) => {
+// `onResetPassword`: admin only - shows the Reset password button.
+const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword }) => {
     const inactive = userInfo?.active === false;
     const initial = (userInfo?.name || '?').trim().charAt(0).toUpperCase();
 
@@ -63,11 +64,18 @@ const UserCard = ({ userInfo, whatsapp, email, onToggleActive }) => {
                     <StatCell label="Completed" count={userInfo?.completedTasks || 0} status="Completed" />
                 </div>
 
-                {onToggleActive && (
-                    <div className="flex justify-end mt-3">
-                        <button type="button" className={`btn btn-sm ${inactive ? '' : 'btn-danger'}`} onClick={() => onToggleActive(userInfo)}>
-                            {inactive ? 'Reactivate' : 'Deactivate'}
-                        </button>
+                {(onToggleActive || onResetPassword) && (
+                    <div className="flex justify-end gap-2 mt-3">
+                        {onResetPassword && (
+                            <button type="button" className="btn btn-sm" onClick={() => onResetPassword(userInfo)}>
+                                Reset password
+                            </button>
+                        )}
+                        {onToggleActive && (
+                            <button type="button" className={`btn btn-sm ${inactive ? '' : 'btn-danger'}`} onClick={() => onToggleActive(userInfo)}>
+                                {inactive ? 'Reactivate' : 'Deactivate'}
+                            </button>
+                        )}
                     </div>
                 )}
             </div>
