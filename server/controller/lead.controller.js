@@ -206,8 +206,8 @@ const updateLead = async (req, res) => {
             if (!await canAssignTo(req.user, [owner])) {
                 return res.status(403).json({ message: "You can only assign leads to members of a department you head" });
             }
-            const target = await User.findById(owner).select("name");
-            if (!target) return res.status(400).json({ message: "Assignee not found" });
+            const target = await User.findOne({ _id: owner, active: { $ne: false } }).select("name");
+            if (!target) return res.status(400).json({ message: "That person does not exist or has been deactivated" });
             lead.owner = owner;
             lead.history.push({ by: req.user._id, text: `Reassigned to ${target.name} by ${req.user.name}` });
             reassignedTo = owner;
@@ -224,6 +224,10 @@ const updateLead = async (req, res) => {
         if (city !== undefined) lead.city = city;
         if (industry !== undefined) lead.industry = industry;
         if (notes !== undefined) lead.notes = notes;
+        const FIELDS = ["company", "contactName", "phone", "email", "source", "product", "value", "state", "city", "industry", "notes"];
+        if (FIELDS.some((field) => req.body[field] !== undefined)) {
+            lead.history.push({ by: req.user._id, text: `Edited by ${req.user.name}` });
+        }
         // `stage` is deliberately absent: it moves only through PUT /:id/stage,
         // which is what guarantees every stage change appends history.
 
@@ -246,6 +250,10 @@ const updateLead = async (req, res) => {
 
         res.json({ message: "Lead updated successfully", lead });
     } catch (error) {
+        // Blank company, unknown source/product: the schema refuses it, and that is the caller's mistake.
+        if (error.name === "ValidationError") {
+            return res.status(400).json({ message: Object.values(error.errors).map((e) => e.message).join(", ") });
+        }
         res.status(500).json({ message: "Server error", error: error.message });
     }
 };

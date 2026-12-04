@@ -1468,6 +1468,37 @@ const waitForServer = async () => {
 
         pass("Sales Pipeline", `${headPipe.body.totals.leads} leads: scope isolation, follow-up invariant, stage history, outcomes, funnel`);
 
+        // ---------- lead admin actions: edit, reassign, delete ----------
+        const la = (await mkLead(R, { company: "Harbor Foods", value: 50000 })).body;
+        const laEdit = await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { company: "Harbor Foods Pvt Ltd", value: 75000, notes: "Met at expo" } });
+        assert.strictEqual(laEdit.status, 200, `admin edit failed: ${laEdit.text}`);
+        const laRead = (await call("GET", `/api/leads/${la.lead._id}`, { token: A })).body.lead;
+        assert.deepStrictEqual([laRead.company, laRead.value, laRead.notes], ["Harbor Foods Pvt Ltd", 75000, "Met at expo"], "an admin edits a lead they do not own");
+        assert.strictEqual(laRead.history.at(-1).text, "Edited by Ada Admin", "the edit is recorded in history");
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { company: "   " } })).status, 400, "blank company refused");
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { source: "Carrier pigeon" } })).status, 400, "unknown source refused");
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { product: "Toaster" } })).status, 400, "unknown product refused");
+        assert.strictEqual((await call("GET", `/api/leads/${la.lead._id}`, { token: A })).body.lead.company, "Harbor Foods Pvt Ltd", "a refused edit changes nothing");
+
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { owner: rival._id } })).status, 200, "an admin reassigns");
+        const laMoved = (await call("GET", `/api/leads/${la.lead._id}`, { token: A })).body;
+        assert.strictEqual(String(laMoved.lead.owner._id), String(rival._id));
+        assert.ok(laMoved.tasks.filter((t) => t.status !== "Completed").every((t) => t.assignedTo.map((u) => String(u._id)).join() === String(rival._id)), "open follow-ups move with it");
+        assert.ok((await call("GET", "/api/notifications", { token: RV })).body.notifications.some((n) => n.title === "Lead assigned: Harbor Foods Pvt Ltd"), "the new owner is told");
+
+        const laGone = (await call("POST", "/api/users", { token: A, body: { name: "Gina Gone", email: "gina@example.test", password: "pw123456", role: "member" } })).body.user;
+        await call("PUT", `/api/users/${laGone._id}/active`, { token: A, body: { active: false } });
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { owner: laGone._id } })).status, 400, "cannot hand a lead to a deactivated person");
+        assert.strictEqual(String((await call("GET", `/api/leads/${la.lead._id}`, { token: A })).body.lead.owner._id), String(rival._id), "owner unchanged");
+
+        const laTaskIds = laMoved.tasks.map((t) => t._id);
+        assert.ok(laTaskIds.length > 0);
+        assert.strictEqual((await call("DELETE", `/api/leads/${la.lead._id}`, { token: A })).status, 200, "an admin deletes a lead");
+        assert.strictEqual((await call("GET", `/api/leads/${la.lead._id}`, { token: A })).status, 404, "the lead is gone");
+        for (const id of laTaskIds) assert.strictEqual((await call("GET", `/api/tasks/${id}`, { token: A })).status, 404, "its follow-ups go with it");
+        assert.strictEqual((await call("DELETE", "/api/leads/not-an-id", { token: A })).status, 404, "a malformed id is a 404, not a 500");
+        pass("Lead admin actions", "admin edits (history, 400 on bad fields), reassigns (tasks move, owner told, never to a deactivated person), deletes with follow-ups");
+
         // ---------- 5c. SIMPLE TASK MODEL: tags, subtasks, blocked-by, watchers, activity ----------
         const badPriority = await call("POST", "/api/tasks", { token: A, body: { title: "x", assignedTo: [member._id], priority: "Critical" } });
         assert.strictEqual(badPriority.status, 400, "unknown priority rejected");

@@ -5,7 +5,11 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { STAGES, CLOSED_STAGES, OUTCOMES, stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
-import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2 } from 'react-icons/lu';
+import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2, LuPencil, LuTrash2 } from 'react-icons/lu';
+import Modal from '../../components/layouts/Modal';
+import DeleteAlert from '../../customcomponent/DeleteAlert';
+import LeadFields from '../../components/LeadFields';
+import { leadToForm, toLeadPayload, leadFormError } from '../../utils/leadForm';
 import { UserContext } from '../../context/userContext';
 import { canAssignTasks } from '../../utils/roles';
 
@@ -20,6 +24,9 @@ const LeadDetail = () => {
   const { user } = useContext(UserContext);
   const canAssign = canAssignTasks(user);
   const [people, setPeople] = useState([]);
+  // The edit dialog's form, or null while it is closed.
+  const [editForm, setEditForm] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (!canAssign) return;
@@ -50,6 +57,31 @@ const LeadDetail = () => {
       loadLead();
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to reassign the lead');
+    }
+  };
+
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    const problem = leadFormError(editForm);
+    if (problem) return toast.error(problem);
+    try {
+      // The edit form has no owner, so toLeadPayload leaves it out: reassigning has its own picker.
+      await axiosInstance.put(API_PATHS.LEADS.UPDATE(id), toLeadPayload(editForm));
+      toast.success('Lead updated');
+      setEditForm(null);
+      loadLead();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to update the lead');
+    }
+  };
+
+  const deleteLead = async () => {
+    try {
+      await axiosInstance.delete(API_PATHS.LEADS.DELETE(id));
+      toast.success(`${lead.company} deleted`);
+      navigate('/sales/leads', { viewTransition: true });
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to delete the lead');
     }
   };
 
@@ -95,12 +127,25 @@ const LeadDetail = () => {
   return (
     <DashboardLayout activeMenu="Leads">
       <div className="py-6">
-        <button
-          onClick={() => navigate('/sales/leads', { viewTransition: true })}
-          className="btn btn-sm mb-5"
-        >
-          <LuArrowLeft /> All leads
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+          <button
+            onClick={() => navigate('/sales/leads', { viewTransition: true })}
+            className="btn btn-sm"
+          >
+            <LuArrowLeft /> All leads
+          </button>
+          <div className="flex gap-2">
+            <button className="btn btn-sm" onClick={() => setEditForm(leadToForm(lead))}>
+              <LuPencil /> Edit
+            </button>
+            {/* Deleting is admin-only on the server too. */}
+            {user?.role === 'admin' && (
+              <button className="btn btn-sm btn-danger" onClick={() => setConfirmDelete(true)}>
+                <LuTrash2 /> Delete
+              </button>
+            )}
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 flex flex-col gap-4">
@@ -268,6 +313,25 @@ const LeadDetail = () => {
           </div>
         </div>
       </div>
+
+      <Modal isOpen={!!editForm} onClose={() => setEditForm(null)} title={`Edit ${lead.company}`}>
+        {editForm && (
+          <form onSubmit={saveEdit} className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <LeadFields form={editForm} setForm={setEditForm} />
+            <div className="col-span-full flex justify-end gap-3 pt-2">
+              <button type="button" className="btn" onClick={() => setEditForm(null)}>Cancel</button>
+              <button type="submit" className="btn btn-primary">Save changes</button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal isOpen={confirmDelete} onClose={() => setConfirmDelete(false)} title={`Delete ${lead.company}?`}>
+        <DeleteAlert
+          content="The lead, its history and its follow-up tasks are removed for good. This cannot be undone."
+          onDelete={deleteLead}
+        />
+      </Modal>
     </DashboardLayout>
   );
 };
