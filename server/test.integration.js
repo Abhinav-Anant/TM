@@ -2399,6 +2399,24 @@ const waitForServer = async () => {
         smtp.failFrom.delete("meg@leoprime.test");
         pass("Email per person", "member->head from own mailbox, admin via company, no password in the queue, auth-failure fallback");
 
+        // --- deactivate a team member: signed out, can't sign in, hidden, no alerts; history kept ---
+        const dx = (await call("POST", "/api/users", { token: A, body: { name: "Dex Gone", email: "dex@e2e.test", password: "secret123", role: "member" } })).body.user;
+        const dxToken = (await call("POST", "/api/auth/login", { body: { email: "dex@e2e.test", password: "secret123" } })).body.token;
+        const dxTask = (await call("POST", "/api/tasks", { token: A, body: { title: "Dex's old task", assignedTo: [dx._id], dueDate: day(3) } })).body.task;
+        assert.strictEqual((await call("PUT", `/api/users/${dx._id}/active`, { token: M, body: { active: false } })).status, 403, "only admins deactivate");
+        assert.strictEqual((await call("PUT", `/api/users/${admin._id}/active`, { token: A, body: { active: false } })).status, 400, "an admin cannot deactivate themself");
+        assert.strictEqual((await call("PUT", `/api/users/${dx._id}/active`, { token: A, body: { active: "no" } })).status, 400, "active must be a boolean");
+        assert.strictEqual((await call("PUT", `/api/users/${dx._id}/active`, { token: A, body: { active: false } })).status, 200);
+        assert.strictEqual((await call("GET", "/api/auth/profile", { token: dxToken })).status, 401, "open session ends at once");
+        assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "dex@e2e.test", password: "secret123" } })).status, 403, "cannot sign in");
+        assert.ok(!(await call("GET", "/api/users", { token: A })).body.some((u) => u._id === dx._id), "gone from pickers");
+        assert.ok((await call("GET", "/api/users?includeInactive=true", { token: A })).body.some((u) => u._id === dx._id && u.active === false), "still on the Team page");
+        assert.strictEqual((await call("GET", "/api/search?q=dex", { token: A })).body.people.length, 0, "not in search");
+        assert.ok((await call("GET", `/api/tasks/${dxTask._id}`, { token: A })).body.assignedTo.some((u) => (u._id || u) === dx._id), "their tasks keep them");
+        assert.strictEqual((await call("PUT", `/api/users/${dx._id}/active`, { token: A, body: { active: true } })).status, 200);
+        assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "dex@e2e.test", password: "secret123" } })).status, 200, "reactivated can sign in again");
+        pass("Deactivate member", "admin-only, not self, sessions end, login refused, hidden from pickers/search, history kept, reversible");
+
         console.log("\n  FEATURE VERIFICATION\n  " + "=".repeat(74));
         results.forEach((r) => console.log(`  [PASS] ${r.feature.padEnd(28)} ${r.detail}`));
         console.log("  " + "=".repeat(74));

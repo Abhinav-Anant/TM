@@ -150,7 +150,7 @@ const fileLinkAuth = async (req, res, next) => {
         const payload = jwt.verify(String(req.query.ft), process.env.JWT_SECRET);
         if (payload.purpose !== "file" || payload.fid !== req.params.id) throw new Error("wrong file");
         const user = await User.findById(payload.uid).select("-password");
-        if (!user) throw new Error("no user");
+        if (!user || user.active === false) throw new Error("no user");
         req.user = user;
         next();
     } catch {

@@ -78,7 +78,7 @@ const notify = async ({ userIds, actor, type, title, message = "", task, event }
     if (ids.length === 0) return [];
 
     const ev = eventFor(type, event);
-    const users = await User.find({ _id: { $in: ids } }).select("name email phone pushTokens notificationPrefs").lean();
+    const users = await User.find({ _id: { $in: ids }, active: { $ne: false } }).select("name email phone pushTokens notificationPrefs").lean();
     const byId = new Map(users.map((u) => [String(u._id), u]));
 
     const inAppIds = ids.filter((id) => wants(byId.get(id), ev, "inApp"));

@@ -78,7 +78,7 @@ const getCompanyDashboard = async (req, res) => {
     try {
         const [counts, employees, departments, projects, activeProjects] = await Promise.all([
             headlineCounts({}, dayBounds(tzOffsetOf(req))),
-            User.countDocuments({}),
+            User.countDocuments({ active: { $ne: false } }),
             Department.countDocuments({}),
             Project.countDocuments({}),
             Project.countDocuments({ status: "Active" }),
