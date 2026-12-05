@@ -1,5 +1,5 @@
 import React from 'react';
-import moment from 'moment';
+import { formatDate } from '../utils/dates';
 import { statusChip, priorityChip } from '../utils/data';
 
 const TaskListTable = ({ tableData = [] }) => {
@@ -31,7 +31,7 @@ const TaskListTable = ({ tableData = [] }) => {
                                 <span className={`chip ${priorityChip(task.priority)}`}>{task.priority}</span>
                             </td>
                             <td className="py-2.5 px-3 text-sm text-dusk whitespace-nowrap hidden md:table-cell rounded-r-lg bg-white/[0.03] group-hover:bg-white/[0.07] transition-colors num">
-                                {task.createdAt ? moment(task.createdAt).format('D MMM YYYY') : '--'}
+                                {task.createdAt ? formatDate(task.createdAt) : '--'}
                             </td>
                         </tr>
                     ))}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { LuTriangleAlert } from 'react-icons/lu';
 
-const DeleteAlert = ({ content, onDelete }) => (
+const DeleteAlert = ({ content, onDelete, label = 'Delete' }) => (
     <div>
         <div className="flex items-start gap-3">
             <span className="grid place-items-center w-9 h-9 shrink-0 rounded-lg bg-alert/12 text-alert border border-alert/25">
@@ -12,7 +12,7 @@ const DeleteAlert = ({ content, onDelete }) => (
 
         <div className="flex justify-end mt-6">
             <button className="btn btn-danger" type="button" onClick={onDelete}>
-                Delete
+                {label}
             </button>
         </div>
     </div>

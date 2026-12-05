@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import moment from 'moment';
+import { DATE_TIME, DAY_MONTH, formatDate, timeAgo } from '../utils/dates';
 import toast from 'react-hot-toast';
 import { LuPlus, LuX, LuLink, LuBan, LuEye, LuEyeOff, LuCircleCheck, LuCircle, LuLoaderCircle, LuPlay, LuSquare } from 'react-icons/lu';
 import axiosInstance from '../utils/axiosInstance';
@@ -101,7 +101,7 @@ export const Subtasks = ({ task, onChange }) => {
               {sub.title}
             </span>
             {sub.assignee && <span className="text-xs text-mist hidden sm:inline">{sub.assignee.name}</span>}
-            {sub.dueDate && <span className="text-xs text-dusk num">{moment(sub.dueDate).format("D MMM")}</span>}
+            {sub.dueDate && <span className="text-xs text-dusk num">{formatDate(sub.dueDate, DAY_MONTH)}</span>}
             <button
               type="button"
               className="text-dusk hover:text-alert cursor-pointer"
@@ -203,11 +203,11 @@ export const ActivityTimeline = ({ activity = [] }) => (
   <div className="mt-8">
     <h3 className="font-display text-sm text-beam mb-3">Activity</h3>
     <ol className="space-y-2 border-l border-white/10 pl-4">
-      {[...activity].reverse().map((entry, i) => (
+      {activity.toReversed().map((entry, i) => (
         <li key={`${entry.at}_${i}`} className="text-sm">
           <span className="text-beam font-medium">{entry.user?.name || "Someone"}</span>{" "}
           <span className="text-mist">{entry.text}</span>
-          <span className="text-xs text-dusk ml-2" title={moment(entry.at).format("D MMM YYYY, h:mm a")}>{moment(entry.at).fromNow()}</span>
+          <span className="text-xs text-dusk ml-2" title={formatDate(entry.at, DATE_TIME)}>{timeAgo(entry.at)}</span>
         </li>
       ))}
       {activity.length === 0 && <li className="text-sm text-dusk">No activity recorded yet.</li>}

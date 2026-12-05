@@ -5,7 +5,7 @@ import { PRIORITY_DATA, CATEGORY_DATA, RECURRENCE_DATA, SETTABLE_STATUS_DATA } f
 import axiosInstance from '../../utils/axiosInstance';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LuTrash2 } from 'react-icons/lu';
-import moment from 'moment';
+import { dayKey } from '../../utils/dates';
 import toast from 'react-hot-toast';
 import SelectDropdown from '../../customcomponent/SelectDropdown';
 import SelectUsers from '../../customcomponent/SelectUsers';
@@ -206,8 +206,8 @@ const CreateTask = () => {
           project: response.data.project?._id || "",
           department: response.data.department?._id || "",
           category: response.data.category || 'General',
-          startDate: response.data.startDate ? moment(response.data.startDate).format('YYYY-MM-DD') : null,
-          dueDate: response.data.dueDate ? moment(response.data.dueDate).format('YYYY-MM-DD') : null,
+          startDate: response.data.startDate ? dayKey(response.data.startDate) : null,
+          dueDate: response.data.dueDate ? dayKey(response.data.dueDate) : null,
           tagsText: (response.data.tags || []).map((t) => `#${t}`).join(" "),
           assignedTo: response.data?.assignedTo?.map((item) => item?._id) || [],
           todoChecklist: response.data?.todoChecklist?.map((item) => item.text) || [],

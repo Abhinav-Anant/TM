@@ -3,3 +3,6 @@ node_modules
 dist
 web-build
 *.log
+android/
+ios/
+google-services.json

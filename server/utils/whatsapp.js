@@ -17,27 +17,8 @@ const whatsappEnabled = Boolean(BASE);
 const MAX_TEXT = 4096;
 
 // Gateway API keys are stored encrypted, and the gateway passwords are derived rather than stored, both
-// from WHATSAPP_SECRET. Changing it orphans the gateway accounts: everyone links again.
-const SECRET = process.env.WHATSAPP_SECRET || process.env.JWT_SECRET || "";
-const boxKey = crypto.createHash("sha256").update(`wa-box:${SECRET}`).digest();
-
-const seal = (text) => {
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv("aes-256-gcm", boxKey, iv);
-    const data = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
-    return [iv, cipher.getAuthTag(), data].map((b) => b.toString("base64")).join(".");
-};
-
-const open = (sealed) => {
-    try {
-        const [iv, tag, data] = String(sealed).split(".").map((s) => Buffer.from(s, "base64"));
-        const decipher = crypto.createDecipheriv("aes-256-gcm", boxKey, iv);
-        decipher.setAuthTag(tag);
-        return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
-    } catch {
-        return null;
-    }
-};
+// from WHATSAPP_SECRET (see secretBox.js). Changing it orphans the gateway accounts: everyone links again.
+const { seal, open, boxKey } = require("./secretBox.js");
 
 /** One call to the gateway. Never throws on an HTTP error; a dead gateway rejects (caller decides). */
 const gateway = async (path, { method = "GET", key, cookie, body } = {}) => {

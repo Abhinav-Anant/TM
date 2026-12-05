@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react';
-import moment from 'moment';
+import { addDays, startOfDay, startOfIsoWeek } from '../utils/dates';
 import toast from 'react-hot-toast';
 import { LuSearch, LuX, LuFilter, LuBookmark } from 'react-icons/lu';
 import { PRIORITY_DATA, SORT_OPTIONS } from '../utils/data';
@@ -335,13 +335,14 @@ const TaskFilters = ({ filters, setFilters, categories = [], tags = [], projects
 
 /** "Due this week" etc. as concrete, still-open date ranges in the browser's local day. */
 const duePresetParams = (preset) => {
-    const start = moment().startOf("day");
-    const before = (m) => moment(m).subtract(1, "ms").toISOString();
+    const start = startOfDay();
+    const week = startOfIsoWeek();
+    const before = (d) => new Date(d - 1).toISOString();
     switch (preset) {
         case "overdue": return { open: "true", dueBefore: before(start) };
-        case "today": return { open: "true", dueAfter: start.toISOString(), dueBefore: before(moment(start).add(1, "day")) };
-        case "week": return { open: "true", dueAfter: moment().startOf("isoWeek").toISOString(), dueBefore: before(moment().endOf("isoWeek").add(1, "ms")) };
-        case "next7": return { open: "true", dueAfter: start.toISOString(), dueBefore: before(moment(start).add(7, "days")) };
+        case "today": return { open: "true", dueAfter: start.toISOString(), dueBefore: before(addDays(start, 1)) };
+        case "week": return { open: "true", dueAfter: week.toISOString(), dueBefore: before(addDays(week, 7)) };
+        case "next7": return { open: "true", dueAfter: start.toISOString(), dueBefore: before(addDays(start, 7)) };
         default: return {};
     }
 };

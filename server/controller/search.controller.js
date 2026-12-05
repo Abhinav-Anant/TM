@@ -26,6 +26,7 @@ const search = async (req, res) => {
         const projectScope = projectScopeFor(req.user);
         const projectFilter = { name: rx, ...(projectScope.$or ? { $and: [{ $or: projectScope.$or }] } : {}) };
         const peopleFilter = {
+            active: { $ne: false },
             $or: [{ name: rx }, { email: rx }],
             ...(isAdmin ? {} : { $and: [{ $or: [{ _id: req.user._id }, { 'memberships.department': { $in: myDepartments } }] }] }),
         };

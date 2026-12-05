@@ -124,7 +124,7 @@ const sendMessage = async (req, res) => {
         return res.status(409).json({ message: "Link your WhatsApp on your profile first." });
     }
 
-    const recipients = await User.find({ ...filter, _id: { ...(filter._id || {}), $ne: me._id } }).select("name phone").lean();
+    const recipients = await User.find({ ...filter, active: { $ne: false }, _id: { ...(filter._id || {}), $ne: me._id } }).select("name phone").lean();
     const reachable = recipients.filter((u) => u.phone);
     // From the company number the message has to say who wrote it; from the admin's phone it already does.
     const body = from ? text : `*${me.name}:*\n${text}`;

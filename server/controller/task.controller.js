@@ -10,7 +10,7 @@ const { normalizeTags, openBlockers, waitingForByTask } = require('../utils/task
 const Project = require('../model/project.model.js');
 const Department = require('../model/department.model.js');
 const { canViewProject } = require('../utils/projectScope.js');
-const { dayBounds, reminderError, computeRemindAt } = require('../utils/workTime.js');
+const { dayBounds, reminderError, computeRemindAt, IST_OFFSET, formatDate, istDayKey } = require('../utils/workTime.js');
 
 const SORTABLE_FIELDS = ["dueDate", "createdAt", "updatedAt", "completedAt", "priority", "progress", "title"];
 
@@ -173,7 +173,7 @@ const spawnNext = async (task) => {
         type: "assigned",
         task: next._id,
         title: `New task: ${next.title}`,
-        message: `"${next.title}" repeats ${next.recurrence}; the next one is due ${new Date(next.dueDate).toDateString()}.`,
+        message: `"${next.title}" repeats ${next.recurrence}; the next one is due ${formatDate(next.dueDate)}.`,
     });
     return next;
 };
@@ -252,7 +252,7 @@ const checkLinks = async (user, { project, department }) => {
 };
 
 /** ", due Mon Jan 01 2026" or nothing, for tasks without a due date. */
-const dueText = (task) => (task.dueDate ? `, due ${new Date(task.dueDate).toDateString()}` : "");
+const dueText = (task) => (task.dueDate ? `, due ${formatDate(task.dueDate)}` : "");
 
 const populateTask = (id) => Task.findById(id)
     .populate("assignedTo", "name email profileImageUrl")
@@ -318,7 +318,7 @@ const getUserDashboardData = async (req, res) => {
         const [statusGroups, priorityGroups, overdueTasks, recent] = await Promise.all([
             Task.aggregate([{ $match: mine }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
             Task.aggregate([{ $match: mine }, { $group: { _id: "$priority", count: { $sum: 1 } } }]),
-            Task.countDocuments({ ...mine, status: OPEN, dueDate: { $lt: dayBounds(parseInt(req.query.tzOffset, 10) || 0).start } }),
+            Task.countDocuments({ ...mine, status: OPEN, dueDate: { $lt: dayBounds(IST_OFFSET).start } }),
             Task.find(mine).sort({ dueDate: 1, _id: 1 }).limit(10).select("-activity").populate("assignedTo", "name email profileImageUrl"),
         ]);
 
@@ -467,11 +467,11 @@ const getAnalytics = async (req, res) => {
             ]),
             Task.aggregate([
                 { $match: { ...scope, createdAt: { $gte: since } } },
-                { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } }, count: { $sum: 1 } } },
+                { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Kolkata" } }, count: { $sum: 1 } } },
             ]),
             Task.aggregate([
                 { $match: { ...scope, completedAt: { $gte: since } } },
-                { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$completedAt" } }, count: { $sum: 1 } } },
+                { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$completedAt", timezone: "Asia/Kolkata" } }, count: { $sum: 1 } } },
             ]),
             Task.aggregate([{ $match: scope }, { $group: { _id: null, avgProgress: { $avg: "$progress" } } }]),
             Task.countDocuments({ ...scope, status: OPEN, dueDate: { $lt: now } }),
@@ -490,7 +490,7 @@ const getAnalytics = async (req, res) => {
         const completedMap = Object.fromEntries(trendCompleted.map((d) => [d._id, d.count]));
         const trend = [];
         for (let i = days - 1; i >= 0; i -= 1) {
-            const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+            const date = istDayKey(Date.now() - i * 24 * 60 * 60 * 1000);
             trend.push({ date, created: createdMap[date] || 0, completed: completedMap[date] || 0 });
         }
 
@@ -745,7 +745,7 @@ const updateTask = async (req, res) => {
         }
         const currentDue = task.dueDate ? task.dueDate.getTime() : null;
         if (currentDue !== previousDue) {
-            logActivity(task, req.user, "dueDate", currentDue ? `changed the due date to ${task.dueDate.toDateString()}` : "removed the due date");
+            logActivity(task, req.user, "dueDate", currentDue ? `changed the due date to ${formatDate(task.dueDate)}` : "removed the due date");
         }
         if (task.attachments.length > previousAttachments) {
             logActivity(task, req.user, "attachment", "added an attachment");

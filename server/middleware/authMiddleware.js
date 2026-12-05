@@ -23,6 +23,10 @@ const protect = async (req, res, next) => {
             return res.status(401).json({ message: "Not authorized, user no longer exists" });
         }
 
+        if (user.active === false) {
+            return res.status(401).json({ message: "Not authorized, account deactivated" });
+        }
+
         // Logout and password change bump tokenVersion; tokens from before that no longer count.
         if ((decoded.tv || 0) !== (user.tokenVersion || 0)) {
             return res.status(401).json({ message: "Not authorized, session ended" });

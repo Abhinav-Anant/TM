@@ -6,11 +6,11 @@ const { scopeFor, canAccessTask, departmentMemberIds, headedDepartmentIds } = re
 const Project = require('../model/project.model.js');
 const Department = require('../model/department.model.js');
 const { logActivity } = require('../utils/activity.js');
-const { dayBounds, MINUTE } = require('../utils/workTime.js');
+const { dayBounds, MINUTE, IST_OFFSET } = require('../utils/workTime.js');
 
 const fail = (res, error) => res.status(500).json({ message: "Server error", error: error.message });
 
-const tzOffsetOf = (req) => parseInt(req.query.tzOffset, 10) || 0;
+const tzOffsetOf = () => IST_OFFSET; // always IST, whatever the browser says
 
 const formatMinutes = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`);
 
@@ -78,7 +78,7 @@ const getCompanyDashboard = async (req, res) => {
     try {
         const [counts, employees, departments, projects, activeProjects] = await Promise.all([
             headlineCounts({}, dayBounds(tzOffsetOf(req))),
-            User.countDocuments({}),
+            User.countDocuments({ active: { $ne: false } }),
             Department.countDocuments({}),
             Project.countDocuments({}),
             Project.countDocuments({ status: "Active" }),

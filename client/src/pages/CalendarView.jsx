@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import moment from 'moment';
+import { DAY_MONTH, LONG_DATE, addDays, addMonths, dayKey, formatDate, ist, startOfDay, startOfIsoWeek, startOfMonth, toDate } from '../utils/dates';
 import toast from 'react-hot-toast';
 import { LuChevronLeft, LuChevronRight, LuCalendarDays, LuFlag, LuRepeat } from 'react-icons/lu';
 import DashboardLayout from '../components/layouts/DashboardLayout';
@@ -12,29 +12,29 @@ import { basePathFor, canAssignTasks } from '../utils/roles';
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const VIEWS = [["month", "Month"], ["week", "Week"], ["day", "Day"]];
 const PRIORITY_DOT = { Urgent: "bg-alert", High: "bg-signal", Medium: "bg-active", Low: "bg-done" };
-const KEY = (m) => m.format("YYYY-MM-DD");
+const KEY = dayKey;
 
 /** The days a view shows. Month is a stable 42-cell grid starting on the Monday on or before the 1st. */
 const rangeFor = (view, cursor) => {
-    if (view === "day") return [cursor.clone().startOf("day")];
-    const first = view === "week" ? cursor.clone().startOf("isoWeek") : cursor.clone().startOf("month").startOf("isoWeek");
-    return Array.from({ length: view === "week" ? 7 : 42 }, (_, i) => first.clone().add(i, "days"));
+    if (view === "day") return [startOfDay(cursor)];
+    const first = startOfIsoWeek(view === "week" ? cursor : startOfMonth(cursor));
+    return Array.from({ length: view === "week" ? 7 : 42 }, (_, i) => addDays(first, i));
 };
 
 const titleFor = (view, cursor, days) => {
-    if (view === "month") return cursor.format("MMMM YYYY");
-    if (view === "day") return cursor.format("dddd, D MMMM YYYY");
-    return `${days[0].format("D MMM")} – ${days[6].format("D MMM YYYY")}`;
+    if (view === "month") return formatDate(cursor, { month: "long", year: "numeric" });
+    if (view === "day") return formatDate(cursor, LONG_DATE);
+    return `${formatDate(days[0], DAY_MONTH)} – ${formatDate(days[6])}`;
 };
 
 const CalendarView = () => {
     const { user } = useContext(UserContext);
     const navigate = useNavigate();
     const [view, setView] = useState("month");
-    const [cursor, setCursor] = useState(() => moment().startOf("day"));
+    const [cursor, setCursor] = useState(() => startOfDay());
     const [data, setData] = useState({ tasks: [], projects: [], recurring: [] });
     const [loading, setLoading] = useState(false);
-    const [selectedDay, setSelectedDay] = useState(() => KEY(moment()));
+    const [selectedDay, setSelectedDay] = useState(() => KEY(new Date()));
 
     const days = useMemo(() => rangeFor(view, cursor), [view, cursor]);
     const rangeStart = KEY(days[0]);
@@ -48,8 +48,8 @@ const CalendarView = () => {
                 // Only fetch the range the view actually shows.
                 const res = await axiosInstance.get(API_PATHS.CALENDAR, {
                     params: {
-                        start: moment(rangeStart).startOf("day").toISOString(),
-                        end: moment(rangeEnd).endOf("day").toISOString(),
+                        start: toDate(rangeStart).toISOString(),
+                        end: new Date(addDays(rangeEnd, 1) - 1).toISOString(),
                     },
                 });
                 if (!cancelled) setData(res.data);
@@ -72,7 +72,7 @@ const CalendarView = () => {
     // One pass into a day -> items map. Project deadlines first, then tasks, then projected repeats.
     const itemsByDay = useMemo(() => {
         const map = {};
-        const add = (date, item) => { (map[KEY(moment(date))] = map[KEY(moment(date))] || []).push(item); };
+        const add = (date, item) => { (map[KEY(date)] = map[KEY(date)] || []).push(item); };
         data.projects.forEach((p) => add(p.dueDate, { key: `p${p._id}`, kind: "project", title: p.name, onOpen: () => navigate(`/projects/${p._id}`) }));
         data.tasks.forEach((t) => add(t.dueDate, { key: `t${t._id}`, kind: "task", title: t.title, priority: t.priority, status: t.status, repeats: t.recurrence !== "none", onOpen: () => openTask(t._id) }));
         data.recurring.forEach((r) => add(r.dueDate, { key: `r${r.taskId}${r.dueDate}`, kind: "repeat", title: r.title, priority: r.priority, onOpen: () => openTask(r.taskId) }));
@@ -80,11 +80,11 @@ const CalendarView = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [data]);
 
-    const step = (dir) => setCursor((c) => c.clone().add(dir, view === "month" ? "month" : view === "week" ? "week" : "day"));
-    const goToday = () => { setCursor(moment().startOf("day")); setSelectedDay(KEY(moment())); };
-    const pickDay = (key) => { setSelectedDay(key); if (view === "day") setCursor(moment(key)); };
+    const step = (dir) => setCursor((c) => (view === "month" ? addMonths(c, dir) : addDays(c, view === "week" ? 7 * dir : dir)));
+    const goToday = () => { setCursor(startOfDay()); setSelectedDay(KEY(new Date())); };
+    const pickDay = (key) => { setSelectedDay(key); if (view === "day") setCursor(toDate(key)); };
 
-    const today = KEY(moment());
+    const today = KEY(new Date());
     const selectedItems = itemsByDay[selectedDay] || [];
 
     return (
@@ -135,10 +135,10 @@ const CalendarView = () => {
                                             <button
                                                 key={key} type="button" aria-pressed={key === selectedDay}
                                                 onClick={() => pickDay(key)}
-                                                className={`min-h-[96px] text-left p-1.5 rounded-lg border transition-colors duration-200 cursor-pointer ${key === selectedDay ? "border-signal/50 bg-signal/8" : "border-white/6 hover:border-white/14 hover:bg-white/4"} ${day.month() === cursor.month() ? "" : "opacity-35"}`}
+                                                className={`min-h-[96px] text-left p-1.5 rounded-lg border transition-colors duration-200 cursor-pointer ${key === selectedDay ? "border-signal/50 bg-signal/8" : "border-white/6 hover:border-white/14 hover:bg-white/4"} ${ist(day).month === ist(cursor).month ? "" : "opacity-35"}`}
                                             >
                                                 <span className={`inline-grid place-items-center w-6 h-6 text-[11px] font-medium rounded-full num ${key === today ? "bg-signal text-ink shadow-[0_0_12px_-2px_rgba(255,176,32,0.9)]" : "text-mist"}`}>
-                                                    {day.date()}
+                                                    {ist(day).date}
                                                 </span>
                                                 <div className="mt-1.5 space-y-1">
                                                     {items.slice(0, 3).map((item) => <Chip key={item.key} item={item} />)}
@@ -152,7 +152,7 @@ const CalendarView = () => {
                         </div>
 
                         <aside className="panel p-5">
-                            <h3 className="font-display text-sm text-beam num">{moment(selectedDay).format("dddd, D MMM YYYY")}</h3>
+                            <h3 className="font-display text-sm text-beam num">{formatDate(selectedDay, { weekday: "long", day: "numeric", month: "short", year: "numeric" })}</h3>
                             <p className="text-xs text-dusk mt-1 mb-4">{loading ? "Loading" : `${selectedItems.length} item${selectedItems.length === 1 ? "" : "s"}`}</p>
                             <DayList items={selectedItems} loading={loading} />
                         </aside>
@@ -164,8 +164,8 @@ const CalendarView = () => {
                         {days.map((day) => {
                             const key = KEY(day);
                             return (
-                                <section key={key} className={`panel p-3 min-h-[140px] ${key === today ? "border-signal/40" : ""}`} aria-label={day.format("dddd D MMMM")}>
-                                    <h3 className={`text-xs font-semibold num ${key === today ? "text-signal" : "text-mist"}`}>{day.format("ddd D")}</h3>
+                                <section key={key} className={`panel p-3 min-h-[140px] ${key === today ? "border-signal/40" : ""}`} aria-label={formatDate(day, { weekday: "long", day: "numeric", month: "long" })}>
+                                    <h3 className={`text-xs font-semibold num ${key === today ? "text-signal" : "text-mist"}`}>{formatDate(day, { weekday: "short", day: "numeric" })}</h3>
                                     <div className="mt-2"><DayList items={itemsByDay[key] || []} loading={loading} compact /></div>
                                 </section>
                             );

@@ -5,14 +5,14 @@ import useUserAuth from '../../hooks/useUserAuth';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import moment from 'moment';
+import { LONG_DATE, formatDate, ist } from '../../utils/dates';
 import { LuArrowRight } from 'react-icons/lu';
 import CustomPieChart from '../../components/Charts/CustomPieChart';
 import { basePathFor } from '../../utils/roles';
 
 /** "Good morning" at 11pm is a bug people notice. */
 const greet = () => {
-  const hour = moment().hour();
+  const hour = ist().hours;
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
@@ -66,7 +66,7 @@ const Dashboard = () => {
           <h2 className="font-display text-2xl md:text-3xl text-beam">
             {greet()}, {user?.name || 'there'}
           </h2>
-          <p className="text-sm text-mist mt-1.5 num">{moment().format('dddd, D MMMM YYYY')}</p>
+          <p className="text-sm text-mist mt-1.5 num">{formatDate(undefined, LONG_DATE)}</p>
         </header>
 
         {loading ? (

@@ -14,12 +14,16 @@ const StatCell = ({ label, count, status }) => (
 );
 
 // `whatsapp`: the number they linked, null if not linked, undefined to show nothing (non-admins).
-// `onPhotoChange`: pass it (admins) to let the photo be changed from the card.
-const UserCard = ({ userInfo, whatsapp, onPhotoChange }) => {
+// `email`: 'connected' | 'broken' | null for their own mailbox, undefined to show nothing.
+// `onToggleActive`: admin only - shows the Deactivate / Reactivate button.
+// `onResetPassword`: admin only - shows the Reset password button.
+// `onPhotoChange`: admin only - lets the photo be changed from the card.
+const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword, onPhotoChange }) => {
+    const inactive = userInfo?.active === false;
     const initial = (userInfo?.name || '?').trim().charAt(0).toUpperCase();
 
     return (
-        <div className="panel tilt relative overflow-hidden p-4" {...tilt}>
+        <div className={`panel tilt relative overflow-hidden p-4 ${inactive ? 'opacity-60' : ''}`} {...tilt}>
             <span className="tilt-gloss" />
 
             <div className="relative tilt-layer">
@@ -42,9 +46,18 @@ const UserCard = ({ userInfo, whatsapp, onPhotoChange }) => {
                         <p className="text-sm font-medium text-beam truncate">{userInfo?.name}</p>
                         <p className="text-xs text-dusk truncate">{userInfo?.email}</p>
                     </div>
+                    {inactive && <span className="chip chip-alert shrink-0">Deactivated</span>}
                     {whatsapp !== undefined && (
                         <span className={`chip shrink-0 ${whatsapp ? 'chip-done' : ''}`} title={whatsapp ? `WhatsApp linked as +${whatsapp}` : 'WhatsApp not linked'}>
                             {whatsapp ? 'WhatsApp' : 'No WhatsApp'}
+                        </span>
+                    )}
+                    {email !== undefined && (
+                        <span
+                            className={`chip shrink-0 ${email === 'connected' ? 'chip-done' : email === 'broken' ? 'chip-alert' : ''}`}
+                            title={email === 'connected' ? 'Sends from their own mailbox' : email === 'broken' ? 'Their mailbox password stopped working' : 'Mailbox not connected'}
+                        >
+                            {email === 'connected' ? 'Email' : email === 'broken' ? 'Email: reconnect' : 'No email'}
                         </span>
                     )}
                 </div>
@@ -54,6 +67,21 @@ const UserCard = ({ userInfo, whatsapp, onPhotoChange }) => {
                     <StatCell label="In progress" count={userInfo?.inProgressTasks || 0} status="In Progress" />
                     <StatCell label="Completed" count={userInfo?.completedTasks || 0} status="Completed" />
                 </div>
+
+                {(onToggleActive || onResetPassword) && (
+                    <div className="flex justify-end gap-2 mt-3">
+                        {onResetPassword && (
+                            <button type="button" className="btn btn-sm" onClick={() => onResetPassword(userInfo)}>
+                                Reset password
+                            </button>
+                        )}
+                        {onToggleActive && (
+                            <button type="button" className={`btn btn-sm ${inactive ? '' : 'btn-danger'}`} onClick={() => onToggleActive(userInfo)}>
+                                {inactive ? 'Reactivate' : 'Deactivate'}
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
         </div>
     );

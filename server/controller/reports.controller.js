@@ -6,7 +6,7 @@ const Department = require('../model/department.model.js');
 const { OPEN } = require('../utils/taskStatus.js');
 const { scopeFor, departmentMemberIds, headedDepartmentIds } = require('../utils/scope.js');
 const { projectScopeFor } = require('../utils/projectScope.js');
-const { parseRange, dayBounds, DAY } = require('../utils/workTime.js');
+const { parseRange, dayBounds, DAY, IST_OFFSET, formatDate } = require('../utils/workTime.js');
 const { sendReport } = require('../utils/reportFormats.js');
 const { statsFor } = require('./project.controller.js');
 
@@ -44,7 +44,7 @@ const exportTasksReport = async (req, res) => {
                 description: task.description,
                 priority: task.priority,
                 status: task.status,
-                dueDate: task.dueDate ? task.dueDate.toISOString().split("T")[0] : "",
+                dueDate: task.dueDate ? formatDate(task.dueDate) : "",
                 assignedTo: assignedTo || "Unassigned"
             });
         });
@@ -325,7 +325,7 @@ const projectReport = async (user) => {
             status: p.status,
             manager: p.manager?.name || "",
             department: p.department?.name || "",
-            dueDate: p.dueDate ? p.dueDate.toISOString().slice(0, 10) : "",
+            dueDate: p.dueDate ? formatDate(p.dueDate) : "",
             open: s.total - s.completed,
             completed: s.completed,
             overdue: s.overdue,
@@ -357,7 +357,7 @@ const getReport = async (req, res) => {
         const build = REPORTS[req.params.kind];
         if (!build) return res.status(404).json({ message: `Unknown report. Choose one of: ${Object.keys(REPORTS).join(", ")}` });
 
-        const tzOffset = parseInt(req.query.tzOffset, 10) || 0;
+        const tzOffset = IST_OFFSET; // always IST, whatever the browser says
         const range = parseRange(req.query, tzOffset);
         if (range.error) return res.status(400).json({ message: range.error });
         range.tzOffset = tzOffset;

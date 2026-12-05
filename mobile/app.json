@@ -2,7 +2,7 @@
   "expo": {
     "name": "Task Manager",
     "slug": "task-manager",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
@@ -15,6 +15,7 @@
     },
     "android": {
       "package": "com.taskmanager.app",
+      "versionCode": 3,
       "googleServicesFile": "./google-services.json",
       "permissions": [
         "CAMERA"
@@ -24,7 +25,7 @@
       "bundler": "metro"
     },
     "extra": {
-      "apiUrl": "http://localhost:8000"
+      "apiUrl": "https://tm.leoprime.in"
     },
     "plugins": [
       "expo-asset",

@@ -15,8 +15,9 @@ export const API_PATHS = {
         GET_USER_BY_ID: (userId) => `/api/users/${userId}`, // Get user by ID
         CREATE_USER: "/api/users", // Create a new user (Admin only)
         IMPORT_MEMBERS: "/api/users/import", // Bulk-create members from a CSV (Admin only)
+        RESET_PASSWORD: (userId) => `/api/users/${userId}/password`, // Admin sets a head's or member's password
         UPDATE_USER: (userId) => `/api/users/${userId}`, // Update user details
-        DELETE_USER: (userId) => `/api/users/${userId}`, // Delete a user
+        SET_ACTIVE: (userId) => `/api/users/${userId}/active`, // { active } - deactivate or reactivate (Admin only)
         AVATAR: (userId) => `/api/users/${userId}/avatar`, // PUT multipart "image" / DELETE - self, or admin for anyone
     },
     TASKS: {
@@ -95,6 +96,10 @@ export const API_PATHS = {
         UNLINK: "/api/whatsapp/me/unlink",    // POST
         ACCOUNTS: "/api/whatsapp/accounts",   // GET (admin) who has linked
         SEND: "/api/whatsapp/send",           // POST (admin) { text, userIds | departmentId | everyone }
+    },
+    EMAIL: {
+        ME: "/api/email/me",                  // GET { companyMailbox, defaults, mailbox }; PUT { address, password, host?, port?, secure? } tests then saves; DELETE
+        ACCOUNTS: "/api/email/accounts",      // GET (admin) { users: [{ _id, mailbox: connected|broken|null }] }
     },
     REPORTS: {
         BASE: '/api/reports', // /:kind = tasks | employees | departments | projects; ?from&to&format=csv|xlsx

@@ -1,11 +1,18 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { STAGES, CLOSED_STAGES, OUTCOMES, stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
-import { LuArrowLeft, LuPhone, LuMail } from 'react-icons/lu';
+import { formatDate } from '../../utils/dates';
+import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2, LuPencil, LuTrash2 } from 'react-icons/lu';
+import Modal from '../../components/layouts/Modal';
+import DeleteAlert from '../../customcomponent/DeleteAlert';
+import LeadFields from '../../components/LeadFields';
+import { leadToForm, toLeadPayload, leadFormError } from '../../utils/leadForm';
+import { UserContext } from '../../context/userContext';
+import { canAssignTasks } from '../../utils/roles';
 
 const BLANK_OUTCOME = { taskId: '', outcome: 'Interested', note: '', nextFollowUp: '' };
 
@@ -15,6 +22,17 @@ const LeadDetail = () => {
   const [lead, setLead] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [outcome, setOutcome] = useState(BLANK_OUTCOME);
+  const { user } = useContext(UserContext);
+  const canAssign = canAssignTasks(user);
+  const [people, setPeople] = useState([]);
+  // The edit dialog's form, or null while it is closed.
+  const [editForm, setEditForm] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (!canAssign) return;
+    axiosInstance.get(API_PATHS.USERS.GET_ALL_USERS).then(({ data }) => setPeople(data || [])).catch(() => {});
+  }, [canAssign]);
 
   const loadLead = useCallback(async () => {
     try {
@@ -32,6 +50,41 @@ const LeadDetail = () => {
   }, [id, navigate]);
 
   useEffect(() => { loadLead(); }, [loadLead]);
+
+  const reassign = async (owner) => {
+    try {
+      await axiosInstance.put(API_PATHS.LEADS.UPDATE(id), { owner });
+      toast.success('Lead reassigned');
+      loadLead();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to reassign the lead');
+    }
+  };
+
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    const problem = leadFormError(editForm);
+    if (problem) return toast.error(problem);
+    try {
+      // The edit form has no owner, so toLeadPayload leaves it out: reassigning has its own picker.
+      await axiosInstance.put(API_PATHS.LEADS.UPDATE(id), toLeadPayload(editForm));
+      toast.success('Lead updated');
+      setEditForm(null);
+      loadLead();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to update the lead');
+    }
+  };
+
+  const deleteLead = async () => {
+    try {
+      await axiosInstance.delete(API_PATHS.LEADS.DELETE(id));
+      toast.success(`${lead.company} deleted`);
+      navigate('/sales/leads', { viewTransition: true });
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to delete the lead');
+    }
+  };
 
   const moveStage = async (stage) => {
     try {
@@ -51,7 +104,7 @@ const LeadDetail = () => {
       // The server suppresses a follow-up on a closed lead. Say so rather than
       // letting the rep assume one was scheduled.
       if (data.nextSkipped) toast(`Lead is ${data.lead.stage} - no follow-up scheduled`);
-      else if (data.nextTask) toast.success(`Logged - next follow-up ${new Date(data.nextTask.dueDate).toLocaleDateString()}`);
+      else if (data.nextTask) toast.success(`Logged - next follow-up ${formatDate(data.nextTask.dueDate)}`);
       else toast.success('Outcome logged');
 
       setOutcome(BLANK_OUTCOME);
@@ -75,12 +128,25 @@ const LeadDetail = () => {
   return (
     <DashboardLayout activeMenu="Leads">
       <div className="py-6">
-        <button
-          onClick={() => navigate('/sales/leads', { viewTransition: true })}
-          className="btn btn-sm mb-5"
-        >
-          <LuArrowLeft /> All leads
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+          <button
+            onClick={() => navigate('/sales/leads', { viewTransition: true })}
+            className="btn btn-sm"
+          >
+            <LuArrowLeft /> All leads
+          </button>
+          <div className="flex gap-2">
+            <button className="btn btn-sm" onClick={() => setEditForm(leadToForm(lead))}>
+              <LuPencil /> Edit
+            </button>
+            {/* Deleting is admin-only on the server too. */}
+            {user?.role === 'admin' && (
+              <button className="btn btn-sm btn-danger" onClick={() => setConfirmDelete(true)}>
+                <LuTrash2 /> Delete
+              </button>
+            )}
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 flex flex-col gap-4">
@@ -94,7 +160,12 @@ const LeadDetail = () => {
                   <div className="flex flex-wrap gap-4 mt-3 text-xs text-dusk">
                     {lead.phone && <span className="flex items-center gap-1.5"><LuPhone /> {lead.phone}</span>}
                     {lead.email && <span className="flex items-center gap-1.5"><LuMail /> {lead.email}</span>}
+                    {(lead.city || lead.state) && (
+                      <span className="flex items-center gap-1.5"><LuMapPin /> {[lead.city, lead.state].filter(Boolean).join(', ')}</span>
+                    )}
+                    {lead.industry && <span className="flex items-center gap-1.5"><LuBuilding2 /> {lead.industry}</span>}
                   </div>
+                  {lead.notes && <p className="text-sm text-mist mt-3 whitespace-pre-line">{lead.notes}</p>}
                 </div>
                 <div className="text-right shrink-0">
                   <p className="text-2xl text-ice">
@@ -106,7 +177,27 @@ const LeadDetail = () => {
 
               <div className="hairline my-4" />
 
-              <p className="field-label">Move to</p>
+              <p className="field-label">Owner</p>
+              {canAssign ? (
+                <div className="select-wrap mt-2 max-w-xs">
+                  <select
+                    value={lead.owner?._id || ''}
+                    onChange={(event) => reassign(event.target.value)}
+                    className="field cursor-pointer"
+                    aria-label="Assign lead to"
+                  >
+                    {/* The current owner may sit outside the picker's scope - keep them selectable. */}
+                    {lead.owner && !people.some((person) => person._id === lead.owner._id) && (
+                      <option value={lead.owner._id}>{lead.owner.name}</option>
+                    )}
+                    {people.map((person) => <option key={person._id} value={person._id}>{person.name}</option>)}
+                  </select>
+                </div>
+              ) : (
+                <p className="text-sm text-ice mt-2">{lead.owner?.name || 'Unassigned'}</p>
+              )}
+
+              <p className="field-label mt-4">Move to</p>
               <div className="flex flex-wrap gap-2 mt-2">
                 {STAGES.map((stage) => (
                   <button
@@ -136,7 +227,7 @@ const LeadDetail = () => {
                     <option value="">Do not close a task</option>
                     {openTasks.map((task) => (
                       <option key={task._id} value={task._id}>
-                        {task.title} - due {new Date(task.dueDate).toLocaleDateString()}
+                        {task.title} - due {formatDate(task.dueDate)}
                       </option>
                     ))}
                   </select>
@@ -202,7 +293,7 @@ const LeadDetail = () => {
                   >
                     <span className="text-sm text-ice">{task.title}</span>
                     <span className="block text-xs text-dusk mt-0.5">
-                      Due {new Date(task.dueDate).toLocaleDateString()}
+                      Due {formatDate(task.dueDate)}
                     </span>
                   </button>
                 ))
@@ -211,11 +302,11 @@ const LeadDetail = () => {
 
             <div className="panel p-5">
               <h3 className="font-display text-beam">History</h3>
-              {[...(lead.history || [])].reverse().map((entry, index) => (
+              {(lead.history || []).toReversed().map((entry, index) => (
                 <div key={index} className="mt-3">
                   <p className="text-sm text-ice">{entry.text}</p>
                   <p className="text-xs text-dusk mt-0.5">
-                    {new Date(entry.at).toLocaleDateString()} · {entry.by?.name || 'System'}
+                    {formatDate(entry.at)} · {entry.by?.name || 'System'}
                   </p>
                 </div>
               ))}
@@ -223,6 +314,25 @@ const LeadDetail = () => {
           </div>
         </div>
       </div>
+
+      <Modal isOpen={!!editForm} onClose={() => setEditForm(null)} title={`Edit ${lead.company}`}>
+        {editForm && (
+          <form onSubmit={saveEdit} className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <LeadFields form={editForm} setForm={setEditForm} />
+            <div className="col-span-full flex justify-end gap-3 pt-2">
+              <button type="button" className="btn" onClick={() => setEditForm(null)}>Cancel</button>
+              <button type="submit" className="btn btn-primary">Save changes</button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal isOpen={confirmDelete} onClose={() => setConfirmDelete(false)} title={`Delete ${lead.company}?`}>
+        <DeleteAlert
+          content="The lead, its history and its follow-up tasks are removed for good. This cannot be undone."
+          onDelete={deleteLead}
+        />
+      </Modal>
     </DashboardLayout>
   );
 };

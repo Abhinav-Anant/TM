@@ -24,8 +24,14 @@ const UPLOAD_DIR = path.join(__dirname, "uploads");
 const SMTP_PORT = 4326;
 const startSmtp = () => {
     const mails = [];
+    // Mailboxes whose login is refused (a changed password); the password "wrong" always is.
+    const rejects = new Set();
+    // Senders refused with a permanent (non-login) 5xx, e.g. a quota or "sender rejected".
+    const failFrom = new Set();
+    // noAuth: behave like an open relay that never asks for a login.
+    const state = { noAuth: false };
     const server = net.createServer((socket) => {
-        let inData = false, buffer = "", mail = { to: [], raw: "" };
+        let inData = false, buffer = "", authUser = null, mail = { to: [], raw: "", from: null };
         socket.write("220 fake ESMTP\r\n");
         socket.on("data", (chunk) => {
             buffer += chunk.toString();
@@ -36,8 +42,8 @@ const startSmtp = () => {
                     mail.raw = buffer.slice(0, end);
                     buffer = buffer.slice(end + 5);
                     inData = false;
-                    mails.push({ to: mail.to, subject: (/^Subject: (.*)$/m.exec(mail.raw) || [])[1] || "", raw: mail.raw });
-                    mail = { to: [], raw: "" };
+                    mails.push({ to: mail.to, from: mail.from, authUser, subject: (/^Subject: (.*)$/m.exec(mail.raw) || [])[1] || "", raw: mail.raw });
+                    mail = { to: [], raw: "", from: null };
                     socket.write("250 queued\r\n");
                     continue;
                 }
@@ -46,7 +52,17 @@ const startSmtp = () => {
                 const line = buffer.slice(0, eol);
                 buffer = buffer.slice(eol + 2);
                 const cmd = line.slice(0, 4).toUpperCase();
-                if (cmd === "EHLO") socket.write("250-fake\r\n250 8BITMIME\r\n");
+                if (cmd === "EHLO") socket.write(state.noAuth ? "250-fake\r\n250 8BITMIME\r\n" : "250-fake\r\n250-AUTH PLAIN\r\n250 8BITMIME\r\n");
+                else if (cmd === "AUTH" && state.noAuth) socket.write("502 5.5.1 AUTH not supported\r\n");
+                else if (cmd === "AUTH") {
+                    const [, user, pass] = Buffer.from(line.split(" ")[2] || "", "base64").toString().split("\0");
+                    if (rejects.has(user) || pass === "wrong") socket.write("535 bad credentials\r\n");
+                    else { authUser = user; socket.write("235 ok\r\n"); }
+                }
+                else if (cmd === "MAIL") {
+                    mail.from = (/<(.*)>/.exec(line) || [])[1] || null;
+                    socket.write(failFrom.has(mail.from) ? "550 sender rejected\r\n" : "250 ok\r\n");
+                }
                 else if (cmd === "RCPT") { mail.to.push(/<(.+)>/.exec(line)[1]); socket.write("250 ok\r\n"); }
                 else if (cmd === "DATA") { inData = true; socket.write("354 go\r\n"); }
                 else if (cmd === "QUIT") { socket.write("221 bye\r\n"); socket.end(); return; }
@@ -55,7 +71,7 @@ const startSmtp = () => {
         });
         socket.on("error", () => {});
     });
-    return new Promise((resolve) => server.listen(SMTP_PORT, "127.0.0.1", () => resolve({ server, mails })));
+    return new Promise((resolve) => server.listen(SMTP_PORT, "127.0.0.1", () => resolve({ server, mails, rejects, failFrom, state })));
 };
 
 // --- fake Expo push service: records messages, reports tokens containing "dead" as unregistered ---
@@ -283,6 +299,9 @@ const waitForServer = async () => {
             SMTP_HOST: "127.0.0.1",
             SMTP_PORT: String(SMTP_PORT),
             SMTP_FROM: "tm@example.test",
+            PERSONAL_SMTP_PORTS: `465,587,${SMTP_PORT}`,
+            PERSONAL_SMTP_ALLOW_HOSTS: "127.0.0.1", // the fake SMTP server lives on loopback
+            PERSONAL_SMTP_REQUIRE_TLS: "false",     // ...and speaks no STARTTLS
             EXPO_PUSH_URL: `http://127.0.0.1:${EXPO_PORT}`,
             JOB_POLL_MS: "200",
             NODE_ENV: "test",
@@ -1164,6 +1183,21 @@ const waitForServer = async () => {
         assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "mia.member@e2e.test", password: "secret123" } })).status, 401, "the old one does not");
         pass("Admin creates users", "member/head/admin created with department + headship; same rules as Departments; password change needs the current one");
 
+        // --- admin resets a head's or member's password ------------------
+        const reset = (id, password, token = A) => call("PUT", `/api/users/${id}/password`, { token, body: { password } });
+        const ottoToken = (await call("POST", "/api/auth/login", { body: { email: "otto@e2e.test", password: "secret123" } })).body.token;
+        assert.strictEqual((await reset(madeHead.body.user._id, "reset-head1")).status, 200, "admin resets a head");
+        assert.strictEqual((await call("GET", "/api/auth/profile", { token: ottoToken })).status, 401, "the reset signs the head out everywhere");
+        assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "otto@e2e.test", password: "reset-head1" } })).status, 200, "head logs in with the reset password");
+        assert.strictEqual((await reset(madeMember.body.user._id, "reset-mem1")).status, 200, "admin resets a member");
+        assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "mia.member@e2e.test", password: "reset-mem1" } })).status, 200, "member logs in with the reset password");
+        assert.strictEqual((await reset(madeAdmin.body.user._id, "reset-adm1")).status, 403, "another admin's password is not resettable");
+        assert.strictEqual((await reset(madeMember.body.user._id, "123")).status, 400, "reset password too short");
+        assert.strictEqual((await reset("64b000000000000000000000", "reset-mem1")).status, 404, "unknown user");
+        assert.strictEqual((await reset(madeMember.body.user._id, "reset-mem2", H)).status, 403, "heads cannot reset passwords");
+        assert.strictEqual((await reset(madeMember.body.user._id, "reset-mem2", M)).status, 403, "members cannot reset passwords");
+        pass("Admin resets passwords", "head and member only; old sessions end; admin-only");
+
         // ---------- SALES PIPELINE ----------
         // Fresh actors: this block must not depend on departments earlier
         // blocks create and delete.
@@ -1458,7 +1492,57 @@ const waitForServer = async () => {
 
         pass("Module Access", "sales/leads gated per department, dual membership, explicit headship");
 
+        // Location, industry and notes round-trip; a head reassigns and the
+        // open follow-up moves with the lead.
+        const resortLead = await mkLead(CH, {
+            company: "Lakeview Resort", owner: rep._id, state: "Uttarakhand", city: "Nainital",
+            industry: "Hospitality / Hotels", notes: "Wants 50 rooms covered",
+        });
+        assert.strictEqual(resortLead.status, 201, `lead create failed: ${resortLead.text}`);
+        assert.deepStrictEqual(
+            ["state", "city", "industry", "notes"].map((k) => resortLead.body.lead[k]),
+            ["Uttarakhand", "Nainital", "Hospitality / Hotels", "Wants 50 rooms covered"],
+        );
+        const handedOver = await call("PUT", `/api/leads/${resortLead.body.lead._id}`, { token: CH, body: { owner: crmHead._id } });
+        assert.strictEqual(handedOver.status, 200, `reassign failed: ${handedOver.text}`);
+        const afterHandover = await call("GET", `/api/leads/${resortLead.body.lead._id}`, { token: CH });
+        assert.strictEqual(String(afterHandover.body.lead.owner._id), String(crmHead._id));
+        assert.ok(afterHandover.body.tasks.filter((t) => t.status !== "Completed")
+            .every((t) => t.assignedTo.map((u) => String(u._id)).join() === String(crmHead._id)),
+            "open follow-ups move to the new owner");
+
         pass("Sales Pipeline", `${headPipe.body.totals.leads} leads: scope isolation, follow-up invariant, stage history, outcomes, funnel`);
+
+        // ---------- lead admin actions: edit, reassign, delete ----------
+        const la = (await mkLead(R, { company: "Harbor Foods", value: 50000 })).body;
+        const laEdit = await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { company: "Harbor Foods Pvt Ltd", value: 75000, notes: "Met at expo" } });
+        assert.strictEqual(laEdit.status, 200, `admin edit failed: ${laEdit.text}`);
+        const laRead = (await call("GET", `/api/leads/${la.lead._id}`, { token: A })).body.lead;
+        assert.deepStrictEqual([laRead.company, laRead.value, laRead.notes], ["Harbor Foods Pvt Ltd", 75000, "Met at expo"], "an admin edits a lead they do not own");
+        assert.strictEqual(laRead.history.at(-1).text, "Edited by Ada Admin", "the edit is recorded in history");
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { company: "   " } })).status, 400, "blank company refused");
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { source: "Carrier pigeon" } })).status, 400, "unknown source refused");
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { product: "Toaster" } })).status, 400, "unknown product refused");
+        assert.strictEqual((await call("GET", `/api/leads/${la.lead._id}`, { token: A })).body.lead.company, "Harbor Foods Pvt Ltd", "a refused edit changes nothing");
+
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { owner: rival._id } })).status, 200, "an admin reassigns");
+        const laMoved = (await call("GET", `/api/leads/${la.lead._id}`, { token: A })).body;
+        assert.strictEqual(String(laMoved.lead.owner._id), String(rival._id));
+        assert.ok(laMoved.tasks.filter((t) => t.status !== "Completed").every((t) => t.assignedTo.map((u) => String(u._id)).join() === String(rival._id)), "open follow-ups move with it");
+        assert.ok((await call("GET", "/api/notifications", { token: RV })).body.notifications.some((n) => n.title === "Lead assigned: Harbor Foods Pvt Ltd"), "the new owner is told");
+
+        const laGone = (await call("POST", "/api/users", { token: A, body: { name: "Gina Gone", email: "gina@example.test", password: "pw123456", role: "member" } })).body.user;
+        await call("PUT", `/api/users/${laGone._id}/active`, { token: A, body: { active: false } });
+        assert.strictEqual((await call("PUT", `/api/leads/${la.lead._id}`, { token: A, body: { owner: laGone._id } })).status, 400, "cannot hand a lead to a deactivated person");
+        assert.strictEqual(String((await call("GET", `/api/leads/${la.lead._id}`, { token: A })).body.lead.owner._id), String(rival._id), "owner unchanged");
+
+        const laTaskIds = laMoved.tasks.map((t) => t._id);
+        assert.ok(laTaskIds.length > 0);
+        assert.strictEqual((await call("DELETE", `/api/leads/${la.lead._id}`, { token: A })).status, 200, "an admin deletes a lead");
+        assert.strictEqual((await call("GET", `/api/leads/${la.lead._id}`, { token: A })).status, 404, "the lead is gone");
+        for (const id of laTaskIds) assert.strictEqual((await call("GET", `/api/tasks/${id}`, { token: A })).status, 404, "its follow-ups go with it");
+        assert.strictEqual((await call("DELETE", "/api/leads/not-an-id", { token: A })).status, 404, "a malformed id is a 404, not a 500");
+        pass("Lead admin actions", "admin edits (history, 400 on bad fields), reassigns (tasks move, owner told, never to a deactivated person), deletes with follow-ups");
 
         // ---------- 5c. SIMPLE TASK MODEL: tags, subtasks, blocked-by, watchers, activity ----------
         const badPriority = await call("POST", "/api/tasks", { token: A, body: { title: "x", assignedTo: [member._id], priority: "Critical" } });
@@ -1894,7 +1978,7 @@ const waitForServer = async () => {
         const ev = (table, key) => table.events.find((e) => e.key === key);
         assert.deepStrictEqual([ev(prefs0, "assigned").whatsapp, ev(prefs0, "assigned").email, ev(prefs0, "mention").whatsapp, ev(prefs0, "overdue").email], [true, false, false, true], "spec defaults");
         assert.deepStrictEqual(prefs0.channels, { whatsapp: true, email: true, push: true });
-        assert.deepStrictEqual(prefs0.availability, { whatsapp: { configured: true, hasPhone: true }, email: { configured: true }, push: { devices: 0 } });
+        assert.deepStrictEqual(prefs0.availability, { whatsapp: { configured: true, hasPhone: true }, email: { configured: true, personal: true }, push: { devices: 0 } });
         assert.strictEqual((await call("GET", "/api/notifications/preferences", { token: Y })).body.availability.whatsapp.hasPhone, false, "availability says when a channel has nothing behind it");
         for (const bad of [{ events: { nope: { email: true } } }, { events: { assigned: { sms: true } } }, { events: { assigned: { email: "yes" } } }, { channels: { inApp: false } }, { channels: { email: 0 } }]) {
             assert.strictEqual((await call("PUT", "/api/notifications/preferences", { token: X, body: bad })).status, 400, `rejects ${JSON.stringify(bad)}`);
@@ -2290,6 +2374,124 @@ const waitForServer = async () => {
         await call("PUT", `/api/tasks/${p9_t3._id}/status`, { token: p9_meg.token, body: { status: "In Progress" } });
         assert.strictEqual((await p9_got("919800000001", "Fence repair is now In Progress")).from, "company");
         pass("WhatsApp per person", "QR + pairing-code linking, member->head / head->admin / admin->anyone from own phones, company fallback, admin broadcast");
+
+        // ---------- email from each person's own mailbox ----------
+        const p10_me = async (u) => (await call("GET", "/api/email/me", { token: u.token })).body;
+        const p10_box = { address: " Meg@Leoprime.Test ", password: "mailpw", host: "127.0.0.1", port: SMTP_PORT, secure: false };
+
+        assert.deepStrictEqual((await p10_me(p9_meg)).defaults, { host: "smtp.stackmail.com", port: 465, secure: true });
+        assert.strictEqual((await p10_me(p9_meg)).mailbox, null);
+        assert.strictEqual((await call("GET", "/api/email/me")).status, 401);
+
+        // wrong password: refused, nothing stored
+        const p10_bad = await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, password: "wrong" } });
+        assert.strictEqual(p10_bad.status, 400);
+        assert.match(p10_bad.body.message, /address or password/i);
+        assert.strictEqual((await p10_me(p9_meg)).mailbox, null);
+
+        // a port that is not a mail port, or a junk address: refused before any connection
+        const p10_mails0 = smtp.mails.length;
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, port: 27017 } })).status, 400);
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, address: "not-an-email" } })).status, 400);
+        assert.strictEqual(smtp.mails.length, p10_mails0);
+
+        // a server on a private network is refused before any connection (review: SSRF / internal relay)
+        const p10_lan = await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, host: "10.1.2.3" } });
+        assert.strictEqual(p10_lan.status, 400);
+        assert.match(p10_lan.body.message, /private network/i);
+
+        // a server that never asks for a login cannot pass the test with any password (review: open relay)
+        smtp.state.noAuth = true;
+        const p10_open = await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box });
+        smtp.state.noAuth = false;
+        assert.strictEqual(p10_open.status, 400, "an open relay is not a mailbox");
+        assert.strictEqual((await p10_me(p9_meg)).mailbox, null);
+
+        // right password: the test mail goes out from her mailbox, to her mailbox, and it is saved
+        const p10_ok = await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box });
+        assert.strictEqual(p10_ok.status, 200, p10_ok.text);
+        assert.deepStrictEqual(p10_ok.body.mailbox, { address: "meg@leoprime.test", host: "127.0.0.1", port: SMTP_PORT, secure: false, status: "connected" });
+        const p10_test = await waitFor(() => smtp.mails.find((m) => m.authUser === "meg@leoprime.test"));
+        assert.deepStrictEqual(p10_test.to, ["meg@leoprime.test"]);
+        assert.ok(!JSON.stringify(await p10_me(p9_meg)).includes("mailpw"), "the password never comes back");
+
+        // a later failed save leaves the working mailbox alone
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: { ...p10_box, password: "wrong" } })).status, 400);
+        assert.strictEqual((await p10_me(p9_meg)).mailbox.status, "connected");
+
+        // admin view
+        const p10_acc = await call("GET", "/api/email/accounts", { token: p9_ari.token });
+        assert.strictEqual(p10_acc.body.users.find((u) => u._id === p9_meg.id).mailbox, "connected");
+        assert.strictEqual(p10_acc.body.users.find((u) => u._id === p9_hank.id).mailbox, null);
+        assert.ok(!JSON.stringify(p10_acc.body).includes("mailpw"));
+        assert.strictEqual((await call("GET", "/api/email/accounts", { token: p9_meg.token })).status, 403);
+
+        // disconnect, then reconnect for the sending checks
+        assert.strictEqual((await call("DELETE", "/api/email/me", { token: p9_meg.token })).status, 200);
+        assert.strictEqual((await p10_me(p9_meg)).mailbox, null);
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box })).status, 200);
+        pass("Email mailbox per person", "save & test (wrong password / bad port refused, nothing stored), disconnect, admin view, password never returned");
+
+        // sending: Hank (Meg's head) and Ari (admin) opt into "completed" by email
+        for (const u of [p9_hank, p9_ari]) {
+            await call("PUT", "/api/notifications/preferences", { token: u.token, body: { events: { completed: { email: true } } } });
+        }
+        const p10_got = (to, title) => waitFor(() => smtp.mails.find((m) => m.to.includes(to) && m.subject.includes(title)));
+        const p10_t = (await call("POST", "/api/tasks", { token: p9_hank.token, body: { title: "Drain survey", assignedTo: [p9_meg.id], dueDate: day(2) } })).body.task;
+        await call("PUT", `/api/tasks/${p10_t._id}/status`, { token: p9_meg.token, body: { status: "Completed" } });
+
+        const p10_toHead = await p10_got("hank@e2e.test", "Drain survey");
+        assert.strictEqual(p10_toHead.authUser, "meg@leoprime.test", "member -> head, from the member's own mailbox");
+        assert.strictEqual(p10_toHead.from, "meg@leoprime.test");
+        const p10_toAdmin = await p10_got("ari@e2e.test", "Drain survey");
+        assert.strictEqual(p10_toAdmin.authUser, null, "a member's mailbox never emails the admins; the company mailbox does");
+
+        // the password is nowhere in the database in plain text (users, notifications, the job queue...)
+        const { MongoClient } = require("mongodb"); // ships with mongoose
+        const p10_db = await MongoClient.connect(mongo.getUri());
+        const p10_store = p10_db.db("taskmanager_e2e");
+        for (const { name } of await p10_store.listCollections().toArray()) {
+            const docs = await p10_store.collection(name).find().toArray();
+            assert.ok(!JSON.stringify(docs).includes("mailpw"), `no plain-text password in ${name}`);
+        }
+        await p10_db.close();
+
+        // her password changes at the provider: the alert still lands, from the company mailbox, and her card says so
+        smtp.rejects.add("meg@leoprime.test");
+        await call("PUT", `/api/tasks/${p10_t._id}/status`, { token: p9_meg.token, body: { status: "In Progress" } });
+        await call("PUT", `/api/tasks/${p10_t._id}/status`, { token: p9_meg.token, body: { status: "Completed" } });
+        const p10_after = await waitFor(() => smtp.mails.filter((m) => m.to.includes("hank@e2e.test") && m.subject.includes("Drain survey"))[1]);
+        assert.strictEqual(p10_after.authUser, null, "fell back to the company mailbox");
+        assert.strictEqual((await p10_me(p9_meg)).mailbox.status, "broken");
+        smtp.rejects.delete("meg@leoprime.test");
+
+        // a permanent non-login refusal (quota, sender rejected) also falls back at once, not after hours of retries
+        assert.strictEqual((await call("PUT", "/api/email/me", { token: p9_meg.token, body: p10_box })).status, 200, "reconnected");
+        smtp.failFrom.add("meg@leoprime.test");
+        const p10_t2 = (await call("POST", "/api/tasks", { token: p9_hank.token, body: { title: "Culvert check", assignedTo: [p9_meg.id], dueDate: day(2) } })).body.task;
+        await call("PUT", `/api/tasks/${p10_t2._id}/status`, { token: p9_meg.token, body: { status: "Completed" } });
+        const p10_quota = await p10_got("hank@e2e.test", "Culvert check");
+        assert.strictEqual(p10_quota.authUser, null, "a 5xx from her mailbox: the company mailbox carries it");
+        smtp.failFrom.delete("meg@leoprime.test");
+        pass("Email per person", "member->head from own mailbox, admin via company, no password in the queue, auth-failure fallback");
+
+        // --- deactivate a team member: signed out, can't sign in, hidden, no alerts; history kept ---
+        const dx = (await call("POST", "/api/users", { token: A, body: { name: "Dex Gone", email: "dex@e2e.test", password: "secret123", role: "member" } })).body.user;
+        const dxToken = (await call("POST", "/api/auth/login", { body: { email: "dex@e2e.test", password: "secret123" } })).body.token;
+        const dxTask = (await call("POST", "/api/tasks", { token: A, body: { title: "Dex's old task", assignedTo: [dx._id], dueDate: day(3) } })).body.task;
+        assert.strictEqual((await call("PUT", `/api/users/${dx._id}/active`, { token: M, body: { active: false } })).status, 403, "only admins deactivate");
+        assert.strictEqual((await call("PUT", `/api/users/${admin._id}/active`, { token: A, body: { active: false } })).status, 400, "an admin cannot deactivate themself");
+        assert.strictEqual((await call("PUT", `/api/users/${dx._id}/active`, { token: A, body: { active: "no" } })).status, 400, "active must be a boolean");
+        assert.strictEqual((await call("PUT", `/api/users/${dx._id}/active`, { token: A, body: { active: false } })).status, 200);
+        assert.strictEqual((await call("GET", "/api/auth/profile", { token: dxToken })).status, 401, "open session ends at once");
+        assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "dex@e2e.test", password: "secret123" } })).status, 403, "cannot sign in");
+        assert.ok(!(await call("GET", "/api/users", { token: A })).body.some((u) => u._id === dx._id), "gone from pickers");
+        assert.ok((await call("GET", "/api/users?includeInactive=true", { token: A })).body.some((u) => u._id === dx._id && u.active === false), "still on the Team page");
+        assert.strictEqual((await call("GET", "/api/search?q=dex", { token: A })).body.people.length, 0, "not in search");
+        assert.ok((await call("GET", `/api/tasks/${dxTask._id}`, { token: A })).body.assignedTo.some((u) => (u._id || u) === dx._id), "their tasks keep them");
+        assert.strictEqual((await call("PUT", `/api/users/${dx._id}/active`, { token: A, body: { active: true } })).status, 200);
+        assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "dex@e2e.test", password: "secret123" } })).status, 200, "reactivated can sign in again");
+        pass("Deactivate member", "admin-only, not self, sessions end, login refused, hidden from pickers/search, history kept, reversible");
 
         console.log("\n  FEATURE VERIFICATION\n  " + "=".repeat(74));
         results.forEach((r) => console.log(`  [PASS] ${r.feature.padEnd(28)} ${r.detail}`));

@@ -3,7 +3,7 @@ const { OPEN } = require('./taskStatus.js');
 const Notification = require('../model/notification.model.js');
 const { notify } = require('./notify.js');
 const { departmentHeadsOf } = require('./scope.js');
-const { MINUTE: MS_PER_MINUTE } = require('./workTime.js');
+const { MINUTE: MS_PER_MINUTE, formatDate, istDayKey } = require('./workTime.js');
 const { acquireLock } = require('./jobs.js');
 
 const MINUTE = 60 * 1000;
@@ -22,12 +22,10 @@ const ESCALATE_AFTER_DAYS = parseEscalateAfterDays(process.env.ESCALATE_AFTER_DA
 // and keeps each scan bounded.
 const ESCALATION_WINDOW_DAYS = 7;
 
-const formatDate = (date) => new Date(date).toDateString();
 
-/** "due_today" or "due_tomorrow" for a not-yet-overdue task, by calendar day (server clock). */
+/** "due_today" or "due_tomorrow" for a not-yet-overdue task, by IST calendar day. */
 const dueEvent = (due, now = new Date()) => {
-    const day = (d) => Math.floor(new Date(d).getTime() / DAY);
-    return day(due) <= day(now) ? "due_today" : "due_tomorrow";
+    return istDayKey(due) <= istDayKey(now) ? "due_today" : "due_tomorrow";
 };
 
 /** Finds open tasks that are due soon or already overdue and alerts their assignees once each. */
