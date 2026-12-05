@@ -15,7 +15,7 @@ import ResetPasswordModal from '../../components/ResetPasswordModal';
 import DeleteAlert from '../../customcomponent/DeleteAlert';
 
 const ManageUsers = () => {
-  const { user } = useContext(UserContext);
+  const { user, updatedUser } = useContext(UserContext);
   const [allUsers, setAllUsers] = useState([]);
   // Admin only: who has linked their own WhatsApp (null while unknown or when the server has no gateway).
   const [wa, setWa] = useState(null);
@@ -184,7 +184,11 @@ const ManageUsers = () => {
           <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-5'>
             {shownUsers.map((member) => (
               <UserCard key={member._id} userInfo={member} whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined} email={mail ? mail[member._id] || null : undefined} onToggleActive={user?.role === 'admin' ? toggleActive : undefined}
-                onResetPassword={user?.role === 'admin' ? setResetFor : undefined} />
+                onResetPassword={user?.role === 'admin' ? setResetFor : undefined}
+                onPhotoChange={user?.role === 'admin' ? (profileImageUrl) => {
+                  setAllUsers((list) => list.map((u) => (u._id === member._id ? { ...u, profileImageUrl } : u)));
+                  if (member._id === user._id) updatedUser({ ...user, profileImageUrl });
+                } : undefined} />
             ))}
           </div>
         ) : (

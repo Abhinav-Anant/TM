@@ -20,7 +20,7 @@ const ProfilePhotoSelector = ({ image, setImage }) => {
         <div className="flex justify-center mb-7">
             <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 ref={inputRef}
                 onChange={(e) => setImage(e.target.files?.[0] || null)}
                 className="hidden"

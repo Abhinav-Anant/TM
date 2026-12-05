@@ -12,12 +12,11 @@ const makeFilter = (allowedTypes) => (req, file, cb) => {
     }
 };
 
-const IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png'];
+// Avatars and the company logo. No SVG: it can carry script.
+const IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
 
 const ATTACHMENT_TYPES = [
     ...IMAGE_TYPES,
-    'image/gif',
-    'image/webp',
     'application/pdf',
     'text/plain',
     'text/csv',

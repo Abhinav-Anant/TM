@@ -5,6 +5,7 @@ import NotificationBell from './NotificationBell';
 import ThemeToggle from './ThemeToggle';
 import CommandPalette from '../CommandPalette';
 import { UserContext } from '../../context/userContext';
+import Logo from '../Logo';
 
 const Navbar = ({ activeMenu }) => {
     const [openSideMenu, setOpenSideMenu] = useState(false);
@@ -40,10 +41,7 @@ const Navbar = ({ activeMenu }) => {
             </button>
 
             <div className="flex items-center gap-2.5">
-                {/* A lit aperture - the light source the whole interface is built around. */}
-                <span className="relative grid place-items-center w-7 h-7 rounded-lg bg-deck border border-white/10">
-                    <span className="w-2.5 h-2.5 rounded-full bg-signal shadow-[0_0_14px_3px_rgba(255,176,32,0.65)]" />
-                </span>
+                <Logo />
                 <h1 className="font-display text-base font-semibold text-beam tracking-tight">Task Manager</h1>
             </div>
 

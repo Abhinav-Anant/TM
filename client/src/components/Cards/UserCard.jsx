@@ -1,6 +1,7 @@
 import React from 'react';
 import { tilt } from '../../utils/tilt';
 import { statusFill, statusText } from '../../utils/data';
+import AvatarEditor from '../AvatarEditor';
 
 const StatCell = ({ label, count, status }) => (
     <div className="flex-1 panel-sunken rounded-lg px-3 py-2.5">
@@ -16,7 +17,8 @@ const StatCell = ({ label, count, status }) => (
 // `email`: 'connected' | 'broken' | null for their own mailbox, undefined to show nothing.
 // `onToggleActive`: admin only - shows the Deactivate / Reactivate button.
 // `onResetPassword`: admin only - shows the Reset password button.
-const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword }) => {
+// `onPhotoChange`: admin only - lets the photo be changed from the card.
+const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword, onPhotoChange }) => {
     const inactive = userInfo?.active === false;
     const initial = (userInfo?.name || '?').trim().charAt(0).toUpperCase();
 
@@ -26,7 +28,9 @@ const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword }
 
             <div className="relative tilt-layer">
                 <div className="flex items-center gap-3">
-                    {userInfo?.profileImageUrl ? (
+                    {onPhotoChange ? (
+                        <AvatarEditor person={userInfo} onChange={onPhotoChange} size="w-11 h-11 text-base" />
+                    ) : userInfo?.profileImageUrl ? (
                         <img
                             src={userInfo.profileImageUrl}
                             alt=""

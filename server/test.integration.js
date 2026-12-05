@@ -567,6 +567,36 @@ const waitForServer = async () => {
         assert.strictEqual((await call("GET", avatar.body.imageUrl, { token: O })).status, 200, "avatars are readable by any signed-in user");
         assert.strictEqual((await call("PUT", "/api/auth/profile", { token: M, body: { profileImageUrl: "https://evil.test/x.png" } })).body.profileImageUrl, null, "foreign avatar URLs are ignored");
 
+        // avatar: set/remove your own photo; admins can do it for anyone; nobody else can
+        const png = (name = "me.webp", type = "image/webp") => ({ raw: multipart("image", [{ name, type, content: "IMG" }]) });
+        const own = await call("PUT", `/api/users/${member._id}/avatar`, { token: M, ...png() });
+        assert.strictEqual(own.status, 200, `own avatar upload: ${own.text}`);
+        assert.ok(/^\/api\/files\//.test(own.body.profileImageUrl), "webp avatar stored as our file URL");
+        assert.strictEqual((await call("GET", own.body.profileImageUrl, { token: O })).status, 200, "new avatar readable by others");
+        assert.strictEqual((await call("PUT", `/api/users/${member._id}/avatar`, { token: O, ...png() })).status, 403, "cannot set someone else's photo");
+        assert.strictEqual((await call("PUT", `/api/users/${member._id}/avatar`, { token: M, ...png("x.svg", "image/svg+xml") })).status, 400, "svg rejected");
+        const byAdmin = await call("PUT", `/api/users/${member._id}/avatar`, { token: A, ...png("a.gif", "image/gif") });
+        assert.strictEqual(byAdmin.status, 200, "admin sets another user's photo (gif ok)");
+        assert.strictEqual((await call("GET", own.body.profileImageUrl, { token: A })).status, 404, "replaced avatar file is deleted");
+        assert.strictEqual((await call("DELETE", `/api/users/${member._id}/avatar`, { token: O })).status, 403, "cannot remove someone else's photo");
+        const unset = await call("DELETE", `/api/users/${member._id}/avatar`, { token: M });
+        assert.strictEqual(unset.body.profileImageUrl, null, "photo removed");
+        assert.strictEqual((await call("GET", "/api/auth/profile", { token: M })).body.profileImageUrl, null);
+
+        // company logo: public to read (login page), admin-only to change, falls back to the bundled default
+        const defLogo = await call("GET", "/api/branding/logo");
+        assert.strictEqual(defLogo.status, 200, "default logo served without a session");
+        assert.ok(/^image\//.test(defLogo.headers.get("content-type")), "default logo is an image");
+        assert.strictEqual((await call("PUT", "/api/branding/logo", { token: M, ...png("l.png", "image/png") })).status, 403, "members cannot change the logo");
+        assert.strictEqual((await call("PUT", "/api/branding/logo", png("l.png", "image/png"))).status, 401, "anonymous cannot change the logo");
+        assert.strictEqual((await call("PUT", "/api/branding/logo", { token: A, ...png("l.png", "image/png") })).status, 200, "admin sets logo");
+        const custom = await call("GET", "/api/branding/logo");
+        assert.strictEqual(custom.text, "IMG", "custom logo served publicly");
+        assert.strictEqual(custom.headers.get("content-type"), "image/png");
+        assert.strictEqual((await call("DELETE", "/api/branding/logo", { token: M })).status, 403);
+        assert.strictEqual((await call("DELETE", "/api/branding/logo", { token: A })).status, 200, "admin resets logo");
+        assert.notStrictEqual((await call("GET", "/api/branding/logo")).text, "IMG", "back to the default logo");
+
         // cookie session: HttpOnly Set-Cookie on login, accepted instead of a Bearer header, cleared on logout
         const login = await call("POST", "/api/auth/login", { body: { email: "member@example.test", password: "pw123456" } });
         const setCookie = login.headers.get("set-cookie");

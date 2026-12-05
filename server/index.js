@@ -35,6 +35,7 @@ const calendarRoutes = require('./routes/calendar.route.js');
 const savedFilterRoutes = require('./routes/savedFilter.route.js');
 const whatsappRoutes = require('./routes/whatsapp.route.js');
 const emailRoutes = require('./routes/email.route.js');
+const brandingRoutes = require('./routes/branding.route.js');
 
 const app = express();
 // Behind a local reverse proxy (nginx), take the client IP from X-Forwarded-For so the
@@ -84,6 +85,7 @@ app.use('/api/calendar', calendarRoutes);
 app.use('/api/saved-filters', savedFilterRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/email', emailRoutes);
+app.use('/api/branding', brandingRoutes);
 
 // Uploads are NOT served statically: /api/files/:id checks who is asking.
 

@@ -18,6 +18,7 @@ export const API_PATHS = {
         RESET_PASSWORD: (userId) => `/api/users/${userId}/password`, // Admin sets a head's or member's password
         UPDATE_USER: (userId) => `/api/users/${userId}`, // Update user details
         SET_ACTIVE: (userId) => `/api/users/${userId}/active`, // { active } - deactivate or reactivate (Admin only)
+        AVATAR: (userId) => `/api/users/${userId}/avatar`, // PUT multipart "image" / DELETE - self, or admin for anyone
     },
     TASKS: {
         GET_DASHBOARD_DATA: "/api/tasks/dashboard-data", // Get Dashboard Data
@@ -107,5 +108,8 @@ export const API_PATHS = {
     },
     IMAGE: {
         UPLOAD_IMAGE: '/api/auth/upload-image'
-    }
+    },
+    BRANDING: {
+        LOGO: '/api/branding/logo', // GET public; PUT multipart "image" / DELETE admin-only
+    },
 };
