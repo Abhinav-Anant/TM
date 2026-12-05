@@ -1,6 +1,7 @@
 import React from 'react';
 import { tilt } from '../../utils/tilt';
 import { statusFill, statusText } from '../../utils/data';
+import AvatarEditor from '../AvatarEditor';
 
 const StatCell = ({ label, count, status }) => (
     <div className="flex-1 panel-sunken rounded-lg px-3 py-2.5">
@@ -13,7 +14,8 @@ const StatCell = ({ label, count, status }) => (
 );
 
 // `whatsapp`: the number they linked, null if not linked, undefined to show nothing (non-admins).
-const UserCard = ({ userInfo, whatsapp }) => {
+// `onPhotoChange`: pass it (admins) to let the photo be changed from the card.
+const UserCard = ({ userInfo, whatsapp, onPhotoChange }) => {
     const initial = (userInfo?.name || '?').trim().charAt(0).toUpperCase();
 
     return (
@@ -22,7 +24,9 @@ const UserCard = ({ userInfo, whatsapp }) => {
 
             <div className="relative tilt-layer">
                 <div className="flex items-center gap-3">
-                    {userInfo?.profileImageUrl ? (
+                    {onPhotoChange ? (
+                        <AvatarEditor person={userInfo} onChange={onPhotoChange} size="w-11 h-11 text-base" />
+                    ) : userInfo?.profileImageUrl ? (
                         <img
                             src={userInfo.profileImageUrl}
                             alt=""

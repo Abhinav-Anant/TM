@@ -56,9 +56,63 @@ const uploadProfileImage = async (req, res) => {
     }
 };
 
+/** Deletes the stored blobs and rows of these File docs. */
+const dropFiles = async (files) => {
+    for (const f of files) await storage.remove(f.key).catch(() => {});
+    await File.deleteMany({ _id: { $in: files.map((f) => f._id) } });
+};
+
+// PUT /api/users/:id/avatar (multipart "image") and DELETE - yourself, or anyone if you are an admin.
+const setAvatar = async (req, res) => {
+    try {
+        if (String(req.user._id) !== req.params.id && req.user.role !== 'admin') {
+            return res.status(403).json({ message: "Not authorized" });
+        }
+        const user = mongoose.isValidObjectId(req.params.id) ? await User.findById(req.params.id) : null;
+        if (!user) return res.status(404).json({ message: "User not found" });
+        if (req.method === 'PUT' && !req.file) return res.status(400).json({ message: "No file uploaded" });
+
+        const oldId = FILE_URL_RE.exec(user.profileImageUrl || '')?.[1];
+        user.profileImageUrl = req.file ? fileUrl((await saveFiles([req.file], req.user, 'avatar'))[0]) : null;
+        await user.save();
+        if (oldId) await dropFiles(await File.find({ _id: oldId, kind: 'avatar' }));
+        res.json({ _id: user._id, profileImageUrl: user.profileImageUrl });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+const DEFAULT_LOGO = path.join(__dirname, '..', 'assets', 'default-logo.jpg');
+
+// GET /api/branding/logo - public: the login page shows it before anyone signs in.
+const getLogo = async (req, res) => {
+    try {
+        const file = await File.findOne({ kind: 'logo' }).sort({ createdAt: -1 });
+        if (!file) return res.set('Cache-Control', 'no-cache').sendFile(DEFAULT_LOGO);
+        res.set({ 'Content-Type': file.mimeType, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache', ETag: `"${file._id}"` });
+        if (req.fresh) return res.status(304).end();
+        (await storage.get(file.key)).on('error', () => res.end()).pipe(res);
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+// PUT /api/branding/logo (admin, multipart "image") replaces the logo; DELETE restores the default.
+const setLogo = async (req, res) => {
+    try {
+        if (req.method === 'PUT' && !req.file) return res.status(400).json({ message: "No file uploaded" });
+        const old = await File.find({ kind: 'logo' });
+        if (req.file) await saveFiles([req.file], req.user, 'logo');
+        await dropFiles(old);
+        res.json({ custom: Boolean(req.file) });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
 /** May `user` read this file? Same rule as the task that references it. */
 const canReadFile = async (user, file) => {
-    if (file.kind === 'avatar' || user.role === 'admin') return true;
+    if (file.kind === 'avatar' || file.kind === 'logo' || user.role === 'admin') return true;
     if (String(file.uploadedBy) === String(user._id)) return true;
 
     const tasks = await Task.find({ attachments: fileUrl(file) }).select('assignedTo');
@@ -158,4 +212,4 @@ const fileLinkAuth = async (req, res, next) => {
     }
 };
 
-module.exports = { uploadAttachments, uploadProfileImage, getFile, fileUrl, attachFiles, getFileLink, fileLinkAuth };
+module.exports = { uploadAttachments, uploadProfileImage, setAvatar, getLogo, setLogo, getFile, fileUrl, attachFiles, getFileLink, fileLinkAuth };

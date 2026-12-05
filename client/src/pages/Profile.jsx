@@ -8,6 +8,8 @@ import { API_PATHS } from '../utils/apiPaths';
 import Input from '../customcomponent/Input';
 import NotificationSettings from '../components/NotificationSettings';
 import WhatsAppLink from '../components/WhatsAppLink';
+import AvatarEditor from '../components/AvatarEditor';
+import LogoSettings from '../components/LogoSettings';
 
 /**
  * Where a member puts the number their task alerts go to. Deliberately the only
@@ -74,6 +76,15 @@ const Profile = () => {
         </p>
 
         <form className="panel p-6 mt-5" onSubmit={handleSave}>
+          <div className="flex items-center gap-5 mb-6">
+            {user && (
+              <AvatarEditor person={user} onChange={(profileImageUrl) => updatedUser({ ...user, profileImageUrl })} />
+            )}
+            <p className="text-sm text-mist">
+              Your photo helps the team recognise you. JPG, PNG, WebP or GIF, up to 5 MB.
+            </p>
+          </div>
+
           <div className="mb-5">
             <label className="field-label" htmlFor="profile-name">Name</label>
             <input
@@ -111,6 +122,8 @@ const Profile = () => {
             </button>
           </div>
         </form>
+
+        {user?.role === 'admin' && <LogoSettings />}
 
         <WhatsAppLink defaultPhone={user?.phone} />
 

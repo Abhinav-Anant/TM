@@ -13,7 +13,7 @@ import AddUserModal from '../../components/AddUserModal';
 import SendWhatsAppModal from '../../components/SendWhatsAppModal';
 
 const ManageUsers = () => {
-  const { user } = useContext(UserContext);
+  const { user, updatedUser } = useContext(UserContext);
   const [allUsers, setAllUsers] = useState([]);
   // Admin only: who has linked their own WhatsApp (null while unknown or when the server has no gateway).
   const [wa, setWa] = useState(null);
@@ -151,7 +151,15 @@ const ManageUsers = () => {
         {allUsers.length > 0 ? (
           <div className='grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-5'>
             {allUsers.map((member) => (
-              <UserCard key={member._id} userInfo={member} whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined} />
+              <UserCard
+                key={member._id}
+                userInfo={member}
+                whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined}
+                onPhotoChange={user?.role === 'admin' ? (profileImageUrl) => {
+                  setAllUsers((list) => list.map((u) => (u._id === member._id ? { ...u, profileImageUrl } : u)));
+                  if (member._id === user._id) updatedUser({ ...user, profileImageUrl });
+                } : undefined}
+              />
             ))}
           </div>
         ) : (
