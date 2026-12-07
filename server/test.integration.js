@@ -1453,6 +1453,32 @@ const waitForServer = async () => {
         assert.strictEqual((await call("GET", `/api/leads/${passAlong._id}`, { token: RV })).status, 200, "and lands with the new owner");
         pass("Lead assignment", "any Leads user assigns to Leads people; picker list; handover leaves scope");
 
+        // ---------- PROPOSAL FILES ON A LEAD ----------
+        const propLead = (await mkLead(R, { company: "Proposal Works" })).body.lead;
+        const sendProposal = (token, files, id = propLead._id) =>
+            call("POST", `/api/leads/${id}/proposals`, { token, raw: multipart("files", files) });
+        const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        const propUp = await sendProposal(R, [
+            { name: "quote.pdf", type: "application/pdf", content: "%PDF-1.4 quote" },
+            { name: "terms.docx", type: DOCX, content: "PK docx" },
+            { name: "notes.txt", type: "text/plain", content: "plain notes" },
+            { name: "site.png", type: "image/png", content: "PNGDATA" },
+        ]);
+        assert.strictEqual(propUp.status, 200, `proposal upload failed: ${propUp.text}`);
+        assert.deepStrictEqual(propUp.body.lead.proposals.map((p) => p.name), ["quote.pdf", "terms.docx", "notes.txt", "site.png"],
+            "images, PDF, DOCX and TXT are accepted and kept on the lead");
+        assert.ok(propUp.body.lead.history.some((h) => /proposal/i.test(h.text)), "the upload is recorded in history");
+        assert.strictEqual((await sendProposal(R, [{ name: "a.zip", type: "application/zip", content: "PK" }])).status, 400,
+            "other types (zip) are refused for proposals");
+        assert.strictEqual((await sendProposal(RV, [{ name: "x.pdf", type: "application/pdf", content: "%PDF" }])).status, 404,
+            "someone who cannot see the lead cannot upload to it");
+        const propUrl = propUp.body.lead.proposals[0].url;
+        assert.strictEqual((await call("GET", propUrl, { token: CH })).status, 200, "a head who can see the lead downloads the proposal");
+        assert.strictEqual((await call("GET", propUrl, { token: RV })).status, 404, "someone who cannot see the lead cannot download it");
+        assert.strictEqual((await call("GET", `/api/leads/${propLead._id}`, { token: R })).body.lead.proposals.length, 4,
+            "the lead detail carries its proposals");
+        pass("Lead proposals", "image/PDF/DOCX/TXT upload on a lead, history, lead-scoped download");
+
         // ---------- DEPARTMENT MODULE ACCESS ----------
         // Marketing grants Leads only; CRM grants both. A rep in BOTH is the
         // case the single-department model could not express at all.

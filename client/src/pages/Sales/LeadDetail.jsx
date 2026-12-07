@@ -6,7 +6,7 @@ import { API_PATHS } from '../../utils/apiPaths';
 import { STAGES, CLOSED_STAGES, OUTCOMES, stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
 import { formatDate } from '../../utils/dates';
-import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2, LuPencil, LuTrash2 } from 'react-icons/lu';
+import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2, LuPencil, LuTrash2, LuPaperclip, LuSquareArrowUpRight } from 'react-icons/lu';
 import Modal from '../../components/layouts/Modal';
 import DeleteAlert from '../../customcomponent/DeleteAlert';
 import LeadFields from '../../components/LeadFields';
@@ -26,6 +26,7 @@ const LeadDetail = () => {
   // The edit dialog's form, or null while it is closed.
   const [editForm, setEditForm] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   // Anyone with the Leads screen may hand a lead on; the API lists exactly to whom.
   useEffect(() => {
@@ -81,6 +82,26 @@ const LeadDetail = () => {
       navigate('/sales/leads', { viewTransition: true });
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to delete the lead');
+    }
+  };
+
+  const uploadProposals = async (event) => {
+    const files = [...(event.target.files || [])];
+    event.target.value = '';
+    if (!files.length) return;
+    setUploading(true);
+    try {
+      const form = new FormData();
+      files.forEach((file) => form.append('files', file));
+      await axiosInstance.post(API_PATHS.LEADS.PROPOSALS(id), form, {
+        headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000,
+      });
+      toast.success(files.length === 1 ? 'Proposal uploaded' : 'Proposals uploaded');
+      loadLead();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to upload the proposal');
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -278,6 +299,36 @@ const LeadDetail = () => {
           </div>
 
           <div className="flex flex-col gap-4">
+            {/* Shown once the lead reaches Proposal, and kept wherever it goes after that. */}
+            {(lead.stage === 'Proposal' || lead.proposals?.length > 0) && (
+              <div className="panel p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-beam">Proposals</h3>
+                  <label className={`btn btn-sm cursor-pointer ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
+                    <LuPaperclip /> {uploading ? 'Uploading' : 'Upload'}
+                    <input
+                      type="file" multiple className="sr-only" disabled={uploading} onChange={uploadProposals}
+                      accept="image/jpeg,image/png,image/gif,image/webp,.pdf,.docx,.txt"
+                    />
+                  </label>
+                </div>
+                <p className="text-xs text-dusk mt-1">Image, PDF, Word (.docx) or text, up to 15 MB each.</p>
+                {(lead.proposals || []).map((file) => (
+                  <a
+                    key={file.url} href={file.url} target="_blank" rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-3 panel-sunken rounded-lg px-3.5 py-2.5 mt-2 hover:bg-white/6 transition-colors group"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm text-beam truncate group-hover:text-signal">{file.name}</span>
+                      <span className="block text-xs text-dusk">{formatDate(file.at)}</span>
+                    </span>
+                    <LuSquareArrowUpRight className="text-dusk shrink-0" />
+                  </a>
+                ))}
+                {!lead.proposals?.length && <p className="text-sm text-dusk mt-3">No proposal uploaded yet.</p>}
+              </div>
+            )}
+
             <div className="panel p-5">
               <h3 className="font-display text-beam">Next actions</h3>
               {openTasks.length === 0 ? (

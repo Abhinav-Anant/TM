@@ -3,8 +3,9 @@ const path = require('path');
 const File = require('../model/file.model.js');
 const User = require('../model/user.model.js');
 const Task = require('../model/task.model.js');
+const Lead = require('../model/lead.model.js');
 const storage = require('../storage/index.js');
-const { canAccessTask } = require('../utils/scope.js');
+const { canAccessTask, scopeFor } = require('../utils/scope.js');
 const { logActivity } = require('../utils/activity.js');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
@@ -115,6 +116,9 @@ const canReadFile = async (user, file) => {
     if (file.kind === 'avatar' || file.kind === 'logo' || user.role === 'admin') return true;
     if (String(file.uploadedBy) === String(user._id)) return true;
 
+    // A lead's proposal: readable by whoever can see the lead.
+    if (await Lead.exists({ 'proposals.url': fileUrl(file), ...await scopeFor(user, 'owner') })) return true;
+
     const tasks = await Task.find({ attachments: fileUrl(file) }).select('assignedTo');
     for (const task of tasks) {
         if (await canAccessTask(user, task)) return true;
@@ -212,4 +216,4 @@ const fileLinkAuth = async (req, res, next) => {
     }
 };
 
-module.exports = { uploadAttachments, uploadProfileImage, setAvatar, getLogo, setLogo, getFile, fileUrl, attachFiles, getFileLink, fileLinkAuth };
+module.exports = { saveFiles, uploadAttachments, uploadProfileImage, setAvatar, getLogo, setLogo, getFile, fileUrl, attachFiles, getFileLink, fileLinkAuth };

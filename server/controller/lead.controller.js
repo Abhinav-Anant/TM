@@ -8,6 +8,7 @@ const { notify } = require('../utils/notify.js');
 const { escapeRegex } = require('./task.controller.js');
 const User = require('../model/user.model.js');
 const { formatDate } = require('../utils/workTime.js');
+const { saveFiles, fileUrl } = require('./file.controller.js');
 
 const CLOSED_STAGES = ['Won', 'Lost'];
 const ASSIGN_DENIED = "Leads can only be assigned to active people in a department with Leads";
@@ -443,6 +444,22 @@ const deleteLead = async (req, res) => {
     }
 };
 
+// POST /api/leads/:id/proposals (multipart "files") - anyone who can see the lead.
+const uploadProposals = async (req, res) => {
+    try {
+        const lead = await findScopedLead(req);
+        if (!lead) return res.status(404).json({ message: "Lead not found" });
+        if (!req.files?.length) return res.status(400).json({ message: "No files uploaded" });
+        const saved = await saveFiles(req.files, req.user, 'attachment');
+        lead.proposals.push(...saved.map((f) => ({ name: f.name, size: f.size, url: fileUrl(f), by: req.user._id })));
+        lead.history.push({ by: req.user._id, text: `Proposal uploaded by ${req.user.name}: ${saved.map((f) => f.name).join(", ")}` });
+        await lead.save();
+        res.json({ lead });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
 // GET /api/leads/assignees - the owner picker: everyone the caller may hand a lead to.
 const listAssignees = async (req, res) => {
     try {
@@ -454,7 +471,7 @@ const listAssignees = async (req, res) => {
 };
 
 module.exports = {
-    listAssignees, createLead, listLeads, getPipeline, getLeadById, updateLead, updateLeadStage, logOutcome, deleteLead,
+    listAssignees, uploadProposals, createLead, listLeads, getPipeline, getLeadById, updateLead, updateLeadStage, logOutcome, deleteLead,
     createFollowUp, findScopedLead, buildLeadFilters, stageForOutcome,
     OUTCOMES, CLOSED_STAGES,
 };

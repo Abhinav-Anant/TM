@@ -79,6 +79,7 @@ export const API_PATHS = {
         GET_BY_ID: (id) => `/api/leads/${id}`,             // Lead + its tasks + history
         UPDATE: (id) => `/api/leads/${id}`,                // Fields only - stage is ignored here
         UPDATE_STAGE: (id) => `/api/leads/${id}/stage`,    // { stage, note, lostReason }
+        PROPOSALS: (id) => `/api/leads/${id}/proposals`,  // POST multipart "files": image/PDF/DOCX/TXT
         LOG_OUTCOME: (id) => `/api/leads/${id}/outcome`,   // { taskId, outcome, note, nextFollowUp, nextTitle }
         DELETE: (id) => `/api/leads/${id}`,                // Admin only
     },

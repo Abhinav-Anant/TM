@@ -2,8 +2,9 @@ const express = require("express");
 const router = express.Router();
 const mongoose = require('mongoose');
 const { protect, adminOnly, requireModule } = require('../middleware/authMiddleware.js');
+const { proposalUpload } = require('../middleware/uploadMiddleware.js');
 const {
-    listLeads, listAssignees, createLead, getPipeline, getLeadById,
+    listLeads, listAssignees, uploadProposals, createLead, getPipeline, getLeadById,
     updateLead, updateLeadStage, logOutcome, deleteLead,
 } = require('../controller/lead.controller.js');
 
@@ -27,6 +28,7 @@ router.post('/', protect, leads, createLead);
 
 router.put('/:id/stage', protect, leads, updateLeadStage);
 router.post('/:id/outcome', protect, leads, logOutcome);
+router.post('/:id/proposals', protect, leads, proposalUpload.array('files', 5), uploadProposals);
 
 router.get('/:id', protect, leads, getLeadById);
 router.put('/:id', protect, leads, updateLead);
