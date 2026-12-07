@@ -7,7 +7,6 @@ import { STAGES, PRODUCTS, stageChip, formatRupees } from '../../utils/leadForma
 import LeadFields from '../../components/LeadFields';
 import { BLANK_LEAD, toLeadPayload, leadFormError } from '../../utils/leadForm';
 import { UserContext } from '../../context/userContext';
-import { canAssignTasks } from '../../utils/roles';
 import toast from 'react-hot-toast';
 import { formatDate } from '../../utils/dates';
 import { LuPlus, LuInbox } from 'react-icons/lu';
@@ -16,7 +15,6 @@ import { tilt } from '../../utils/tilt';
 const Leads = () => {
   const navigate = useNavigate();
   const { user } = useContext(UserContext);
-  const canAssign = canAssignTasks(user);
   const [people, setPeople] = useState([]);
   const [leads, setLeads] = useState([]);
   const [filters, setFilters] = useState({ stage: 'All', product: 'All', q: '' });
@@ -46,12 +44,11 @@ const Leads = () => {
     return () => clearTimeout(timer);
   }, [loadLeads]);
 
-  // Admins get everyone, heads get their departments - the API scopes the list
-  // exactly as it scopes who a lead may be assigned to.
+  // The API returns exactly the people the caller may assign a lead to.
   useEffect(() => {
-    if (!canAssign || !showForm || people.length) return;
-    axiosInstance.get(API_PATHS.USERS.GET_ALL_USERS).then(({ data }) => setPeople(data || [])).catch(() => {});
-  }, [canAssign, showForm, people.length]);
+    if (!showForm || people.length) return;
+    axiosInstance.get(API_PATHS.LEADS.ASSIGNEES).then(({ data }) => setPeople(data || [])).catch(() => {});
+  }, [showForm, people.length]);
 
   const createLead = async (event) => {
     event.preventDefault();
@@ -88,7 +85,7 @@ const Leads = () => {
 
         {showForm && (
           <form onSubmit={createLead} className="panel p-4 mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
-            <LeadFields form={form} setForm={setForm} owners={canAssign ? people : undefined} currentUserId={user?._id} />
+            <LeadFields form={form} setForm={setForm} owners={people} currentUserId={user?._id} />
             <button type="submit" className="btn btn-primary md:col-start-3">Save lead</button>
           </form>
         )}

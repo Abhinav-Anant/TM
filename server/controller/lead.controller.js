@@ -1,7 +1,8 @@
+const mongoose = require('mongoose');
 const Lead = require('../model/lead.model.js');
 const { OPEN } = require('../utils/taskStatus.js');
 const Task = require('../model/task.model.js');
-const { scopeFor, canAssignTo } = require('../utils/scope.js');
+const { scopeFor, canAssignLeadTo, leadAssigneeFilter } = require('../utils/scope.js');
 const { normalizePhone } = require('../utils/phone.js');
 const { notify } = require('../utils/notify.js');
 const { escapeRegex } = require('./task.controller.js');
@@ -9,6 +10,7 @@ const User = require('../model/user.model.js');
 const { formatDate } = require('../utils/workTime.js');
 
 const CLOSED_STAGES = ['Won', 'Lost'];
+const ASSIGN_DENIED = "Leads can only be assigned to active people in a department with Leads";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -83,13 +85,8 @@ const createLead = async (req, res) => {
 
         const ownerId = owner || req.user._id;
         if (String(ownerId) !== String(req.user._id)) {
-            // Unlike tasks, anyone may create a lead - but only admins and heads
-            // may create one owned by somebody else.
-            if (req.user.role === "member") {
-                return res.status(403).json({ message: "You can only create leads you own" });
-            }
-            if (!await canAssignTo(req.user, [ownerId])) {
-                return res.status(403).json({ message: "You can only assign leads to members of a department you head" });
+            if (!await canAssignLeadTo(req.user, ownerId)) {
+                return res.status(403).json({ message: ASSIGN_DENIED });
             }
         }
 
@@ -201,14 +198,11 @@ const updateLead = async (req, res) => {
 
         let reassignedTo = null;
         if (owner && String(owner) !== String(lead.owner)) {
-            if (req.user.role === "member") {
-                return res.status(403).json({ message: "You cannot reassign a lead" });
-            }
-            if (!await canAssignTo(req.user, [owner])) {
-                return res.status(403).json({ message: "You can only assign leads to members of a department you head" });
-            }
-            const target = await User.findOne({ _id: owner, active: { $ne: false } }).select("name");
+            const target = mongoose.isValidObjectId(owner) && await User.findOne({ _id: owner, active: { $ne: false } }).select("name");
             if (!target) return res.status(400).json({ message: "That person does not exist or has been deactivated" });
+            if (!await canAssignLeadTo(req.user, owner)) {
+                return res.status(403).json({ message: ASSIGN_DENIED });
+            }
             lead.owner = owner;
             lead.history.push({ by: req.user._id, text: `Reassigned to ${target.name} by ${req.user.name}` });
             reassignedTo = owner;
@@ -449,8 +443,18 @@ const deleteLead = async (req, res) => {
     }
 };
 
+// GET /api/leads/assignees - the owner picker: everyone the caller may hand a lead to.
+const listAssignees = async (req, res) => {
+    try {
+        const people = await User.find(await leadAssigneeFilter(req.user)).select("name email").sort({ name: 1 }).limit(500).lean();
+        res.json(people);
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
 module.exports = {
-    createLead, listLeads, getPipeline, getLeadById, updateLead, updateLeadStage, logOutcome, deleteLead,
+    listAssignees, createLead, listLeads, getPipeline, getLeadById, updateLead, updateLeadStage, logOutcome, deleteLead,
     createFollowUp, findScopedLead, buildLeadFilters, stageForOutcome,
     OUTCOMES, CLOSED_STAGES,
 };

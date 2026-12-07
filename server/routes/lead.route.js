@@ -3,7 +3,7 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const { protect, adminOnly, requireModule } = require('../middleware/authMiddleware.js');
 const {
-    listLeads, createLead, getPipeline, getLeadById,
+    listLeads, listAssignees, createLead, getPipeline, getLeadById,
     updateLead, updateLeadStage, logOutcome, deleteLead,
 } = require('../controller/lead.controller.js');
 
@@ -18,6 +18,7 @@ router.param('id', (req, res, next, id) =>
 // Static paths must stay above '/:id' or Express matches them as a lead id.
 // The dashboard is the only 'sales' endpoint; everything else is 'leads'.
 router.get('/pipeline', protect, sales, getPipeline);
+router.get('/assignees', protect, leads, listAssignees);
 
 router.get('/', protect, leads, listLeads);
 // Anyone whose department grants leads may log one - a rep who takes a call

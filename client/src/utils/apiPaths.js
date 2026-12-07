@@ -74,6 +74,7 @@ export const API_PATHS = {
     LEADS: {
         GET_ALL: "/api/leads",                             // Scoped: member=own, head=department, admin=all
         CREATE: "/api/leads",                              // Any signed-in user; owner defaults to self
+        ASSIGNEES: "/api/leads/assignees",                 // Owner picker: Leads people the caller may assign to
         GET_PIPELINE: "/api/leads/pipeline",               // Per-stage counts + value, scoped
         GET_BY_ID: (id) => `/api/leads/${id}`,             // Lead + its tasks + history
         UPDATE: (id) => `/api/leads/${id}`,                // Fields only - stage is ignored here

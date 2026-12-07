@@ -12,7 +12,6 @@ import DeleteAlert from '../../customcomponent/DeleteAlert';
 import LeadFields from '../../components/LeadFields';
 import { leadToForm, toLeadPayload, leadFormError } from '../../utils/leadForm';
 import { UserContext } from '../../context/userContext';
-import { canAssignTasks } from '../../utils/roles';
 
 const BLANK_OUTCOME = { taskId: '', outcome: 'Interested', note: '', nextFollowUp: '' };
 
@@ -23,16 +22,15 @@ const LeadDetail = () => {
   const [tasks, setTasks] = useState([]);
   const [outcome, setOutcome] = useState(BLANK_OUTCOME);
   const { user } = useContext(UserContext);
-  const canAssign = canAssignTasks(user);
   const [people, setPeople] = useState([]);
   // The edit dialog's form, or null while it is closed.
   const [editForm, setEditForm] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  // Anyone with the Leads screen may hand a lead on; the API lists exactly to whom.
   useEffect(() => {
-    if (!canAssign) return;
-    axiosInstance.get(API_PATHS.USERS.GET_ALL_USERS).then(({ data }) => setPeople(data || [])).catch(() => {});
-  }, [canAssign]);
+    axiosInstance.get(API_PATHS.LEADS.ASSIGNEES).then(({ data }) => setPeople(data || [])).catch(() => {});
+  }, []);
 
   const loadLead = useCallback(async () => {
     try {
@@ -178,7 +176,7 @@ const LeadDetail = () => {
               <div className="hairline my-4" />
 
               <p className="field-label">Owner</p>
-              {canAssign ? (
+              {people.length ? (
                 <div className="select-wrap mt-2 max-w-xs">
                   <select
                     value={lead.owner?._id || ''}
