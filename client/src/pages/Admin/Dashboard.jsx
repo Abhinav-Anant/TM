@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import { UserContext } from '../../context/userContext';
 import useUserAuth from '../../hooks/useUserAuth';
@@ -35,9 +36,13 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (!whwRange.from || !whwRange.to || whwRange.from > whwRange.to) return;
+    // A quick second tab click must not be overwritten by the first tab's late reply.
+    let stale = false;
     axiosInstance.get(API_PATHS.TASKS.MANAGER_DASHBOARD, {
       params: { tzOffset: new Date().getTimezoneOffset(), department: whwDept || undefined, ...whwRange },
-    }).then(({ data }) => setManager(data)).catch(() => {});
+    }).then(({ data }) => { if (!stale) setManager(data); })
+      .catch((error) => { if (!stale) toast.error(error.response?.data?.message || 'Could not load who has what'); });
+    return () => { stale = true; };
   }, [whwDept, whwRange]);
 
   useEffect(() => {

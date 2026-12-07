@@ -153,7 +153,7 @@ const membershipError = async (user, departmentId, wantsHead) => {
 /**
  * Mongo filter on User: who `user` may hand a lead to. Admins: any active person.
  * Everyone else: active people in a department that grants Leads, plus (heads)
- * their own departments - so a lead never lands with someone who cannot open it.
+ * their own departments (even without Leads: a head may route work inside their team).
  */
 const leadAssigneeFilter = async (user) => {
     const active = { active: { $ne: false } };
