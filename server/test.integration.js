@@ -1410,6 +1410,31 @@ const waitForServer = async () => {
         assert.ok(repRow && repRow.owner.name === "Ravi Rep", "rows carry the rep's name, not a bare id");
         assert.ok(headPipe.body.totals.leads >= repPipe.body.totals.leads, "the head's totals cover the department");
 
+        // ---------- WHO HAS WHAT: department tabs, lead stages, date range ----------
+        const opsDept = (await call("POST", "/api/departments", { token: A, body: { name: "Field Ops" } })).body.department;
+        const whw = (token, query = "") => call("GET", `/api/tasks/manager-dashboard?tzOffset=-330${query}`, { token });
+        const crmView = await whw(A, `&department=${crm._id}`);
+        assert.strictEqual(crmView.status, 200, crmView.text);
+        assert.ok(crmView.body.departments.some((d) => String(d._id) === String(opsDept._id)), "admins get a tab for every department");
+        assert.deepStrictEqual(crmView.body.employees.map((e) => e.name).sort(), ["Hera Head", "Ravi Rep", "Rita Rival"],
+            "a department tab lists only that department's members");
+        const repLeads = (await call("GET", "/api/leads?limit=100", { token: R })).body.leads;
+        const repRowWhw = crmView.body.employees.find((e) => String(e._id) === String(rep._id));
+        assert.deepStrictEqual(Object.keys(repRowWhw.leads), ["New", "Contacted", "Qualified", "Demo", "Proposal", "Negotiation", "Won", "Lost"],
+            "every stage is a column, in pipeline order");
+        assert.strictEqual(Object.values(repRowWhw.leads).reduce((n, c) => n + c, 0), repLeads.length,
+            "today's range counts every lead the rep owns, by current stage");
+        assert.strictEqual(repRowWhw.leads.Lost, repLeads.filter((l) => l.stage === "Lost").length);
+        assert.ok("open" in repRowWhw && "overdue" in repRowWhw, "task columns stay");
+        const pastView = await whw(A, `&department=${crm._id}&from=2020-01-01&to=2020-01-31`);
+        assert.ok(pastView.body.employees.every((e) => Object.values(e.leads).every((c) => c === 0)),
+            "leads created outside the range are not counted");
+        const headTabs = await whw(CH);
+        assert.deepStrictEqual(headTabs.body.departments.map((d) => d.name), ["CRM"], "a head gets tabs only for departments they head");
+        assert.strictEqual((await whw(CH, `&department=${opsDept._id}`)).status, 403, "a head cannot open another department's tab");
+        assert.strictEqual((await whw(A, "&from=2026-02-30")).status, 400, "a bad date is refused");
+        pass("Who has what", "department tabs, lead stages per person, date range, head scope");
+
         // ---------- DEPARTMENT MODULE ACCESS ----------
         // Marketing grants Leads only; CRM grants both. A rep in BOTH is the
         // case the single-department model could not express at all.
