@@ -1239,8 +1239,9 @@ const waitForServer = async () => {
         assert.ok(repTasks.body.tasks.some((t) => String(t._id) === String(created.body.task._id)),
             "the follow-up is a first-class task in the existing list");
 
-        // A member cannot hand a lead to someone else; admin and head can.
-        assert.strictEqual((await mkLead(R, { owner: rival._id })).status, 403, "a member cannot assign a lead away");
+        // Anyone with Leads may assign, but only to someone whose department grants Leads.
+        const noLeads = await signUp({ name: "Nico Noleads", email: "noleads@example.test", password: "pw123456" });
+        assert.strictEqual((await mkLead(R, { owner: noLeads._id })).status, 403, "a member cannot assign to someone without Leads");
         assert.strictEqual((await mkLead(CH, { owner: rep._id })).status, 201, "a head assigns inside their department");
         assert.strictEqual((await mkLead(A, { owner: rival._id })).status, 201, "an admin assigns to anyone");
         assert.strictEqual((await call("POST", "/api/leads", { token: R, body: { contactName: "No Company" } })).status, 400,
@@ -1299,8 +1300,8 @@ const waitForServer = async () => {
         const sneaky = await call("PUT", `/api/leads/${abcId}`, { token: R, body: { stage: "Won" } });
         assert.strictEqual(sneaky.body.lead.stage, "New", "PUT /:id ignores stage");
 
-        assert.strictEqual((await call("PUT", `/api/leads/${abcId}`, { token: R, body: { owner: rival._id } })).status, 403,
-            "a member cannot hand their lead to someone else");
+        assert.strictEqual((await call("PUT", `/api/leads/${abcId}`, { token: R, body: { owner: noLeads._id } })).status, 403,
+            "a member cannot hand their lead to someone who cannot open leads");
 
         assert.strictEqual((await call("DELETE", `/api/leads/${abcId}`, { token: R })).status, 403, "members cannot delete");
         assert.strictEqual((await call("DELETE", `/api/leads/${abcId}`, { token: CH })).status, 403, "heads cannot delete");
@@ -1353,6 +1354,22 @@ const waitForServer = async () => {
         assert.strictEqual(logged.body.nextTask.title, "Demo — PQR");
         assert.strictEqual(logged.body.nextSkipped, false);
         assert.ok(logged.body.lead.history.some((h) => /wants a demo/.test(h.text)));
+
+        // A follow-up carries a time of day: when to contact the person. It is kept to the
+        // minute, reminds the owner at that moment, and messages print the time.
+        const callAt = "2030-03-14T10:00:00.000Z"; // 3:30 pm IST
+        const timedTouch = await call("POST", `/api/leads/${pqr}/outcome`, {
+            token: R, body: { outcome: "Interested", nextFollowUp: callAt },
+        });
+        assert.strictEqual(new Date(timedTouch.body.nextTask.dueDate).toISOString(), callAt, "the follow-up keeps its time");
+        assert.strictEqual(new Date(timedTouch.body.nextTask.remindAt).toISOString(), callAt, "the owner is reminded at the contact time");
+        // Close it again so the default-follow-up check below still starts from one open task.
+        await call("POST", `/api/leads/${pqr}/outcome`, { token: R, body: { taskId: timedTouch.body.nextTask._id, outcome: "Interested" } });
+        await mkLead(A, { company: "Timed Call Co", owner: rep._id, firstFollowUp: callAt });
+        await sleep(200);
+        assert.ok((await call("GET", "/api/notifications", { token: R })).body.notifications
+            .some((n) => /Timed Call Co/.test(n.message) && /14\/03\/2030, 3:30 pm/i.test(n.message)),
+            "the assignment message says when to call, with the time");
 
         // A task belonging to a different lead must never be closeable from here.
         assert.strictEqual((await call("POST", `/api/leads/${pqr}/outcome`, {
@@ -1410,6 +1427,74 @@ const waitForServer = async () => {
         assert.ok(repRow && repRow.owner.name === "Ravi Rep", "rows carry the rep's name, not a bare id");
         assert.ok(headPipe.body.totals.leads >= repPipe.body.totals.leads, "the head's totals cover the department");
 
+        // ---------- WHO HAS WHAT: department tabs, lead stages, date range ----------
+        const opsDept = (await call("POST", "/api/departments", { token: A, body: { name: "Field Ops" } })).body.department;
+        const whw = (token, query = "") => call("GET", `/api/tasks/manager-dashboard?tzOffset=-330${query}`, { token });
+        const crmView = await whw(A, `&department=${crm._id}`);
+        assert.strictEqual(crmView.status, 200, crmView.text);
+        assert.ok(crmView.body.departments.some((d) => String(d._id) === String(opsDept._id)), "admins get a tab for every department");
+        assert.deepStrictEqual(crmView.body.employees.map((e) => e.name).sort(), ["Hera Head", "Ravi Rep", "Rita Rival"],
+            "a department tab lists only that department's members");
+        const repLeads = (await call("GET", "/api/leads?limit=100", { token: R })).body.leads;
+        const repRowWhw = crmView.body.employees.find((e) => String(e._id) === String(rep._id));
+        assert.deepStrictEqual(Object.keys(repRowWhw.leads), ["New", "Contacted", "Qualified", "Demo", "Proposal", "Negotiation", "Won", "Lost"],
+            "every stage is a column, in pipeline order");
+        assert.strictEqual(Object.values(repRowWhw.leads).reduce((n, c) => n + c, 0), repLeads.length,
+            "today's range counts every lead the rep owns, by current stage");
+        assert.strictEqual(repRowWhw.leads.Lost, repLeads.filter((l) => l.stage === "Lost").length);
+        assert.ok("open" in repRowWhw && "overdue" in repRowWhw, "task columns stay");
+        const pastView = await whw(A, `&department=${crm._id}&from=2020-01-01&to=2020-01-31`);
+        assert.ok(pastView.body.employees.every((e) => Object.values(e.leads).every((c) => c === 0)),
+            "leads created outside the range are not counted");
+        const headTabs = await whw(CH);
+        assert.deepStrictEqual(headTabs.body.departments.map((d) => d.name), ["CRM"], "a head gets tabs only for departments they head");
+        assert.strictEqual((await whw(CH, `&department=${opsDept._id}`)).status, 403, "a head cannot open another department's tab");
+        assert.strictEqual((await whw(A, "&from=2026-02-30")).status, 400, "a bad date is refused");
+        pass("Who has what", "department tabs, lead stages per person, date range, head scope");
+
+        // ---------- LEAD ASSIGNMENT BY ANY LEADS USER ----------
+        const assignees = await call("GET", "/api/leads/assignees", { token: R });
+        assert.strictEqual(assignees.status, 200, assignees.text);
+        const assigneeNames = assignees.body.map((p) => p.name);
+        assert.ok(assigneeNames.includes("Rita Rival") && assigneeNames.includes("Ravi Rep"), "the picker lists Leads people, self included");
+        assert.ok(!assigneeNames.includes("Nico Noleads"), "people without Leads are not offered");
+        const handed = await mkLead(R, { company: "Handover Ltd", owner: rival._id });
+        assert.strictEqual(handed.status, 201, `a member creates a lead for a Leads colleague: ${handed.text}`);
+        assert.strictEqual(String(handed.body.lead.owner), String(rival._id));
+        const passAlong = (await mkLead(R, { company: "Pass Along Pvt" })).body.lead;
+        const passed = await call("PUT", `/api/leads/${passAlong._id}`, { token: R, body: { owner: rival._id } });
+        assert.strictEqual(passed.status, 200, `a member reassigns their lead: ${passed.text}`);
+        assert.ok(passed.body.lead.history.some((h) => /Reassigned to Rita Rival by Ravi Rep/.test(h.text)), "the handover is in history");
+        assert.strictEqual((await call("GET", `/api/leads/${passAlong._id}`, { token: R })).status, 404, "a handed-over lead leaves the giver's scope");
+        assert.strictEqual((await call("GET", `/api/leads/${passAlong._id}`, { token: RV })).status, 200, "and lands with the new owner");
+        pass("Lead assignment", "any Leads user assigns to Leads people; picker list; handover leaves scope");
+
+        // ---------- PROPOSAL FILES ON A LEAD ----------
+        const propLead = (await mkLead(R, { company: "Proposal Works" })).body.lead;
+        const sendProposal = (token, files, id = propLead._id) =>
+            call("POST", `/api/leads/${id}/proposals`, { token, raw: multipart("files", files) });
+        const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        const propUp = await sendProposal(R, [
+            { name: "quote.pdf", type: "application/pdf", content: "%PDF-1.4 quote" },
+            { name: "terms.docx", type: DOCX, content: "PK docx" },
+            { name: "notes.txt", type: "text/plain", content: "plain notes" },
+            { name: "site.png", type: "image/png", content: "PNGDATA" },
+        ]);
+        assert.strictEqual(propUp.status, 200, `proposal upload failed: ${propUp.text}`);
+        assert.deepStrictEqual(propUp.body.lead.proposals.map((p) => p.name), ["quote.pdf", "terms.docx", "notes.txt", "site.png"],
+            "images, PDF, DOCX and TXT are accepted and kept on the lead");
+        assert.ok(propUp.body.lead.history.some((h) => /proposal/i.test(h.text)), "the upload is recorded in history");
+        assert.strictEqual((await sendProposal(R, [{ name: "a.zip", type: "application/zip", content: "PK" }])).status, 400,
+            "other types (zip) are refused for proposals");
+        assert.strictEqual((await sendProposal(RV, [{ name: "x.pdf", type: "application/pdf", content: "%PDF" }])).status, 404,
+            "someone who cannot see the lead cannot upload to it");
+        const propUrl = propUp.body.lead.proposals[0].url;
+        assert.strictEqual((await call("GET", propUrl, { token: CH })).status, 200, "a head who can see the lead downloads the proposal");
+        assert.strictEqual((await call("GET", propUrl, { token: RV })).status, 404, "someone who cannot see the lead cannot download it");
+        assert.strictEqual((await call("GET", `/api/leads/${propLead._id}`, { token: R })).body.lead.proposals.length, 4,
+            "the lead detail carries its proposals");
+        pass("Lead proposals", "image/PDF/DOCX/TXT upload on a lead, history, lead-scoped download");
+
         // ---------- DEPARTMENT MODULE ACCESS ----------
         // Marketing grants Leads only; CRM grants both. A rep in BOTH is the
         // case the single-department model could not express at all.
@@ -1449,14 +1534,13 @@ const waitForServer = async () => {
         assert.ok(mktList.body.leads.some((l) => String(l.owner._id) === String(rep._id)),
             "the marketing head sees the dual-member's leads, including CRM ones");
 
-        // A head's assign rights follow the departments they LEAD. rival is
-        // CRM-only, and mktHead heads Marketing, so this must be refused.
-        assert.strictEqual(
-            (await call("POST", "/api/leads", {
-                token: MH,
-                body: { company: "Out Of Reach", product: "Internet", source: "Website", owner: rival._id },
-            })).status,
-            403, "a head cannot assign a lead to someone outside the departments they lead");
+        // Leads go to Leads people: CRM grants Leads, so a Marketing head may hand
+        // rival a lead; `walled` grants nothing, so its member is out of reach.
+        const toLead = (owner) => call("POST", "/api/leads", {
+            token: MH, body: { company: "Out Of Reach", product: "Internet", source: "Website", owner },
+        });
+        assert.strictEqual((await toLead(rival._id)).status, 201, "a head assigns to anyone in a Leads department");
+        assert.strictEqual((await toLead(walledOff._id)).status, 403, "but not to someone whose department has no Leads");
 
         // Headship is not implied by the role, and not granted by joining.
         assert.strictEqual(

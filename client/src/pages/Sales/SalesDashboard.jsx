@@ -5,7 +5,7 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
-import { formatDate, startOfDay } from '../../utils/dates';
+import { DATE_TIME, formatDate, startOfDay } from '../../utils/dates';
 import { LuTriangleAlert, LuCalendarClock } from 'react-icons/lu';
 
 const startOfToday = () => startOfDay(); // IST midnight
@@ -21,7 +21,7 @@ const TaskLine = ({ task, onOpen }) => (
   <button onClick={onOpen} className="block w-full text-left mt-3 cursor-pointer">
     <span className="text-sm text-ice">{task.title}</span>
     <span className="block text-xs text-dusk mt-0.5">
-      Due {formatDate(task.dueDate)}
+      Due {formatDate(task.dueDate, DATE_TIME)}
     </span>
   </button>
 );

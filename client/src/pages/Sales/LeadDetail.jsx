@@ -5,14 +5,13 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { STAGES, CLOSED_STAGES, OUTCOMES, stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
-import { formatDate } from '../../utils/dates';
-import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2, LuPencil, LuTrash2 } from 'react-icons/lu';
+import { DATE_TIME, formatDate, istInputToIso, isoToIstInput } from '../../utils/dates';
+import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2, LuPencil, LuTrash2, LuPaperclip, LuSquareArrowUpRight } from 'react-icons/lu';
 import Modal from '../../components/layouts/Modal';
 import DeleteAlert from '../../customcomponent/DeleteAlert';
 import LeadFields from '../../components/LeadFields';
 import { leadToForm, toLeadPayload, leadFormError } from '../../utils/leadForm';
 import { UserContext } from '../../context/userContext';
-import { canAssignTasks } from '../../utils/roles';
 
 const BLANK_OUTCOME = { taskId: '', outcome: 'Interested', note: '', nextFollowUp: '' };
 
@@ -23,16 +22,16 @@ const LeadDetail = () => {
   const [tasks, setTasks] = useState([]);
   const [outcome, setOutcome] = useState(BLANK_OUTCOME);
   const { user } = useContext(UserContext);
-  const canAssign = canAssignTasks(user);
   const [people, setPeople] = useState([]);
   // The edit dialog's form, or null while it is closed.
   const [editForm, setEditForm] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
+  // Anyone with the Leads screen may hand a lead on; the API lists exactly to whom.
   useEffect(() => {
-    if (!canAssign) return;
-    axiosInstance.get(API_PATHS.USERS.GET_ALL_USERS).then(({ data }) => setPeople(data || [])).catch(() => {});
-  }, [canAssign]);
+    axiosInstance.get(API_PATHS.LEADS.ASSIGNEES).then(({ data }) => setPeople(data || [])).catch(() => {});
+  }, []);
 
   const loadLead = useCallback(async () => {
     try {
@@ -86,6 +85,26 @@ const LeadDetail = () => {
     }
   };
 
+  const uploadProposals = async (event) => {
+    const files = [...(event.target.files || [])];
+    event.target.value = '';
+    if (!files.length) return;
+    setUploading(true);
+    try {
+      const form = new FormData();
+      files.forEach((file) => form.append('files', file));
+      await axiosInstance.post(API_PATHS.LEADS.PROPOSALS(id), form, {
+        headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000,
+      });
+      toast.success(files.length === 1 ? 'Proposal uploaded' : 'Proposals uploaded');
+      loadLead();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to upload the proposal');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const moveStage = async (stage) => {
     try {
       await axiosInstance.put(API_PATHS.LEADS.UPDATE_STAGE(id), { stage });
@@ -99,12 +118,14 @@ const LeadDetail = () => {
   const logOutcome = async (event) => {
     event.preventDefault();
     try {
-      const { data } = await axiosInstance.post(API_PATHS.LEADS.LOG_OUTCOME(id), outcome);
+      const { data } = await axiosInstance.post(API_PATHS.LEADS.LOG_OUTCOME(id), {
+        ...outcome, nextFollowUp: istInputToIso(outcome.nextFollowUp) || undefined,
+      });
 
       // The server suppresses a follow-up on a closed lead. Say so rather than
       // letting the rep assume one was scheduled.
       if (data.nextSkipped) toast(`Lead is ${data.lead.stage} - no follow-up scheduled`);
-      else if (data.nextTask) toast.success(`Logged - next follow-up ${formatDate(data.nextTask.dueDate)}`);
+      else if (data.nextTask) toast.success(`Logged - next follow-up ${formatDate(data.nextTask.dueDate, DATE_TIME)}`);
       else toast.success('Outcome logged');
 
       setOutcome(BLANK_OUTCOME);
@@ -178,7 +199,7 @@ const LeadDetail = () => {
               <div className="hairline my-4" />
 
               <p className="field-label">Owner</p>
-              {canAssign ? (
+              {people.length ? (
                 <div className="select-wrap mt-2 max-w-xs">
                   <select
                     value={lead.owner?._id || ''}
@@ -227,7 +248,7 @@ const LeadDetail = () => {
                     <option value="">Do not close a task</option>
                     {openTasks.map((task) => (
                       <option key={task._id} value={task._id}>
-                        {task.title} - due {formatDate(task.dueDate)}
+                        {task.title} - due {formatDate(task.dueDate, DATE_TIME)}
                       </option>
                     ))}
                   </select>
@@ -260,10 +281,11 @@ const LeadDetail = () => {
               </div>
 
               <div>
-                <label className="field-label" htmlFor="outcome-next">Next follow-up</label>
+                <label className="field-label" htmlFor="outcome-next">Next follow-up (date and time to call)</label>
                 <input
                   id="outcome-next"
-                  type="date"
+                  type="datetime-local"
+                  min={isoToIstInput(Date.now())}
                   value={outcome.nextFollowUp}
                   onChange={(event) => setOutcome({ ...outcome, nextFollowUp: event.target.value })}
                   className="field mt-1.5"
@@ -280,6 +302,36 @@ const LeadDetail = () => {
           </div>
 
           <div className="flex flex-col gap-4">
+            {/* Shown once the lead reaches Proposal, and kept wherever it goes after that. */}
+            {(lead.stage === 'Proposal' || lead.proposals?.length > 0) && (
+              <div className="panel p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-beam">Proposals</h3>
+                  <label className={`btn btn-sm cursor-pointer ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
+                    <LuPaperclip /> {uploading ? 'Uploading' : 'Upload'}
+                    <input
+                      type="file" multiple className="sr-only" disabled={uploading} onChange={uploadProposals}
+                      accept="image/jpeg,image/png,image/gif,image/webp,.pdf,.docx,.txt"
+                    />
+                  </label>
+                </div>
+                <p className="text-xs text-dusk mt-1">Image, PDF, Word (.docx) or text, up to 15 MB each.</p>
+                {(lead.proposals || []).map((file) => (
+                  <a
+                    key={file.url} href={file.url} target="_blank" rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-3 panel-sunken rounded-lg px-3.5 py-2.5 mt-2 hover:bg-white/6 transition-colors group"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm text-beam truncate group-hover:text-signal">{file.name}</span>
+                      <span className="block text-xs text-dusk">{formatDate(file.at)}</span>
+                    </span>
+                    <LuSquareArrowUpRight className="text-dusk shrink-0" />
+                  </a>
+                ))}
+                {!lead.proposals?.length && <p className="text-sm text-dusk mt-3">No proposal uploaded yet.</p>}
+              </div>
+            )}
+
             <div className="panel p-5">
               <h3 className="font-display text-beam">Next actions</h3>
               {openTasks.length === 0 ? (
@@ -293,7 +345,7 @@ const LeadDetail = () => {
                   >
                     <span className="text-sm text-ice">{task.title}</span>
                     <span className="block text-xs text-dusk mt-0.5">
-                      Due {formatDate(task.dueDate)}
+                      Due {formatDate(task.dueDate, DATE_TIME)}
                     </span>
                   </button>
                 ))

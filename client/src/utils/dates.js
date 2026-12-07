@@ -33,6 +33,11 @@ export const dayKey = (v) => {
   return `${year}-${pad(month + 1)}-${pad(date)}`;
 };
 
+/** A datetime-local value ('2030-03-14T15:30') read as IST -> ISO instant; '' stays ''. */
+export const istInputToIso = (value) => (value ? new Date(`${value}:00+05:30`).toISOString() : '');
+/** An instant -> the IST 'YYYY-MM-DDTHH:mm' a datetime-local input shows. */
+export const isoToIstInput = (v) => new Date(toDate(v).getTime() + IST_MS).toISOString().slice(0, 16);
+
 export const startOfDay = (v) => { const { year, month, date } = ist(v); return fromIst(year, month, date); };
 export const addDays = (v, n) => new Date(toDate(v).getTime() + n * DAY_MS);
 export const startOfIsoWeek = (v) => { const d = startOfDay(v); return addDays(d, -((ist(d).day + 6) % 7)); };

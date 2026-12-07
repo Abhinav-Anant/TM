@@ -21,6 +21,15 @@ const historySchema = new mongoose.Schema({
     at: { type: Date, default: Date.now },
 }, { _id: false });
 
+// A proposal file on the lead. `url` is the /api/files link; access follows the lead.
+const proposalSchema = new mongoose.Schema({
+    name: { type: String, required: true },
+    size: { type: Number, default: 0 },
+    url: { type: String, required: true },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    at: { type: Date, default: Date.now },
+}, { _id: false });
+
 const leadSchema = new mongoose.Schema({
     company: { type: String, required: true, trim: true },
     contactName: { type: String, trim: true, default: "" },
@@ -44,6 +53,7 @@ const leadSchema = new mongoose.Schema({
     lostReason: { type: String, default: null },
     closedAt: { type: Date, default: null },
     history: [historySchema],
+    proposals: [proposalSchema],
 },
 {
     timestamps: true

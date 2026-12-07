@@ -1,6 +1,6 @@
 // node client/test/dates.test.mjs - run under a few TZ values; day math must stay IST whatever the browser's zone.
 import assert from 'node:assert/strict';
-import { toDate, dayKey, addMonths, startOfIsoWeek, isPastDay, addDays, startOfDay, timeAgo, durationText, formatDate, ist } from '../src/utils/dates.js';
+import { toDate, dayKey, addMonths, startOfIsoWeek, isPastDay, addDays, startOfDay, timeAgo, durationText, formatDate, ist, istInputToIso, isoToIstInput, DATE_TIME } from '../src/utils/dates.js';
 
 // A bare day is IST midnight, not UTC or browser-local.
 assert.equal(toDate('2026-12-02').toISOString(), '2026-12-01T18:30:00.000Z');
@@ -28,5 +28,11 @@ assert.equal(isPastDay(new Date(startOfDay().getTime() + 1)), false);
 
 assert.match(timeAgo(Date.now() - 3 * 864e5), /3 days ago/);
 assert.equal(durationText(Date.now() - 2 * 36e5), '2 hours');
+
+// A datetime-local value is an IST wall clock, whatever the browser's zone.
+assert.equal(istInputToIso('2030-03-14T15:30'), '2030-03-14T10:00:00.000Z');
+assert.equal(isoToIstInput('2030-03-14T10:00:00.000Z'), '2030-03-14T15:30');
+assert.equal(istInputToIso(''), '');
+assert.match(formatDate('2030-03-14T10:00:00.000Z', DATE_TIME), /3:30\s?pm/i);
 
 console.log(`Date helper checks passed (TZ=${process.env.TZ || 'system'}).`);

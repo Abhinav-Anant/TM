@@ -12,6 +12,7 @@
  */
 const User = require('../model/user.model.js');
 const Department = require('../model/department.model.js');
+const mongoose = require('mongoose');
 
 /** Every module a department can grant. */
 const MODULES = ['sales', 'leads'];
@@ -149,8 +150,24 @@ const membershipError = async (user, departmentId, wantsHead) => {
     return null;
 };
 
+/**
+ * Mongo filter on User: who `user` may hand a lead to. Admins: any active person.
+ * Everyone else: active people in a department that grants Leads, plus (heads)
+ * their own departments (even without Leads: a head may route work inside their team).
+ */
+const leadAssigneeFilter = async (user) => {
+    const active = { active: { $ne: false } };
+    if (user.role === "admin") return active;
+    const leadsDepartments = await Department.find({ modules: 'leads' }).distinct('_id');
+    return { ...active, 'memberships.department': { $in: [...leadsDepartments, ...headedDepartmentIds(user)] } };
+};
+
+/** May `user` make `targetId` the owner of a lead? */
+const canAssignLeadTo = async (user, targetId) =>
+    mongoose.isValidObjectId(targetId) && Boolean(await User.exists({ _id: targetId, ...await leadAssigneeFilter(user) }));
+
 module.exports = {
     MODULES, departmentMemberIds, headedDepartmentIds,
-    scopeFor, canAccessTask, canAssignTo, modulesFor, idStr,
+    scopeFor, canAccessTask, canAssignTo, canAssignLeadTo, leadAssigneeFilter, modulesFor, idStr,
     departmentHeadsOf, canReview, membershipError,
 };
