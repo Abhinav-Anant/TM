@@ -5,7 +5,7 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { STAGES, CLOSED_STAGES, OUTCOMES, stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
-import { formatDate } from '../../utils/dates';
+import { DATE_TIME, formatDate, istInputToIso, isoToIstInput } from '../../utils/dates';
 import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2, LuPencil, LuTrash2, LuPaperclip, LuSquareArrowUpRight } from 'react-icons/lu';
 import Modal from '../../components/layouts/Modal';
 import DeleteAlert from '../../customcomponent/DeleteAlert';
@@ -118,12 +118,14 @@ const LeadDetail = () => {
   const logOutcome = async (event) => {
     event.preventDefault();
     try {
-      const { data } = await axiosInstance.post(API_PATHS.LEADS.LOG_OUTCOME(id), outcome);
+      const { data } = await axiosInstance.post(API_PATHS.LEADS.LOG_OUTCOME(id), {
+        ...outcome, nextFollowUp: istInputToIso(outcome.nextFollowUp) || undefined,
+      });
 
       // The server suppresses a follow-up on a closed lead. Say so rather than
       // letting the rep assume one was scheduled.
       if (data.nextSkipped) toast(`Lead is ${data.lead.stage} - no follow-up scheduled`);
-      else if (data.nextTask) toast.success(`Logged - next follow-up ${formatDate(data.nextTask.dueDate)}`);
+      else if (data.nextTask) toast.success(`Logged - next follow-up ${formatDate(data.nextTask.dueDate, DATE_TIME)}`);
       else toast.success('Outcome logged');
 
       setOutcome(BLANK_OUTCOME);
@@ -246,7 +248,7 @@ const LeadDetail = () => {
                     <option value="">Do not close a task</option>
                     {openTasks.map((task) => (
                       <option key={task._id} value={task._id}>
-                        {task.title} - due {formatDate(task.dueDate)}
+                        {task.title} - due {formatDate(task.dueDate, DATE_TIME)}
                       </option>
                     ))}
                   </select>
@@ -279,10 +281,11 @@ const LeadDetail = () => {
               </div>
 
               <div>
-                <label className="field-label" htmlFor="outcome-next">Next follow-up</label>
+                <label className="field-label" htmlFor="outcome-next">Next follow-up (date and time to call)</label>
                 <input
                   id="outcome-next"
-                  type="date"
+                  type="datetime-local"
+                  min={isoToIstInput(Date.now())}
                   value={outcome.nextFollowUp}
                   onChange={(event) => setOutcome({ ...outcome, nextFollowUp: event.target.value })}
                   className="field mt-1.5"
@@ -342,7 +345,7 @@ const LeadDetail = () => {
                   >
                     <span className="text-sm text-ice">{task.title}</span>
                     <span className="block text-xs text-dusk mt-0.5">
-                      Due {formatDate(task.dueDate)}
+                      Due {formatDate(task.dueDate, DATE_TIME)}
                     </span>
                   </button>
                 ))

@@ -7,7 +7,7 @@ const { normalizePhone } = require('../utils/phone.js');
 const { notify } = require('../utils/notify.js');
 const { escapeRegex } = require('./task.controller.js');
 const User = require('../model/user.model.js');
-const { formatDate } = require('../utils/workTime.js');
+const { formatDateTime } = require('../utils/workTime.js');
 const { saveFiles, fileUrl } = require('./file.controller.js');
 
 const CLOSED_STAGES = ['Won', 'Lost'];
@@ -21,12 +21,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * Notification.type value is needed.
  */
 const createFollowUp = async ({ lead, actor, dueDate, title }) => {
+    // A chosen follow-up is a time to call: remind the owner at that moment.
+    const due = dueDate ? new Date(dueDate) : new Date(Date.now() + DAY_MS);
     const task = await Task.create({
         title: title || `Follow up — ${lead.company}`,
         description: `${lead.product} · ${lead.stage}`,
         category: "Sales",
         priority: "Medium",
-        dueDate: dueDate ? new Date(dueDate) : new Date(Date.now() + DAY_MS),
+        dueDate: due,
+        ...(dueDate && { reminder: { type: "at_due" }, remindAt: due }),
         assignedTo: [lead.owner],
         createdBy: actor._id,
         lead: lead._id,
@@ -40,7 +43,7 @@ const createFollowUp = async ({ lead, actor, dueDate, title }) => {
         type: "assigned",
         task: task._id,
         title: `New lead: ${lead.company}`,
-        message: `${actor.name} assigned you ${lead.company} (${lead.product}), next action due ${formatDate(task.dueDate)}.`,
+        message: `${actor.name} assigned you ${lead.company} (${lead.product}), next action due ${formatDateTime(task.dueDate)}.`,
     });
 
     return task;

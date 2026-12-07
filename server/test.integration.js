@@ -1355,6 +1355,22 @@ const waitForServer = async () => {
         assert.strictEqual(logged.body.nextSkipped, false);
         assert.ok(logged.body.lead.history.some((h) => /wants a demo/.test(h.text)));
 
+        // A follow-up carries a time of day: when to contact the person. It is kept to the
+        // minute, reminds the owner at that moment, and messages print the time.
+        const callAt = "2030-03-14T10:00:00.000Z"; // 3:30 pm IST
+        const timedTouch = await call("POST", `/api/leads/${pqr}/outcome`, {
+            token: R, body: { outcome: "Interested", nextFollowUp: callAt },
+        });
+        assert.strictEqual(new Date(timedTouch.body.nextTask.dueDate).toISOString(), callAt, "the follow-up keeps its time");
+        assert.strictEqual(new Date(timedTouch.body.nextTask.remindAt).toISOString(), callAt, "the owner is reminded at the contact time");
+        // Close it again so the default-follow-up check below still starts from one open task.
+        await call("POST", `/api/leads/${pqr}/outcome`, { token: R, body: { taskId: timedTouch.body.nextTask._id, outcome: "Interested" } });
+        await mkLead(A, { company: "Timed Call Co", owner: rep._id, firstFollowUp: callAt });
+        await sleep(200);
+        assert.ok((await call("GET", "/api/notifications", { token: R })).body.notifications
+            .some((n) => /Timed Call Co/.test(n.message) && /14\/03\/2030, 3:30 pm/i.test(n.message)),
+            "the assignment message says when to call, with the time");
+
         // A task belonging to a different lead must never be closeable from here.
         assert.strictEqual((await call("POST", `/api/leads/${pqr}/outcome`, {
             token: R, body: { taskId: created.body.task._id, outcome: "Interested" },

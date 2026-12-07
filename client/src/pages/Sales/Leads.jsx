@@ -8,7 +8,7 @@ import LeadFields from '../../components/LeadFields';
 import { BLANK_LEAD, toLeadPayload, leadFormError } from '../../utils/leadForm';
 import { UserContext } from '../../context/userContext';
 import toast from 'react-hot-toast';
-import { formatDate } from '../../utils/dates';
+import { DATE_TIME, formatDate, istInputToIso, isoToIstInput } from '../../utils/dates';
 import { LuPlus, LuInbox } from 'react-icons/lu';
 import { tilt } from '../../utils/tilt';
 
@@ -20,6 +20,8 @@ const Leads = () => {
   const [filters, setFilters] = useState({ stage: 'All', product: 'All', q: '' });
   const [form, setForm] = useState(BLANK_LEAD);
   const [showForm, setShowForm] = useState(false);
+  // When to first call: a datetime-local value in IST. Empty means the server's default (in a day).
+  const [firstFollowUp, setFirstFollowUp] = useState('');
   const [loading, setLoading] = useState(true);
 
   const loadLeads = useCallback(async () => {
@@ -56,11 +58,14 @@ const Leads = () => {
     if (problem) return toast.error(problem);
 
     try {
-      const { data } = await axiosInstance.post(API_PATHS.LEADS.CREATE, toLeadPayload(form));
+      const { data } = await axiosInstance.post(API_PATHS.LEADS.CREATE, {
+        ...toLeadPayload(form), firstFollowUp: istInputToIso(firstFollowUp) || undefined,
+      });
       // Every lead gets a first follow-up. Say so - the rep needs to know the
       // task is already sitting in their list.
-      toast.success(`Lead added - follow up by ${formatDate(data.task.dueDate)}`);
+      toast.success(`Lead added - follow up by ${formatDate(data.task.dueDate, DATE_TIME)}`);
       setForm(BLANK_LEAD);
+      setFirstFollowUp('');
       setShowForm(false);
       loadLeads();
     } catch (error) {
@@ -86,6 +91,13 @@ const Leads = () => {
         {showForm && (
           <form onSubmit={createLead} className="panel p-4 mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
             <LeadFields form={form} setForm={setForm} owners={people} currentUserId={user?._id} />
+            <div>
+              <label className="field-label" htmlFor="lead-first-follow-up">First follow-up (date and time to call)</label>
+              <input
+                id="lead-first-follow-up" type="datetime-local" className="field mt-1.5"
+                min={isoToIstInput(Date.now())} value={firstFollowUp} onChange={(event) => setFirstFollowUp(event.target.value)}
+              />
+            </div>
             <button type="submit" className="btn btn-primary md:col-start-3">Save lead</button>
           </form>
         )}

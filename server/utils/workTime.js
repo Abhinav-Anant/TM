@@ -8,6 +8,11 @@ const IST_OFFSET = -330;
 /** DD/MM/YYYY in IST, for messages, emails and exports. */
 const formatDate = (date) => new Date(date).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
 
+/** "14/03/2030, 3:30 pm" in IST: for times that matter, like when to call a lead. */
+const formatDateTime = (date) => new Date(date).toLocaleString("en-GB", {
+    timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true,
+});
+
 /** "YYYY-MM-DD" of the IST calendar day, for day buckets. */
 const istDayKey = (date) => new Date(new Date(date).getTime() - IST_OFFSET * MINUTE).toISOString().slice(0, 10);
 
@@ -89,4 +94,4 @@ const parseRange = (query = {}, tzOffset = 0, now = new Date()) => {
     return { from, to };
 };
 
-module.exports = { DAY, MINUTE, IST_OFFSET, formatDate, istDayKey, dayBounds, parseRange, REMINDER_TYPES, reminderError, computeRemindAt };
+module.exports = { DAY, MINUTE, IST_OFFSET, formatDate, formatDateTime, istDayKey, dayBounds, parseRange, REMINDER_TYPES, reminderError, computeRemindAt };
