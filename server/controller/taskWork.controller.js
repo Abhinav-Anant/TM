@@ -5,6 +5,7 @@ const { OPEN } = require('../utils/taskStatus.js');
 const { scopeFor, canAccessTask, departmentMemberIds, headedDepartmentIds } = require('../utils/scope.js');
 const Project = require('../model/project.model.js');
 const Department = require('../model/department.model.js');
+const Lead = require('../model/lead.model.js');
 const { logActivity } = require('../utils/activity.js');
 const { dayBounds, MINUTE } = require('../utils/workTime.js');
 
@@ -21,6 +22,8 @@ const formatMinutes = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m 
  */
 const headlineCounts = async (scope, bounds) => {
     const { start, end, weekStart } = bounds;
+    // A completed follow-up is not "done" while its lead is still open: a lead counts once it is Won or Lost.
+    const openLeads = await Lead.find({ stage: { $nin: Lead.CLOSED_STAGES } }).distinct("_id");
     const [open, overdue, dueToday, inProgress, upcoming, blocked, inReview, completedThisWeek] = await Promise.all([
         Task.countDocuments({ ...scope, status: OPEN }),
         Task.countDocuments({ ...scope, status: OPEN, dueDate: { $lt: start } }),
@@ -29,7 +32,7 @@ const headlineCounts = async (scope, bounds) => {
         Task.countDocuments({ ...scope, status: OPEN, dueDate: { $gte: end } }),
         Task.countDocuments({ ...scope, status: "Blocked" }),
         Task.countDocuments({ ...scope, status: "In Review" }),
-        Task.countDocuments({ ...scope, status: "Completed", completedAt: { $gte: weekStart } }),
+        Task.countDocuments({ ...scope, status: "Completed", completedAt: { $gte: weekStart }, lead: { $nin: openLeads } }),
     ]);
     return { open, overdue, dueToday, inProgress, upcoming, blocked, inReview, completedThisWeek };
 };

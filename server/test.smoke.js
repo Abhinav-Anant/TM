@@ -420,6 +420,8 @@ e@x.com,Eve,short
         "filters pass straight through for an admin"
     );
     assert.strictEqual(buildLeadFilters({}, { stage: "All" }).stage, undefined, "'All' is the UI's no-filter sentinel");
+    assert.deepStrictEqual(buildLeadFilters({}, { productId: "64b7f0c2a1b2c3d4e5f60718" }), { productIds: "64b7f0c2a1b2c3d4e5f60718" }, "a product matches at any level of the tree");
+    assert.deepStrictEqual(buildLeadFilters({}, { productId: "{$ne:1}" }), {}, "a junk product id is ignored, never passed to Mongo");
 
     // The security property: a query parameter must never widen the scope. A
     // member passing ?owner=<someone else> still only matches their own leads.
@@ -464,7 +466,7 @@ e@x.com,Eve,short
 // Async, so it runs last and owns the success line: printing "passed" before
 // awaiting these would report a green run for a failing assertion.
 (async () => {
-    const { scopeFor, headedDepartmentIds, modulesFor, MODULES } = require("./utils/scope.js");
+    const { scopeFor, headedDepartmentIds, modulesFor, MODULES, HIDEABLE } = require("./utils/scope.js");
 
     // Only the branches that never touch the database belong here; anything
     // needing a User lookup is covered by the e2e suite.
@@ -498,11 +500,21 @@ e@x.com,Eve,short
     assert.deepStrictEqual(headedDepartmentIds({}), [], "a user with no memberships heads nothing");
 
     // Modules: admin is special-cased because admins hold no memberships.
-    assert.deepStrictEqual(await modulesFor({ role: "admin" }), MODULES, "an admin gets every module");
-    assert.deepStrictEqual(await modulesFor({ role: "member", memberships: [] }), [],
-        "no department means no modules");
+    assert.deepStrictEqual(await modulesFor({ role: "admin" }), [...MODULES, ...HIDEABLE], "an admin gets every module");
+    assert.deepStrictEqual(await modulesFor({ role: "member", memberships: [] }), HIDEABLE,
+        "no department means no granted modules, and nothing hidden");
 
     assert.deepStrictEqual(MODULES, ["sales", "leads"]);
 
     console.log("All smoke checks passed.");
 })();
+
+// --- security log descriptions ---------------------------------------------------
+{
+    const { describe } = require("./utils/audit.js");
+    const id = "64b7f0c2a1b2c3d4e5f60718";
+    assert.deepStrictEqual(describe("PUT", `tasks/${id}/status`), { action: "changed a task's status", target: { kind: "tasks", id } });
+    assert.deepStrictEqual(describe("DELETE", `tasks/${id}/comments/${id}`).action, "deleted a comment", "every id segment is generalised");
+    assert.deepStrictEqual(describe("POST", "auth/login?x=1"), { action: "signed in", target: undefined }, "query strings are ignored");
+    assert.strictEqual(describe("POST", `widgets/${id}/spin`).action, "created widgets spin", "unknown routes still get a readable line");
+}

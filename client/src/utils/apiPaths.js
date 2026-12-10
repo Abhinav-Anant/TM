@@ -95,8 +95,13 @@ export const API_PATHS = {
         ACCOUNTS: "/api/whatsapp/accounts",   // GET (admin) who has linked
         SEND: "/api/whatsapp/send",           // POST (admin) { text, userIds | departmentId | everyone }
     },
+    PRODUCTS: {
+        BASE: "/api/products",                             // GET tree (flat, with labels); POST { name, parent } admin
+    },
+    AUDIT: "/api/audit",                                   // Admin: security log, ?user&from&to&before
     REPORTS: {
-        BASE: '/api/reports', // /:kind = tasks | employees | departments | projects; ?from&to&format=csv|xlsx
+        PERFORMANCE: '/api/reports/performance', // Admin: team performance, ?from&to&tzOffset
+        BASE: '/api/reports', // /:kind = tasks | employees | departments | projects | sales; ?from&to&productId&format=csv|xlsx
         EXPORT_TASKS: '/api/reports/export/tasks',
         EXPORT_USERS: '/api/reports/export/users'
     },

@@ -30,6 +30,9 @@ const searchRoutes = require('./routes/search.route.js');
 const calendarRoutes = require('./routes/calendar.route.js');
 const savedFilterRoutes = require('./routes/savedFilter.route.js');
 const whatsappRoutes = require('./routes/whatsapp.route.js');
+const productRoutes = require('./routes/product.route.js');
+const auditRoutes = require('./routes/audit.route.js');
+const { auditTrail } = require('./utils/audit.js');
 
 const app = express();
 // Behind a local reverse proxy (nginx), take the client IP from X-Forwarded-For so the
@@ -64,6 +67,9 @@ app.use((req, res, next) => {
 });
 app.disable('x-powered-by');
 
+// Security log: records what non-admins change, once each response is sent (see utils/audit.js).
+app.use('/api', auditTrail);
+
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -78,6 +84,8 @@ app.use('/api/search', searchRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/saved-filters', savedFilterRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/products', productRoutes);
+app.use('/api/audit', auditRoutes);
 
 // Uploads are NOT served statically: /api/files/:id checks who is asking.
 
@@ -124,6 +132,7 @@ app.listen(PORT, async () => {
             { $setOnInsert: { name: "Admin", email: DEFAULT_ADMIN_EMAIL, password: DEFAULT_ADMIN_HASH, role: "admin" } },
             { upsert: true }
         );
+        await require("./controller/product.controller.js").ensureCatalogue();
         console.log(`Server is running on port ${PORT}`);
         console.log(`Email notifications: ${emailEnabled ? "enabled" : "disabled (set SMTP_HOST / SMTP_FROM to enable)"}`);
         console.log(`WhatsApp notifications: ${whatsappEnabled ? "enabled" : "disabled (set BLASTUP_URL to enable)"}`);

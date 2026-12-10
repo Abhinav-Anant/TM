@@ -2,6 +2,7 @@ import {
   LuLayoutDashboard, LuClipboardCheck, LuSquarePlus, LuLogOut, LuUsers,
   LuCalendarDays, LuChartColumnBig, LuBuilding2, LuSmartphone,
   LuTrendingUp, LuContact, LuFolderKanban, LuListTodo, LuColumns3, LuFileChartColumn,
+  LuActivity, LuShieldCheck,
 } from 'react-icons/lu';
 
 export const SIDE_MENU_DATA = [
@@ -22,12 +23,14 @@ export const SIDE_MENU_DATA = [
     label: "Create Task",
     icon: LuSquarePlus,
     path: "/admin/create-task",
+    module: "createTask",
   },
   {
     id: "03a",
     label: "Projects",
     icon: LuFolderKanban,
     path: "/projects",
+    module: "projects",
   },
   {
     id: "03b",
@@ -86,6 +89,18 @@ export const SIDE_MENU_DATA = [
     path: "/admin/departments"
   },
   {
+    id: "07p",
+    label: "Team Performance",
+    icon: LuActivity,
+    path: "/admin/performance",
+  },
+  {
+    id: "07s",
+    label: "Security Log",
+    icon: LuShieldCheck,
+    path: "/admin/security-log",
+  },
+  {
     id: "08",
     label: "My Profile",
     icon: LuSmartphone,
@@ -104,8 +119,8 @@ export const SIDE_MENU_DATA = [
 export const SIDE_MENU_HEAD_DATA = [
   { id: "01", label: "Dashboard", icon: LuLayoutDashboard, path: "/head/dashboard" },
   { id: "02", label: "Manage Tasks", icon: LuClipboardCheck, path: "/head/tasks" },
-  { id: "03", label: "Create Task", icon: LuSquarePlus, path: "/head/create-task" },
-  { id: "03a", label: "Projects", icon: LuFolderKanban, path: "/projects" },
+  { id: "03", label: "Create Task", icon: LuSquarePlus, path: "/head/create-task", module: "createTask" },
+  { id: "03a", label: "Projects", icon: LuFolderKanban, path: "/projects", module: "projects" },
   { id: "03b", label: "My Work", icon: LuListTodo, path: "/my-work" },
   { id: "03c", label: "Board", icon: LuColumns3, path: "/board" },
   { id: "04", label: "Calendar", icon: LuCalendarDays, path: "/calendar" },
@@ -148,6 +163,7 @@ export const SIDE_MENU_USER_DATA = [
     label: "Projects",
     icon: LuFolderKanban,
     path: "/projects",
+    module: "projects",
   },
   {
     id: "03",

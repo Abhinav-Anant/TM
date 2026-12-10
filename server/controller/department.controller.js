@@ -1,6 +1,6 @@
 const Department = require('../model/department.model.js');
 const User = require('../model/user.model.js');
-const { headedDepartmentIds, MODULES, membershipError } = require('../utils/scope.js');
+const { headedDepartmentIds, MODULES, HIDEABLE, membershipError } = require('../utils/scope.js');
 
 // `memberships` is needed so the UI can say who heads THIS department, as
 // distinct from whoever merely holds the head role.
@@ -67,6 +67,9 @@ const updateDepartment = async (req, res) => {
         // save and 500, and silently dropping it is the kinder failure.
         if (req.body.modules !== undefined) {
             changes.modules = (req.body.modules || []).filter((m) => MODULES.includes(m));
+        }
+        if (req.body.hidden !== undefined) {
+            changes.hidden = (req.body.hidden || []).filter((m) => HIDEABLE.includes(m));
         }
 
         const department = await Department.findByIdAndUpdate(

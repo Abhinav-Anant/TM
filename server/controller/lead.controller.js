@@ -6,6 +6,7 @@ const { normalizePhone } = require('../utils/phone.js');
 const { notify } = require('../utils/notify.js');
 const { escapeRegex } = require('./task.controller.js');
 const User = require('../model/user.model.js');
+const { resolveProduct } = require('./product.controller.js');
 
 const CLOSED_STAGES = ['Won', 'Lost'];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -71,7 +72,7 @@ const syncFollowUps = async ({ lead, actor, wasClosed }) => {
 const createLead = async (req, res) => {
     try {
         const {
-            company, contactName, phone, email, source, product, value,
+            company, contactName, phone, email, source, product, productId, value,
             owner, firstFollowUp, firstTitle,
         } = req.body;
 
@@ -91,13 +92,16 @@ const createLead = async (req, res) => {
             }
         }
 
+        const chosen = await resolveProduct({ productId, product });
+        if (!chosen) return res.status(400).json({ message: "Product not found" });
+
         const lead = await Lead.create({
             company: String(company).trim(),
             contactName, email,
             // An unparseable number degrades reach rather than rejecting the lead,
             // exactly as a user profile behaves.
             phone: normalizePhone(phone),
-            source, product,
+            source, ...chosen,
             value: Number(value) || 0,
             owner: ownerId,
             history: [{ by: req.user._id, text: `Lead created by ${req.user.name}` }],
@@ -122,7 +126,7 @@ const createLead = async (req, res) => {
  */
 const buildLeadFilters = (scope, query = {}) => {
     const filter = {};
-    const { stage, owner, product, source, q } = query;
+    const { stage, owner, product, productId, source, q } = query;
 
     const set = (key, value) => {
         if (value && value !== "All" && String(value).trim()) filter[key] = value;
@@ -131,6 +135,8 @@ const buildLeadFilters = (scope, query = {}) => {
     set("product", product);
     set("source", source);
     set("owner", owner);
+    // Any level of the product tree: a lead under Internet › Fibre matches both.
+    if (productId && /^[a-f\d]{24}$/i.test(String(productId))) filter.productIds = productId;
 
     if (q && String(q).trim()) {
         const rx = new RegExp(escapeRegex(String(q).trim()), "i");
@@ -191,7 +197,7 @@ const updateLead = async (req, res) => {
         const lead = await findScopedLead(req);
         if (!lead) return res.status(404).json({ message: "Lead not found" });
 
-        const { company, contactName, phone, email, source, product, value, owner } = req.body;
+        const { company, contactName, phone, email, source, product, productId, value, owner } = req.body;
 
         if (owner && String(owner) !== String(lead.owner)) {
             if (req.user.role === "member") {
@@ -209,7 +215,11 @@ const updateLead = async (req, res) => {
         if (phone !== undefined) lead.phone = normalizePhone(phone);
         if (email !== undefined) lead.email = email;
         if (source !== undefined) lead.source = source;
-        if (product !== undefined) lead.product = product;
+        if (product !== undefined || productId !== undefined) {
+            const chosen = await resolveProduct({ productId, product });
+            if (!chosen) return res.status(400).json({ message: "Product not found" });
+            Object.assign(lead, chosen);
+        }
         if (value !== undefined) lead.value = Number(value) || 0;
         // `stage` is deliberately absent: it moves only through PUT /:id/stage,
         // which is what guarantees every stage change appends history.

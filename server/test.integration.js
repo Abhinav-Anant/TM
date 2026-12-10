@@ -1422,11 +1422,72 @@ const waitForServer = async () => {
 
         // The profile carries the computed modules, so the client never re-derives them.
         const mktProfile = await call("GET", "/api/auth/profile", { token: MH });
-        assert.deepStrictEqual(mktProfile.body.modules, ["leads"], "profile reports the granted modules");
+        assert.deepStrictEqual(mktProfile.body.modules, ["leads", "projects", "createTask"], "profile reports the granted modules, plus screens nobody hid");
         const adminProfile = await call("GET", "/api/auth/profile", { token: A });
-        assert.deepStrictEqual(adminProfile.body.modules.slice().sort(), ["leads", "sales"], "an admin gets everything");
+        assert.deepStrictEqual(adminProfile.body.modules.slice().sort(), ["createTask", "leads", "projects", "sales"], "an admin gets everything");
+
+        // Hiding: Walled hides Projects and Create Task. Owen is only in Walled, so both go;
+        // Maya is also in Marketing, which hides nothing, so she keeps them.
+        await call("PUT", "/api/departments/" + walled._id, { token: A, body: { hidden: ["projects", "createTask", "bogus"] } });
+        assert.deepStrictEqual((await call("GET", "/api/auth/profile", { token: OU })).body.modules, [], "a department can hide Projects and Create Task");
+        assert.deepStrictEqual((await call("GET", "/api/auth/profile", { token: MH })).body.modules, ["leads", "projects", "createTask"], "a screen stays while any of your departments shows it");
 
         pass("Module Access", "sales/leads gated per department, dual membership, explicit headship");
+
+        // ---------- PRODUCT TREE ----------
+        const catalogue = (await call("GET", "/api/products", { token: R })).body;
+        const firewall = catalogue.products.find((p) => p.name === "Firewall" && !p.parent);
+        assert.ok(firewall && catalogue.maxDepth === 5, "the starting catalogue is seeded, five levels allowed");
+        assert.strictEqual(created.body.lead.productIds[0], firewall._id, "a lead saved by product name is linked to the catalogue");
+        assert.strictEqual((await call("POST", "/api/products", { token: R, body: { name: "Nope" } })).status, 403, "only admins add products");
+        let parent = firewall;
+        for (const name of ["Hardware", "Appliance", "Rack", "1U"]) {
+            const made = await call("POST", "/api/products", { token: A, body: { name, parent: parent._id } });
+            assert.strictEqual(made.status, 201, `adds level ${made.body.product?.depth}`);
+            parent = made.body.product;
+        }
+        assert.strictEqual((await call("POST", "/api/products", { token: A, body: { name: "Too deep", parent: parent._id } })).status, 400, "a sixth level is refused");
+        assert.strictEqual((await call("POST", "/api/products", { token: A, body: { name: "hardware", parent: firewall._id } })).status, 400, "sibling names are unique, any case");
+        const deep = await mkLead(R, { company: "Deep Co", product: undefined, productId: parent._id, value: 50000 });
+        assert.strictEqual(deep.body.lead.product, "Firewall › Hardware › Appliance › Rack › 1U", "the lead stores the full path label");
+        const underFirewall = (await call("GET", `/api/leads?productId=${firewall._id}`, { token: A })).body.leads;
+        assert.ok(underFirewall.some((l) => l.company === "Deep Co") && underFirewall.every((l) => l.productIds.includes(firewall._id)),
+            "filtering by a product includes every sub-product");
+        assert.strictEqual((await call("DELETE", `/api/products/${parent._id}`, { token: A })).status, 400, "a product in use cannot be deleted");
+        await call("PUT", `/api/leads/${deep.body.lead._id}/stage`, { token: R, body: { stage: "Won" } });
+        const salesByProduct = await call("GET", `/api/reports/sales?productId=${parent._id}`, { token: A });
+        assert.strictEqual(salesByProduct.status, 200);
+        assert.deepStrictEqual([salesByProduct.body.totals.won, salesByProduct.body.totals.wonValue], [1, 50000], "the sales report narrows to a sub-product");
+        // "Done this week": a follow-up finished while its lead is still open does not count until the lead closes.
+        const doneNow = async () => (await call("GET", "/api/tasks/my-dashboard", { token: R })).body.completedThisWeek;
+        const openDeal = (await mkLead(R, { company: "Still Talking" })).body;
+        const before = await doneNow();
+        await call("POST", `/api/leads/${openDeal.lead._id}/outcome`, { token: R, body: { taskId: openDeal.task._id, outcome: "Interested" } });
+        assert.strictEqual(await doneNow(), before, "a completed follow-up on an open lead is not counted as done");
+        await call("PUT", `/api/leads/${openDeal.lead._id}/stage`, { token: R, body: { stage: "Lost" } });
+        assert.ok(await doneNow() > before, "...and counts once the lead is won or lost");
+        pass("Product Tree", "seeded catalogue, 5 levels, unique siblings, path labels, sub-product filters, sales report");
+
+        // ---------- TEAM PERFORMANCE + SECURITY LOG ----------
+        const perf = await call("GET", "/api/reports/performance", { token: A });
+        assert.strictEqual(perf.status, 200);
+        assert.ok(perf.body.employees.every((e) => e.role !== "admin"), "admins are not part of the team table");
+        const repPerf = perf.body.employees.find((e) => String(e._id) === String(rep._id));
+        assert.ok(repPerf && repPerf.leadsNew >= 1 && repPerf.won >= 1, "per-person lead numbers are filled in");
+        assert.ok(perf.body.feed.length > 0 && Array.isArray(perf.body.trend), "the feed and per-day trend come back");
+        assert.strictEqual((await call("GET", "/api/reports/performance", { token: MH })).status, 403, "team performance is admin only");
+
+        await sleep(200); // log lines are written after each response finishes
+        const log = await call("GET", "/api/audit", { token: A });
+        assert.strictEqual(log.status, 200);
+        assert.ok(log.body.entries.length <= 100, "the log serves at most 100 lines a page");
+        assert.ok(log.body.entries.some((e) => e.action === "created a lead" && e.targetTitle === null && e.name === "Ravi Rep"), "a rep's change is logged under their name");
+        assert.ok(log.body.entries.some((e) => e.action === "moved a lead's stage" && e.targetTitle === "Deep Co"), "the record acted on is named");
+        assert.ok(log.body.entries.every((e) => e.role !== "admin"), "admin activity is never logged");
+        const repOnly = await call("GET", `/api/audit?user=${rep._id}`, { token: A });
+        assert.ok(repOnly.body.entries.length && repOnly.body.entries.every((e) => String(e.user) === String(rep._id)), "the log filters by person");
+        assert.strictEqual((await call("GET", "/api/audit", { token: R })).status, 403, "only admins read the security log");
+        pass("Team Performance + Security Log", `${log.body.entries.length} log lines, no admin activity, per-person filter`);
 
         pass("Sales Pipeline", `${headPipe.body.totals.leads} leads: scope isolation, follow-up invariant, stage history, outcomes, funnel`);
 

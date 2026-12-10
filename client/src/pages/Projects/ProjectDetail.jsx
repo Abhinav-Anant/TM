@@ -16,7 +16,7 @@ import { UserContext } from '../../context/userContext';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { projectStatusChip, priorityChip } from '../../utils/data';
-import { basePathFor, canAssignTasks } from '../../utils/roles';
+import { basePathFor, canAssignTasks, hasModule } from '../../utils/roles';
 
 const PAGE_SIZE = 12;
 
@@ -130,7 +130,7 @@ const ProjectDetail = () => {
 
         <div className="flex items-center justify-between pt-2">
           <h3 className="font-display text-lg text-beam">Tasks</h3>
-          {canAssignTasks(user) && (
+          {canAssignTasks(user) && hasModule(user, 'createTask') && (
             <button className="btn btn-sm" onClick={() => navigate(`${basePathFor(user)}/create-task`, { state: { projectId: id } })}>
               <LuPlus /> Add task
             </button>

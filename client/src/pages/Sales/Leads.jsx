@@ -3,17 +3,19 @@ import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import { STAGES, PRODUCTS, SOURCES, stageChip, formatRupees } from '../../utils/leadFormat';
+import { STAGES, SOURCES, stageChip, formatRupees } from '../../utils/leadFormat';
+import { useProducts, ProductPicker, ProductFilter } from '../../components/ProductPicker';
 import toast from 'react-hot-toast';
 import { LuPlus, LuInbox } from 'react-icons/lu';
 import { tilt } from '../../utils/tilt';
 
-const BLANK = { company: '', contactName: '', phone: '', email: '', product: 'Other', source: 'Other', value: '' };
+const BLANK = { company: '', contactName: '', phone: '', email: '', productId: '', source: 'Other', value: '' };
 
 const Leads = () => {
   const navigate = useNavigate();
   const [leads, setLeads] = useState([]);
-  const [filters, setFilters] = useState({ stage: 'All', product: 'All', q: '' });
+  const [filters, setFilters] = useState({ stage: 'All', productId: '', q: '' });
+  const catalogue = useProducts();
   const [form, setForm] = useState(BLANK);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -22,7 +24,7 @@ const Leads = () => {
     try {
       const params = {};
       if (filters.stage !== 'All') params.stage = filters.stage;
-      if (filters.product !== 'All') params.product = filters.product;
+      if (filters.productId) params.productId = filters.productId;
       if (filters.q.trim()) params.q = filters.q.trim();
 
       const { data } = await axiosInstance.get(API_PATHS.LEADS.GET_ALL, { params });
@@ -83,11 +85,7 @@ const Leads = () => {
             <input {...bind('contactName')} className="field" placeholder="Contact name" aria-label="Contact name" />
             <input {...bind('phone')} className="field" placeholder="Phone" aria-label="Phone" />
             <input {...bind('email')} className="field" placeholder="Email" aria-label="Email" type="email" />
-            <div className="select-wrap">
-              <select {...bind('product')} className="field cursor-pointer" aria-label="Product">
-                {PRODUCTS.map((product) => <option key={product} value={product}>{product}</option>)}
-              </select>
-            </div>
+            <ProductPicker {...catalogue} value={form.productId} onChange={(productId) => setForm((f) => ({ ...f, productId }))} />
             <div className="select-wrap">
               <select {...bind('source')} className="field cursor-pointer" aria-label="Source">
                 {SOURCES.map((source) => <option key={source} value={source}>{source}</option>)}
@@ -110,17 +108,7 @@ const Leads = () => {
               {STAGES.map((stage) => <option key={stage} value={stage}>{stage}</option>)}
             </select>
           </div>
-          <div className="select-wrap">
-            <select
-              value={filters.product}
-              onChange={(event) => setFilters({ ...filters, product: event.target.value })}
-              className="field cursor-pointer"
-              aria-label="Filter by product"
-            >
-              <option value="All">All products</option>
-              {PRODUCTS.map((product) => <option key={product} value={product}>{product}</option>)}
-            </select>
-          </div>
+          <ProductFilter products={catalogue.products} value={filters.productId} onChange={(productId) => setFilters({ ...filters, productId })} />
           <input
             value={filters.q}
             onChange={(event) => setFilters({ ...filters, q: event.target.value })}
