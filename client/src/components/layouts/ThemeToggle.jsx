@@ -10,6 +10,7 @@ const ThemeToggle = () => {
 
     const toggle = () => {
         document.documentElement.dataset.theme = next;
+        document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', next);
         try { localStorage.setItem('theme', next); } catch { /* private mode: lasts this page only */ }
         setTheme(next);
     };

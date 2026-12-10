@@ -15,8 +15,10 @@ export const API_PATHS = {
         GET_USER_BY_ID: (userId) => `/api/users/${userId}`, // Get user by ID
         CREATE_USER: "/api/users", // Create a new user (Admin only)
         IMPORT_MEMBERS: "/api/users/import", // Bulk-create members from a CSV (Admin only)
+        RESET_PASSWORD: (userId) => `/api/users/${userId}/password`, // Admin sets a head's or member's password
         UPDATE_USER: (userId) => `/api/users/${userId}`, // Update user details
-        DELETE_USER: (userId) => `/api/users/${userId}`, // Delete a user
+        SET_ACTIVE: (userId) => `/api/users/${userId}/active`, // { active } - deactivate or reactivate (Admin only)
+        AVATAR: (userId) => `/api/users/${userId}/avatar`, // PUT multipart "image" / DELETE - self, or admin for anyone
     },
     TASKS: {
         GET_DASHBOARD_DATA: "/api/tasks/dashboard-data", // Get Dashboard Data
@@ -72,10 +74,12 @@ export const API_PATHS = {
     LEADS: {
         GET_ALL: "/api/leads",                             // Scoped: member=own, head=department, admin=all
         CREATE: "/api/leads",                              // Any signed-in user; owner defaults to self
+        ASSIGNEES: "/api/leads/assignees",                 // Owner picker: Leads people the caller may assign to
         GET_PIPELINE: "/api/leads/pipeline",               // Per-stage counts + value, scoped
         GET_BY_ID: (id) => `/api/leads/${id}`,             // Lead + its tasks + history
         UPDATE: (id) => `/api/leads/${id}`,                // Fields only - stage is ignored here
         UPDATE_STAGE: (id) => `/api/leads/${id}/stage`,    // { stage, note, lostReason }
+        PROPOSALS: (id) => `/api/leads/${id}/proposals`,  // POST multipart "files": image/PDF/DOCX/TXT
         LOG_OUTCOME: (id) => `/api/leads/${id}/outcome`,   // { taskId, outcome, note, nextFollowUp, nextTitle }
         DELETE: (id) => `/api/leads/${id}`,                // Admin only
     },
@@ -99,6 +103,10 @@ export const API_PATHS = {
         BASE: "/api/products",                             // GET tree (flat, with labels); POST { name, parent } admin
     },
     AUDIT: "/api/audit",                                   // Admin: security log, ?user&from&to&before
+    EMAIL: {
+        ME: "/api/email/me",                  // GET { companyMailbox, defaults, mailbox }; PUT { address, password, host?, port?, secure? } tests then saves; DELETE
+        ACCOUNTS: "/api/email/accounts",      // GET (admin) { users: [{ _id, mailbox: connected|broken|null }] }
+    },
     REPORTS: {
         PERFORMANCE: '/api/reports/performance', // Admin: team performance, ?from&to&tzOffset
         BASE: '/api/reports', // /:kind = tasks | employees | departments | projects | sales; ?from&to&productId&format=csv|xlsx
@@ -107,5 +115,8 @@ export const API_PATHS = {
     },
     IMAGE: {
         UPLOAD_IMAGE: '/api/auth/upload-image'
-    }
+    },
+    BRANDING: {
+        LOGO: '/api/branding/logo', // GET public; PUT multipart "image" / DELETE admin-only
+    },
 };

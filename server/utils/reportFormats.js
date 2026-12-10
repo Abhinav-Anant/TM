@@ -1,4 +1,5 @@
 const excelJS = require('exceljs');
+const { istDayKey } = require('./workTime.js');
 
 /**
  * A report is { title, columns: [{ key, header, width?, format? }], rows: [{...}], totals?: {...} }.
@@ -41,7 +42,7 @@ const slug = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').re
 
 /** Sends the report in the requested format. `format` is "csv" or "xlsx". */
 const sendReport = async (res, report, format) => {
-    const name = `${slug(report.title)}-${new Date().toISOString().slice(0, 10)}`;
+    const name = `${slug(report.title)}-${istDayKey(new Date())}`;
     if (format === 'csv') {
         res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}.csv"` });
         return res.send(toCsv(report));

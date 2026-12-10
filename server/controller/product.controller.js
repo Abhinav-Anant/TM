@@ -11,7 +11,7 @@ const labelFor = (ids, byId) => ids.map((id) => byId.get(String(id))?.name).filt
 /**
  * What a lead stores for a product choice: { product: label, productIds: root-first path }.
  * Takes a productId (any level of the tree) or, for older clients, a top-level product name.
- * Returns null for a productId that does not exist.
+ * Returns null for a productId that does not exist, or a product name not in the catalogue.
  */
 const resolveProduct = async ({ productId, product }) => {
     if (productId) {
@@ -28,7 +28,9 @@ const resolveProduct = async ({ productId, product }) => {
     }
     const name = String(product || 'Other').trim() || 'Other';
     const root = await Product.findOne({ parent: null, name }).collation({ locale: 'en', strength: 2 }).lean();
-    return root ? { product: root.name, productIds: [root._id] } : { product: name, productIds: [] };
+    if (root) return { product: root.name, productIds: [root._id] };
+    // Not in the catalogue: refused, unless it is the default and an admin has since removed "Other".
+    return name === 'Other' && !product ? { product: name, productIds: [] } : null;
 };
 
 /**

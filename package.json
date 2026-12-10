@@ -3,7 +3,7 @@
     "version": "1.0.0",
     "main": "index.js",
     "scripts": {
-        "test": "node server/test.smoke.js && node server/test.jobs.js && node --no-warnings mobile/test/logic.test.js",
+        "test": "node server/test.smoke.js && node server/test.jobs.js && node --no-warnings mobile/test/logic.test.js && node client/test/dates.test.mjs",
         "start": "node server/index.js",
         "dev": "nodemon server/index.js",
         "build": "npm install && npm install --prefix client && npm run build --prefix client",

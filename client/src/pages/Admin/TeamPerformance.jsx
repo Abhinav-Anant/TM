@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import moment from 'moment';
+import { addDays, addMonths, dayKey, endOfMonth, formatDate, startOfIsoWeek, startOfMonth, timeAgo, DATE, DAY_MONTH, LONG_DATE } from '../../utils/dates';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import CustomTooltip from '../../components/Charts/CustomTooltip';
@@ -9,14 +9,13 @@ import { API_PATHS } from '../../utils/apiPaths';
 import { CHART_INK } from '../../utils/data';
 import { formatRupees } from '../../utils/leadFormat';
 
-const DAY = 'YYYY-MM-DD';
 const PRESETS = {
-  yesterday: ['Yesterday', () => { const d = moment().subtract(1, 'day').format(DAY); return { from: d, to: d }; }],
-  today: ['Today', () => { const d = moment().format(DAY); return { from: d, to: d }; }],
-  week: ['This week', () => ({ from: moment().startOf('isoWeek').format(DAY), to: moment().format(DAY) })],
-  last7: ['Last 7 days', () => ({ from: moment().subtract(6, 'days').format(DAY), to: moment().format(DAY) })],
-  month: ['This month', () => ({ from: moment().startOf('month').format(DAY), to: moment().format(DAY) })],
-  lastmonth: ['Last month', () => { const m = moment().subtract(1, 'month'); return { from: m.clone().startOf('month').format(DAY), to: m.endOf('month').format(DAY) }; }],
+  yesterday: ['Yesterday', () => { const d = dayKey(addDays(new Date(), -1)); return { from: d, to: d }; }],
+  today: ['Today', () => { const d = dayKey(); return { from: d, to: d }; }],
+  week: ['This week', () => ({ from: dayKey(startOfIsoWeek()), to: dayKey() })],
+  last7: ['Last 7 days', () => ({ from: dayKey(addDays(new Date(), -6)), to: dayKey() })],
+  month: ['This month', () => ({ from: dayKey(startOfMonth()), to: dayKey() })],
+  lastmonth: ['Last month', () => { const m = addMonths(new Date(), -1); return { from: dayKey(startOfMonth(m)), to: dayKey(endOfMonth(m)) }; }],
 };
 // Same two hues the app's status charts already use (validated: CVD-safe, legend + table carry identity).
 const CREATED = '#0369a1';
@@ -80,8 +79,8 @@ const TeamPerformance = () => {
   const performers = [...(data?.employees || [])].filter((e) => e.completed).sort((a, b) => b.completed - a.completed).slice(0, 5);
   const feed = (data?.feed || []).filter((f) => !feedPerson || String(f.user) === feedPerson);
   const t = data?.totals;
-  const rangeText = range.from === range.to ? moment(range.from).format('dddd, D MMM YYYY') : `${moment(range.from).format('D MMM')} – ${moment(range.to).format('D MMM YYYY')}`;
-  const trend = (data?.trend || []).map((d) => ({ ...d, day: moment(d.date).format('ddd D MMM') }));
+  const rangeText = range.from === range.to ? formatDate(range.from, LONG_DATE) : `${formatDate(range.from, DAY_MONTH)} – ${formatDate(range.to, DATE)}`;
+  const trend = (data?.trend || []).map((d) => ({ ...d, day: formatDate(d.date, { weekday: 'short', day: 'numeric', month: 'short' }) }));
 
   return (
     <DashboardLayout activeMenu="Team Performance">
@@ -105,7 +104,7 @@ const TeamPerformance = () => {
             </label>
             <label className="text-xs text-mist">
               To
-              <input type="date" className="field py-2 mt-1" value={range.to} min={range.from} max={moment().format(DAY)} onChange={setDay('to')} />
+              <input type="date" className="field py-2 mt-1" value={range.to} min={range.from} max={dayKey()} onChange={setDay('to')} />
             </label>
           </div>
         </header>
@@ -203,7 +202,7 @@ const TeamPerformance = () => {
                         {COLUMNS.slice(1).map(([key]) => (
                           <td key={key} className={`py-2.5 px-3 text-right num whitespace-nowrap ${
                             (key === 'missed' || key === 'overdue') && e[key] ? 'text-alert font-medium' : key === 'completed' && e[key] ? 'text-done' : e[key] ? 'text-beam' : 'text-dusk'}`}>
-                            {key === 'lastAt' ? (e.lastAt ? moment(e.lastAt).fromNow() : '–') : key === 'wonValue' ? formatRupees(e[key]) : e[key]}
+                            {key === 'lastAt' ? (e.lastAt ? timeAgo(e.lastAt) : '–') : key === 'wonValue' ? formatRupees(e[key]) : e[key]}
                           </td>
                         ))}
                       </tr>
@@ -228,7 +227,7 @@ const TeamPerformance = () => {
                 <ul className="mt-3 divide-y divide-white/8 max-h-[28rem] overflow-y-auto text-sm">
                   {feed.map((f, i) => (
                     <li key={`${f.at}-${i}`} className="py-2 flex gap-3">
-                      <span className="text-xs text-dusk num w-28 shrink-0">{moment(f.at).format('D MMM, HH:mm')}</span>
+                      <span className="text-xs text-dusk num w-28 shrink-0">{formatDate(f.at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
                       <span className="text-mist">
                         {!f.text.includes(f.name) && <span className="text-beam">{f.name} </span>}
                         {f.text}

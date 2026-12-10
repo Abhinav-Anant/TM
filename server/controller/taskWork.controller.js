@@ -7,11 +7,13 @@ const Project = require('../model/project.model.js');
 const Department = require('../model/department.model.js');
 const Lead = require('../model/lead.model.js');
 const { logActivity } = require('../utils/activity.js');
-const { dayBounds, MINUTE } = require('../utils/workTime.js');
+const { dayBounds, parseRange, MINUTE, IST_OFFSET } = require('../utils/workTime.js');
+
+const STAGES = Lead.schema.path('stage').enumValues;
 
 const fail = (res, error) => res.status(500).json({ message: "Server error", error: error.message });
 
-const tzOffsetOf = (req) => parseInt(req.query.tzOffset, 10) || 0;
+const tzOffsetOf = () => IST_OFFSET; // always IST, whatever the browser says
 
 const formatMinutes = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`);
 
@@ -46,12 +48,26 @@ const getMyDashboard = async (req, res) => {
 };
 
 // GET /api/tasks/manager-dashboard - admin: everyone; head: their department. Route-gated.
+// ?department=<id> narrows the people to one department (a tab); ?from=&to= (calendar
+// days) is the range for the lead-stage counts, which count leads CREATED in it.
 const getManagerDashboard = async (req, res) => {
     try {
         const bounds = dayBounds(tzOffsetOf(req));
+        const range = parseRange(req.query, tzOffsetOf(req));
+        if (range.error) return res.status(400).json({ message: range.error });
         const scope = await scopeFor(req.user);
-        const led = headedDepartmentIds(req.user);
-        const userFilter = req.user.role === "admin" ? {} : { _id: { $in: await departmentMemberIds(led) } };
+        const isAdmin = req.user.role === "admin";
+        const led = headedDepartmentIds(req.user).map(String);
+        const departments = await Department.find(isAdmin ? {} : { _id: { $in: led } }).select("name").sort({ name: 1 }).lean();
+
+        const { department } = req.query;
+        let userFilter = isAdmin ? {} : { _id: { $in: await departmentMemberIds(led) } };
+        if (department) {
+            if (!departments.some((d) => String(d._id) === String(department))) {
+                return res.status(403).json({ message: "Not your department" });
+            }
+            userFilter = { "memberships.department": department };
+        }
 
         const [totals, perUser, users] = await Promise.all([
             headlineCounts(scope, bounds),
@@ -67,12 +83,19 @@ const getManagerDashboard = async (req, res) => {
             User.find(userFilter).select("name email profileImageUrl role").limit(200).lean(),
         ]);
 
+        const leadRows = await Lead.aggregate([
+            { $match: { owner: { $in: users.map((u) => u._id) }, createdAt: { $gte: range.from, $lte: range.to } } },
+            { $group: { _id: { owner: "$owner", stage: "$stage" }, count: { $sum: 1 } } },
+        ]);
+        const leadsOf = (id) => Object.fromEntries(STAGES.map((stage) => [stage,
+            leadRows.find((r) => String(r._id.owner) === String(id) && r._id.stage === stage)?.count || 0]));
+
         const numbers = new Map(perUser.map((r) => [String(r._id), r]));
         const employees = users
-            .map((u) => ({ ...u, open: numbers.get(String(u._id))?.open || 0, overdue: numbers.get(String(u._id))?.overdue || 0 }))
+            .map((u) => ({ ...u, open: numbers.get(String(u._id))?.open || 0, overdue: numbers.get(String(u._id))?.overdue || 0, leads: leadsOf(u._id) }))
             .sort((a, b) => b.overdue - a.overdue || b.open - a.open || a.name.localeCompare(b.name));
 
-        res.json({ totals, employees });
+        res.json({ totals, employees, departments });
     } catch (error) { fail(res, error); }
 };
 
@@ -81,7 +104,7 @@ const getCompanyDashboard = async (req, res) => {
     try {
         const [counts, employees, departments, projects, activeProjects] = await Promise.all([
             headlineCounts({}, dayBounds(tzOffsetOf(req))),
-            User.countDocuments({}),
+            User.countDocuments({ active: { $ne: false } }),
             Department.countDocuments({}),
             Project.countDocuments({}),
             Project.countDocuments({ status: "Active" }),

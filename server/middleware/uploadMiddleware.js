@@ -12,12 +12,11 @@ const makeFilter = (allowedTypes) => (req, file, cb) => {
     }
 };
 
-const IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png'];
+// Avatars and the company logo. No SVG: it can carry script.
+const IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
 
 const ATTACHMENT_TYPES = [
     ...IMAGE_TYPES,
-    'image/gif',
-    'image/webp',
     'application/pdf',
     'text/plain',
     'text/csv',
@@ -42,6 +41,18 @@ const fileUpload = multer({
     limits: { fileSize: 15 * 1024 * 1024, files: 5 },
 });
 
+// Lead proposals: images, PDF, Word (.docx) and plain text only.
+const proposalUpload = multer({
+    storage,
+    fileFilter: makeFilter([
+        ...IMAGE_TYPES,
+        'application/pdf',
+        'text/plain',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ]),
+    limits: { fileSize: 15 * 1024 * 1024, files: 5 },
+});
+
 // CSV import is parsed in-process and thrown away - never write it to the uploads folder.
 // Extension, not mimetype: browsers label .csv as text/csv, application/vnd.ms-excel or octet-stream.
 const csvUpload = multer({
@@ -57,3 +68,4 @@ module.exports = upload;
 module.exports.upload = upload;
 module.exports.fileUpload = fileUpload;
 module.exports.csvUpload = csvUpload;
+module.exports.proposalUpload = proposalUpload;

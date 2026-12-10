@@ -24,6 +24,15 @@ const historySchema = new mongoose.Schema({
     at: { type: Date, default: Date.now },
 }, { _id: false });
 
+// A proposal file on the lead. `url` is the /api/files link; access follows the lead.
+const proposalSchema = new mongoose.Schema({
+    name: { type: String, required: true },
+    size: { type: Number, default: 0 },
+    url: { type: String, required: true },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    at: { type: Date, default: Date.now },
+}, { _id: false });
+
 const leadSchema = new mongoose.Schema({
     company: { type: String, required: true, trim: true },
     contactName: { type: String, trim: true, default: "" },
@@ -38,12 +47,19 @@ const leadSchema = new mongoose.Schema({
     productIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
     // Plain rupees. The client is the only thing that formats this as lakhs.
     value: { type: Number, default: 0 },
+    // Free text, not enums: the form offers lists but "Other" lets a rep type
+    // anything, so the server stores whatever was picked or written.
+    state: { type: String, trim: true, default: "" },
+    city: { type: String, trim: true, default: "" },
+    industry: { type: String, trim: true, default: "" },
+    notes: { type: String, trim: true, default: "" },
     stage: { type: String, enum: STAGES, default: 'New' },
     // One owner, not an array - a lead belongs to exactly one salesperson.
     owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     lostReason: { type: String, default: null },
     closedAt: { type: Date, default: null },
     history: [historySchema],
+    proposals: [proposalSchema],
 },
 {
     timestamps: true

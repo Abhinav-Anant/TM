@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import moment from 'moment';
+import { DAY_MONTH, formatDate, isPastDay } from '../utils/dates';
 import toast from 'react-hot-toast';
 import { LuBan, LuCalendar, LuTriangleAlert } from 'react-icons/lu';
 import DashboardLayout from '../components/layouts/DashboardLayout';
@@ -130,7 +130,7 @@ const Board = () => {
 };
 
 const Card = ({ task, column, onOpen, onMove }) => {
-  const overdue = !['Completed', 'Cancelled'].includes(task.status) && task.dueDate && moment(task.dueDate).isBefore(moment(), 'day');
+  const overdue = !['Completed', 'Cancelled'].includes(task.status) && task.dueDate && isPastDay(task.dueDate);
   return (
     <article
       draggable
@@ -151,7 +151,7 @@ const Card = ({ task, column, onOpen, onMove }) => {
       <div className="flex items-center justify-between gap-2">
         <span className={`flex items-center gap-1 text-[11px] ${overdue ? 'text-alert' : 'text-dusk'}`}>
           {overdue ? <LuTriangleAlert /> : <LuCalendar />}
-          <span className="num">{task.dueDate ? moment(task.dueDate).format('D MMM') : 'No date'}</span>
+          <span className="num">{task.dueDate ? formatDate(task.dueDate, DAY_MONTH) : 'No date'}</span>
         </span>
         <AvatarGroup avatars={(task.assignedTo || []).map((a) => a.profileImageUrl)} maxVisible={3} />
       </div>

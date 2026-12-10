@@ -1,23 +1,29 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import { STAGES, SOURCES, stageChip, formatRupees } from '../../utils/leadFormat';
-import { useProducts, ProductPicker, ProductFilter } from '../../components/ProductPicker';
+import { STAGES, stageChip, formatRupees } from '../../utils/leadFormat';
+import LeadFields from '../../components/LeadFields';
+import { BLANK_LEAD, toLeadPayload, leadFormError } from '../../utils/leadForm';
+import { UserContext } from '../../context/userContext';
+import { useProducts, ProductFilter } from '../../components/ProductPicker';
 import toast from 'react-hot-toast';
+import { DATE_TIME, formatDate, istInputToIso, isoToIstInput } from '../../utils/dates';
 import { LuPlus, LuInbox } from 'react-icons/lu';
 import { tilt } from '../../utils/tilt';
 
-const BLANK = { company: '', contactName: '', phone: '', email: '', productId: '', source: 'Other', value: '' };
-
 const Leads = () => {
   const navigate = useNavigate();
+  const { user } = useContext(UserContext);
+  const [people, setPeople] = useState([]);
   const [leads, setLeads] = useState([]);
   const [filters, setFilters] = useState({ stage: 'All', productId: '', q: '' });
-  const catalogue = useProducts();
-  const [form, setForm] = useState(BLANK);
+  const { products } = useProducts();
+  const [form, setForm] = useState(BLANK_LEAD);
   const [showForm, setShowForm] = useState(false);
+  // When to first call: a datetime-local value in IST. Empty means the server's default (in a day).
+  const [firstFollowUp, setFirstFollowUp] = useState('');
   const [loading, setLoading] = useState(true);
 
   const loadLeads = useCallback(async () => {
@@ -42,27 +48,32 @@ const Leads = () => {
     return () => clearTimeout(timer);
   }, [loadLeads]);
 
+  // The API returns exactly the people the caller may assign a lead to.
+  useEffect(() => {
+    if (!showForm || people.length) return;
+    axiosInstance.get(API_PATHS.LEADS.ASSIGNEES).then(({ data }) => setPeople(data || [])).catch(() => {});
+  }, [showForm, people.length]);
+
   const createLead = async (event) => {
     event.preventDefault();
-    if (!form.company.trim()) return toast.error('Company is required');
+    const problem = leadFormError(form);
+    if (problem) return toast.error(problem);
 
     try {
-      const { data } = await axiosInstance.post(API_PATHS.LEADS.CREATE, form);
+      const { data } = await axiosInstance.post(API_PATHS.LEADS.CREATE, {
+        ...toLeadPayload(form), firstFollowUp: istInputToIso(firstFollowUp) || undefined,
+      });
       // Every lead gets a first follow-up. Say so - the rep needs to know the
       // task is already sitting in their list.
-      toast.success(`Lead added - follow up by ${new Date(data.task.dueDate).toLocaleDateString()}`);
-      setForm(BLANK);
+      toast.success(`Lead added - follow up by ${formatDate(data.task.dueDate, DATE_TIME)}`);
+      setForm(BLANK_LEAD);
+      setFirstFollowUp('');
       setShowForm(false);
       loadLeads();
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to add the lead');
     }
   };
-
-  const bind = (key) => ({
-    value: form[key],
-    onChange: (event) => setForm({ ...form, [key]: event.target.value }),
-  });
 
   return (
     <DashboardLayout activeMenu="Leads">
@@ -81,17 +92,14 @@ const Leads = () => {
 
         {showForm && (
           <form onSubmit={createLead} className="panel p-4 mt-5 grid grid-cols-1 md:grid-cols-3 gap-3">
-            <input {...bind('company')} className="field" placeholder="Company" aria-label="Company" />
-            <input {...bind('contactName')} className="field" placeholder="Contact name" aria-label="Contact name" />
-            <input {...bind('phone')} className="field" placeholder="Phone" aria-label="Phone" />
-            <input {...bind('email')} className="field" placeholder="Email" aria-label="Email" type="email" />
-            <ProductPicker {...catalogue} value={form.productId} onChange={(productId) => setForm((f) => ({ ...f, productId }))} />
-            <div className="select-wrap">
-              <select {...bind('source')} className="field cursor-pointer" aria-label="Source">
-                {SOURCES.map((source) => <option key={source} value={source}>{source}</option>)}
-              </select>
+            <LeadFields form={form} setForm={setForm} owners={people} currentUserId={user?._id} />
+            <div>
+              <label className="field-label" htmlFor="lead-first-follow-up">First follow-up (date and time to call)</label>
+              <input
+                id="lead-first-follow-up" type="datetime-local" className="field mt-1.5"
+                min={isoToIstInput(Date.now())} value={firstFollowUp} onChange={(event) => setFirstFollowUp(event.target.value)}
+              />
             </div>
-            <input {...bind('value')} className="field" placeholder="Value in ₹" aria-label="Value in rupees" type="number" min="0" />
             <button type="submit" className="btn btn-primary md:col-start-3">Save lead</button>
           </form>
         )}
@@ -108,7 +116,7 @@ const Leads = () => {
               {STAGES.map((stage) => <option key={stage} value={stage}>{stage}</option>)}
             </select>
           </div>
-          <ProductFilter products={catalogue.products} value={filters.productId} onChange={(productId) => setFilters({ ...filters, productId })} />
+          <ProductFilter products={products} value={filters.productId} onChange={(productId) => setFilters({ ...filters, productId })} />
           <input
             value={filters.q}
             onChange={(event) => setFilters({ ...filters, q: event.target.value })}

@@ -8,9 +8,9 @@ const fileSchema = new mongoose.Schema({
     mimeType: { type: String, required: true },
     size: { type: Number, required: true },
     uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    // 'avatar' files are readable by any signed-in user; 'attachment' files only
-    // by their uploader or someone who can open a task that references them.
-    kind: { type: String, enum: ['avatar', 'attachment'], default: 'attachment' },
+    // 'avatar' files are readable by any signed-in user, 'logo' by anyone (login page);
+    // 'attachment' files only by their uploader or someone who can open a task that references them.
+    kind: { type: String, enum: ['avatar', 'attachment', 'logo'], default: 'attachment' },
 },
 {
     timestamps: true

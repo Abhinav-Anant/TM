@@ -40,7 +40,7 @@ const CalendarScreen = ({ navigation }) => {
         <ScrollView style={styles.container} contentContainerStyle={{ padding: 12, paddingBottom: 32 }}>
             <View style={styles.nav}>
                 <TouchableOpacity onPress={() => shift(-1)} accessibilityLabel="Previous month" style={styles.navBtn}><Text style={styles.navText}>‹</Text></TouchableOpacity>
-                <Text style={styles.monthTitle} accessibilityRole="header">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text>
+                <Text style={styles.monthTitle} accessibilityRole="header">{month.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</Text>
                 <TouchableOpacity onPress={() => shift(1)} accessibilityLabel="Next month" style={styles.navBtn}><Text style={styles.navText}>›</Text></TouchableOpacity>
             </View>
             <ErrorNote text={error} />
@@ -67,7 +67,7 @@ const CalendarScreen = ({ navigation }) => {
                 })}
             </View>
 
-            <Text style={styles.selectedTitle}>{new Date(`${selected}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
+            <Text style={styles.selectedTitle}>{new Date(`${selected}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
             {items.length === 0 && <Empty text="Nothing on this day." />}
             {items.map((item) => (
                 <Card key={item.key} onPress={() => open(item)}>

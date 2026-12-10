@@ -13,6 +13,12 @@ export const SOURCES = [
   'Google', 'Facebook', 'Partner', 'Salesperson', 'Other',
 ];
 
+export const INDUSTRIES = [
+  'Hospitality / Hotels', 'Education', 'Healthcare', 'Manufacturing', 'IT / Software',
+  'Retail', 'BFSI (Banking / Finance)', 'Government', 'Real Estate', 'Logistics',
+  'Media', 'Telecom / ISP', 'Residential', 'Other',
+];
+
 export const OUTCOMES = ['Interested', 'Follow-up required', 'Proposal requested', 'Not interested', 'Wrong number'];
 
 const LAKH = 100000;

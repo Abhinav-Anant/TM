@@ -1,5 +1,6 @@
 import React from 'react';
 import ThemeToggle from './ThemeToggle';
+import Logo from '../Logo';
 
 /**
  * The hero is the product, not a picture of one: a slice of work suspended in
@@ -14,12 +15,10 @@ const DECK = [
 
 const AuthLayout = ({ children }) => {
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-dvh flex">
       <div className="w-full md:w-[55%] lg:w-[50%] flex flex-col px-6 sm:px-12 lg:px-20 py-8">
         <div className="flex items-center gap-2.5">
-          <span className="relative grid place-items-center w-7 h-7 rounded-lg bg-deck border border-white/10">
-            <span className="w-2.5 h-2.5 rounded-full bg-signal shadow-[0_0_14px_3px_rgba(255,176,32,0.65)]" />
-          </span>
+          <Logo className="h-10" />
           <span className="font-display text-base font-semibold text-beam">Task Manager</span>
           <div className="ml-auto"><ThemeToggle /></div>
         </div>

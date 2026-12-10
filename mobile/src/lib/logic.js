@@ -104,3 +104,24 @@ export const fileId = (url) => /^\/api\/files\/([0-9a-f]{24})/.exec(String(url))
 export const isImageName = (name) => /\.(png|jpe?g|gif|webp)$/i.test(name);
 
 export const DAY = DAY_MS;
+
+// --- reports (same kinds and presets as the web Reports page) ---------------
+export const REPORT_KINDS = [['tasks', 'Tasks'], ['employees', 'Employees'], ['departments', 'Departments'], ['projects', 'Projects']];
+export const RANGE_PRESETS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['lastmonth', 'Last month']];
+
+/** { from, to } as "YYYY-MM-DD" for a preset. new Date(y, m, 0) is the last day of month m-1, so nothing rolls over. */
+export const reportRange = (preset, now = new Date()) => {
+    const y = now.getFullYear();
+    const m = now.getMonth();
+    if (preset === 'month') return { from: toDayText(new Date(y, m, 1)), to: toDayText(now) };
+    if (preset === 'lastmonth') return { from: toDayText(new Date(y, m - 1, 1)), to: toDayText(new Date(y, m, 0)) };
+    return { from: toDayText(addDays(now, -(Number(preset) - 1))), to: toDayText(now) };
+};
+
+export const cellText = (value) => (value === null || value === undefined ? '\u2014' : String(value));
+
+export const reportFileName = (kind, format, range) => `${kind}-report-${range.from}-to-${range.to}.${format}`;
+
+/** Why an export cannot run here, or null. The browser build has no file system even when it has Web Share. */
+export const exportBlockedReason = (os, sharingAvailable) =>
+    (os === 'web' || !sharingAvailable ? 'Sharing is not available on this device.' : null);

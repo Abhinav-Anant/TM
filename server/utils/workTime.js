@@ -1,6 +1,21 @@
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
 
+// The business runs in India: every "today", day bucket and printed date is IST.
+// Date#getTimezoneOffset() convention (UTC minus local); IST has no DST.
+const IST_OFFSET = -330;
+
+/** DD/MM/YYYY in IST, for messages, emails and exports. */
+const formatDate = (date) => new Date(date).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" });
+
+/** "14/03/2030, 3:30 pm" in IST: for times that matter, like when to call a lead. */
+const formatDateTime = (date) => new Date(date).toLocaleString("en-GB", {
+    timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true,
+});
+
+/** "YYYY-MM-DD" of the IST calendar day, for day buckets. */
+const istDayKey = (date) => new Date(new Date(date).getTime() - IST_OFFSET * MINUTE).toISOString().slice(0, 10);
+
 /**
  * "Today" and "this week" in the CALLER's timezone. The client sends
  * Date#getTimezoneOffset() (minutes, UTC minus local); without it we fall back to UTC.
@@ -79,4 +94,4 @@ const parseRange = (query = {}, tzOffset = 0, now = new Date()) => {
     return { from, to };
 };
 
-module.exports = { DAY, MINUTE, dayBounds, parseRange, REMINDER_TYPES, reminderError, computeRemindAt };
+module.exports = { DAY, MINUTE, IST_OFFSET, formatDate, formatDateTime, istDayKey, dayBounds, parseRange, REMINDER_TYPES, reminderError, computeRemindAt };

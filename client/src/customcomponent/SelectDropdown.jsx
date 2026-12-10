@@ -1,37 +1,36 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { LuChevronDown, LuCheck } from 'react-icons/lu';
 
 const SelectDropdown = ({ options = [], value, onChange, placeholder, labelledBy }) => {
     const [isOpen, setIsOpen] = useState(false);
-    const wrapRef = useRef(null);
+    const listId = useId();
+    const listRef = useRef(null);
 
-    // Close on outside click and on Escape - a dropdown you can only close by
-    // picking something is a trap.
+    // The list is a popover: the browser closes it on an outside click or
+    // Escape, and it sits in the top layer, so a modal or a scrolling panel
+    // never clips it. This only mirrors open/closed for the chevron.
     useEffect(() => {
-        if (!isOpen) return undefined;
-        const onDown = (e) => {
-            if (wrapRef.current && !wrapRef.current.contains(e.target)) setIsOpen(false);
-        };
-        const onKey = (e) => e.key === 'Escape' && setIsOpen(false);
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        return () => {
-            document.removeEventListener('mousedown', onDown);
-            document.removeEventListener('keydown', onKey);
-        };
-    }, [isOpen]);
+        const list = listRef.current;
+        const onToggle = (e) => setIsOpen(e.newState === 'open');
+        list.addEventListener('toggle', onToggle);
+        return () => list.removeEventListener('toggle', onToggle);
+    }, []);
 
     const selected = options.find((opt) => opt.value === value);
 
+    const choose = (next) => {
+        onChange(next);
+        listRef.current?.hidePopover();
+    };
+
     return (
-        <div className="relative w-full mt-2" ref={wrapRef}>
+        <div className="w-full mt-2">
             <button
                 type="button"
+                popoverTarget={listId}
                 aria-haspopup="listbox"
-                aria-expanded={isOpen}
                 aria-labelledby={labelledBy}
                 className="field flex justify-between items-center gap-2 text-left cursor-pointer"
-                onClick={() => setIsOpen((v) => !v)}
             >
                 <span className={selected ? 'text-beam' : 'text-dusk'}>
                     {selected?.label || placeholder}
@@ -41,32 +40,33 @@ const SelectDropdown = ({ options = [], value, onChange, placeholder, labelledBy
                 />
             </button>
 
-            {isOpen && (
-                <ul
-                    role="listbox"
-                    className="enter-drop absolute z-30 w-full panel panel-raised panel-blur mt-2 p-1 overflow-hidden"
-                >
-                    {options.map((option) => {
-                        const current = option.value === value;
-                        return (
-                            <li key={option.value}>
-                                <button
-                                    type="button"
-                                    role="option"
-                                    aria-selected={current}
-                                    onClick={() => { onChange(option.value); setIsOpen(false); }}
-                                    className={`w-full flex items-center justify-between gap-2 text-left text-sm px-3 py-2 rounded-lg cursor-pointer transition-colors ${
-                                        current ? 'text-signal bg-signal/10' : 'text-mist hover:text-beam hover:bg-white/6'
-                                    }`}
-                                >
-                                    {option.label}
-                                    {current && <LuCheck className="shrink-0" />}
-                                </button>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
+            <ul
+                id={listId}
+                ref={listRef}
+                popover="auto"
+                role="listbox"
+                className="anchored anchored-field enter-drop origin-top panel panel-raised panel-blur p-1 overflow-hidden"
+            >
+                {options.map((option) => {
+                    const current = option.value === value;
+                    return (
+                        <li key={option.value}>
+                            <button
+                                type="button"
+                                role="option"
+                                aria-selected={current}
+                                onClick={() => choose(option.value)}
+                                className={`w-full flex items-center justify-between gap-2 text-left text-sm px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                                    current ? 'text-signal bg-signal/10' : 'text-mist hover:text-beam hover:bg-white/6'
+                                }`}
+                            >
+                                {option.label}
+                                {current && <LuCheck className="shrink-0" />}
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
         </div>
     );
 };

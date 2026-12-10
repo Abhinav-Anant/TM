@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import moment from 'moment';
+import { addDays, dayKey, formatDate } from '../../utils/dates';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
@@ -29,8 +29,8 @@ const SecurityLog = () => {
     if (filters.user) params.user = filters.user;
     if (filters.from) params.from = filters.from;
     if (filters.to) params.to = filters.to;
-    if (filters.from && !filters.to) params.to = moment().format('YYYY-MM-DD');
-    if (filters.to && !filters.from) params.from = moment().subtract(retention, 'days').format('YYYY-MM-DD');
+    if (filters.from && !filters.to) params.to = dayKey();
+    if (filters.to && !filters.from) params.from = dayKey(addDays(new Date(), -retention));
     if (before) params.before = before;
     const { data } = await axiosInstance.get(API_PATHS.AUDIT, { params });
     setRetention(data.retentionDays);
@@ -71,8 +71,8 @@ const SecurityLog = () => {
   };
 
   const set = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
-  const minDay = moment().subtract(retention, 'days').format('YYYY-MM-DD');
-  const today = moment().format('YYYY-MM-DD');
+  const minDay = dayKey(addDays(new Date(), -retention));
+  const today = dayKey();
 
   return (
     <DashboardLayout activeMenu="Security Log">
@@ -134,7 +134,7 @@ const SecurityLog = () => {
                     const link = e.target?.id && TARGET_LINKS[e.target.kind]?.(e.target.id);
                     return (
                       <tr key={e._id} className="border-t border-white/8 align-top">
-                        <td className="py-2 pr-4 num text-mist whitespace-nowrap" title={moment(e.at).format('LLLL')}>{moment(e.at).format('D MMM, HH:mm:ss')}</td>
+                        <td className="py-2 pr-4 num text-mist whitespace-nowrap" title={formatDate(e.at, { dateStyle: 'full', timeStyle: 'medium' })}>{formatDate(e.at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</td>
                         <td className="py-2 pr-4 text-beam whitespace-nowrap">{e.name || e.email || 'Unknown'}{e.role && <span className="block text-xs text-dusk">{e.role}</span>}</td>
                         <td className="py-2 pr-4 text-mist">
                           {e.action}

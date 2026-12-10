@@ -1,18 +1,22 @@
 import React, { useContext, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import { UserContext } from '../../context/userContext';
 import useUserAuth from '../../hooks/useUserAuth';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import moment from 'moment';
+import { LONG_DATE, addDays, dayKey, formatDate, ist } from '../../utils/dates';
+import { stageChip } from '../../utils/leadFormat';
+
+const STAGES = ['New', 'Contacted', 'Qualified', 'Demo', 'Proposal', 'Negotiation', 'Won', 'Lost'];
 import { LuArrowRight } from 'react-icons/lu';
 import CustomPieChart from '../../components/Charts/CustomPieChart';
 import { basePathFor } from '../../utils/roles';
 
 /** "Good morning" at 11pm is a bug people notice. */
 const greet = () => {
-  const hour = moment().hour();
+  const hour = ist().hours;
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
@@ -26,6 +30,20 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [manager, setManager] = useState(null);
   const [company, setCompany] = useState(null);
+  // Who has what: '' is everyone in scope, otherwise a department id. The range counts leads created in it.
+  const [whwDept, setWhwDept] = useState('');
+  const [whwRange, setWhwRange] = useState(() => ({ from: dayKey(addDays(Date.now(), -29)), to: dayKey() }));
+
+  useEffect(() => {
+    if (!whwRange.from || !whwRange.to || whwRange.from > whwRange.to) return;
+    // A quick second tab click must not be overwritten by the first tab's late reply.
+    let stale = false;
+    axiosInstance.get(API_PATHS.TASKS.MANAGER_DASHBOARD, {
+      params: { tzOffset: new Date().getTimezoneOffset(), department: whwDept || undefined, ...whwRange },
+    }).then(({ data }) => { if (!stale) setManager(data); })
+      .catch((error) => { if (!stale) toast.error(error.response?.data?.message || 'Could not load who has what'); });
+    return () => { stale = true; };
+  }, [whwDept, whwRange]);
 
   useEffect(() => {
     const load = async () => {
@@ -34,8 +52,6 @@ const Dashboard = () => {
           axiosInstance.get(API_PATHS.TASKS.COMPANY_DASHBOARD, { params: { tzOffset: new Date().getTimezoneOffset() } })
             .then(({ data }) => setCompany(data)).catch(() => {});
         }
-        axiosInstance.get(API_PATHS.TASKS.MANAGER_DASHBOARD, { params: { tzOffset: new Date().getTimezoneOffset() } })
-          .then(({ data }) => setManager(data)).catch(() => {});
         const response = await axiosInstance.get(API_PATHS.TASKS.GET_DASHBOARD_DATA);
         if (response.data) setDashboardData(response.data.data);
       } catch (error) {
@@ -66,7 +82,7 @@ const Dashboard = () => {
           <h2 className="font-display text-2xl md:text-3xl text-beam">
             {greet()}, {user?.name || 'there'}
           </h2>
-          <p className="text-sm text-mist mt-1.5 num">{moment().format('dddd, D MMMM YYYY')}</p>
+          <p className="text-sm text-mist mt-1.5 num">{formatDate(undefined, LONG_DATE)}</p>
         </header>
 
         {loading ? (
@@ -108,14 +124,44 @@ const Dashboard = () => {
             </section>
 
             <section className="panel p-6">
-              <h3 className="font-display text-base text-beam">Who has what</h3>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-display text-base text-beam">Who has what</h3>
+                <div className="flex items-center gap-2 text-xs text-mist">
+                  <label htmlFor="whw-from">From</label>
+                  <input id="whw-from" type="date" className="field w-auto py-1.5" value={whwRange.from} max={whwRange.to}
+                    onChange={(e) => setWhwRange((r) => ({ ...r, from: e.target.value }))} />
+                  <label htmlFor="whw-to">to</label>
+                  <input id="whw-to" type="date" className="field w-auto py-1.5" value={whwRange.to} min={whwRange.from}
+                    onChange={(e) => setWhwRange((r) => ({ ...r, to: e.target.value }))} />
+                </div>
+              </div>
+              {/* Same pill-strip look as the task status tabs; scrolls on a phone. */}
+              <div className="max-w-full overflow-x-auto no-scrollbar -mx-1 px-1 mt-3">
+                <div className="flex items-center gap-1 p-1 rounded-xl panel-sunken w-max" role="tablist" aria-label="Departments">
+                  {[{ _id: '', name: 'Everyone' }, ...(manager?.departments || [])].map((dep) => {
+                    const current = whwDept === dep._id;
+                    return (
+                      <button key={dep._id || 'all'} type="button" role="tab" aria-selected={current} onClick={() => setWhwDept(dep._id)}
+                        className={`relative px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-200 ${current ? 'text-ink' : 'text-mist hover:text-beam'}`}>
+                        {current && <span className="absolute inset-0 rounded-lg bg-signal" />}
+                        <span className="relative">{dep.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="overflow-x-auto mt-3">
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className="text-left text-xs text-dusk">
                       <th className="py-2 pr-4 font-medium">Employee</th>
-                      <th className="py-2 px-4 font-medium text-right">Open</th>
-                      <th className="py-2 pl-4 font-medium text-right">Overdue</th>
+                      {STAGES.map((stage) => (
+                        <th key={stage} className="py-2 px-2 font-medium text-center">
+                          <span className={`chip ${stageChip(stage)}`}>{stage}</span>
+                        </th>
+                      ))}
+                      <th className="py-2 px-4 font-medium text-right" title="Open tasks">Open</th>
+                      <th className="py-2 pl-4 font-medium text-right" title="Overdue tasks">Overdue</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -129,6 +175,10 @@ const Dashboard = () => {
                             {e.name}
                           </button>
                         </td>
+                        {STAGES.map((stage) => {
+                          const n = e.leads?.[stage] || 0;
+                          return <td key={stage} className={`py-2.5 px-2 text-center num ${n ? 'text-beam' : 'text-dusk'}`}>{n}</td>;
+                        })}
                         <td className="py-2.5 px-4 text-right num text-beam">{e.open}</td>
                         <td className={`py-2.5 pl-4 text-right num ${e.overdue ? 'text-alert font-medium' : 'text-dusk'}`}>{e.overdue}</td>
                       </tr>
