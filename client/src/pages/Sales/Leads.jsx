@@ -3,10 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import { STAGES, PRODUCTS, stageChip, formatRupees } from '../../utils/leadFormat';
+import { STAGES, stageChip, formatRupees } from '../../utils/leadFormat';
 import LeadFields from '../../components/LeadFields';
 import { BLANK_LEAD, toLeadPayload, leadFormError } from '../../utils/leadForm';
 import { UserContext } from '../../context/userContext';
+import { useProducts, ProductFilter } from '../../components/ProductPicker';
 import toast from 'react-hot-toast';
 import { DATE_TIME, formatDate, istInputToIso, isoToIstInput } from '../../utils/dates';
 import { LuPlus, LuInbox } from 'react-icons/lu';
@@ -17,7 +18,8 @@ const Leads = () => {
   const { user } = useContext(UserContext);
   const [people, setPeople] = useState([]);
   const [leads, setLeads] = useState([]);
-  const [filters, setFilters] = useState({ stage: 'All', product: 'All', q: '' });
+  const [filters, setFilters] = useState({ stage: 'All', productId: '', q: '' });
+  const { products } = useProducts();
   const [form, setForm] = useState(BLANK_LEAD);
   const [showForm, setShowForm] = useState(false);
   // When to first call: a datetime-local value in IST. Empty means the server's default (in a day).
@@ -28,7 +30,7 @@ const Leads = () => {
     try {
       const params = {};
       if (filters.stage !== 'All') params.stage = filters.stage;
-      if (filters.product !== 'All') params.product = filters.product;
+      if (filters.productId) params.productId = filters.productId;
       if (filters.q.trim()) params.q = filters.q.trim();
 
       const { data } = await axiosInstance.get(API_PATHS.LEADS.GET_ALL, { params });
@@ -114,17 +116,7 @@ const Leads = () => {
               {STAGES.map((stage) => <option key={stage} value={stage}>{stage}</option>)}
             </select>
           </div>
-          <div className="select-wrap">
-            <select
-              value={filters.product}
-              onChange={(event) => setFilters({ ...filters, product: event.target.value })}
-              className="field cursor-pointer"
-              aria-label="Filter by product"
-            >
-              <option value="All">All products</option>
-              {PRODUCTS.map((product) => <option key={product} value={product}>{product}</option>)}
-            </select>
-          </div>
+          <ProductFilter products={products} value={filters.productId} onChange={(productId) => setFilters({ ...filters, productId })} />
           <input
             value={filters.q}
             onChange={(event) => setFilters({ ...filters, q: event.target.value })}

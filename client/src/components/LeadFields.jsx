@@ -1,5 +1,6 @@
 import React from 'react';
-import { PRODUCTS, SOURCES, INDUSTRIES } from '../utils/leadFormat';
+import { SOURCES, INDUSTRIES } from '../utils/leadFormat';
+import { useProducts, ProductPicker } from './ProductPicker';
 import { INDIA_LOCATIONS, STATES } from '../utils/indiaLocations';
 import { OTHER } from '../utils/leadForm';
 
@@ -8,6 +9,7 @@ import { OTHER } from '../utils/leadForm';
 
 // `owners`: people to assign to, or omit to hide the owner picker (editing reassigns separately).
 const LeadFields = ({ form, setForm, owners, currentUserId }) => {
+  const catalogue = useProducts();
   const bind = (key) => ({
     value: form[key],
     onChange: (event) => setForm({ ...form, [key]: event.target.value }),
@@ -19,11 +21,7 @@ const LeadFields = ({ form, setForm, owners, currentUserId }) => {
       <input {...bind('contactName')} className="field" placeholder="Contact name" aria-label="Contact name" />
       <input {...bind('phone')} className="field" placeholder="Phone" aria-label="Phone" />
       <input {...bind('email')} className="field" placeholder="Email" aria-label="Email" type="email" />
-      <div className="select-wrap">
-        <select {...bind('product')} className="field cursor-pointer" aria-label="Product">
-          {PRODUCTS.map((product) => <option key={product} value={product}>{product}</option>)}
-        </select>
-      </div>
+      <ProductPicker {...catalogue} value={form.productId} onChange={(productId) => setForm({ ...form, productId })} />
       <div className="select-wrap">
         <select {...bind('source')} className="field cursor-pointer" aria-label="Source">
           {SOURCES.map((source) => <option key={source} value={source}>{source}</option>)}

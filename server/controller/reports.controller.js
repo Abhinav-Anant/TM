@@ -1,9 +1,12 @@
 const excelJS = require('exceljs');
+const mongoose = require('mongoose');
+const Lead = require('../model/lead.model.js');
+const Product = require('../model/product.model.js');
 const Task = require('../model/task.model.js');
 const User = require('../model/user.model.js');
 const Project = require('../model/project.model.js');
 const Department = require('../model/department.model.js');
-const { OPEN } = require('../utils/taskStatus.js');
+const { OPEN, CLOSED } = require('../utils/taskStatus.js');
 const { scopeFor, departmentMemberIds, headedDepartmentIds } = require('../utils/scope.js');
 const { projectScopeFor } = require('../utils/projectScope.js');
 const { parseRange, dayBounds, DAY, IST_OFFSET, formatDate } = require('../utils/workTime.js');
@@ -349,7 +352,53 @@ const projectReport = async (user) => {
     };
 };
 
-const REPORTS = { tasks: taskReport, employees: employeeReport, departments: departmentReport, projects: projectReport };
+/**
+ * Sales performance per owner over the range: leads created, won and lost (by close date), value won,
+ * and the open pipeline as it stands now. ?productId= narrows to one product and everything under it.
+ */
+const salesReport = async (user, range, today, query = {}) => {
+    const match = { ...(await scopeFor(user, 'owner')) };
+    let product = null;
+    if (query.productId) {
+        product = mongoose.isValidObjectId(query.productId) && await Product.findById(query.productId).lean();
+        if (!product) return { error: "Product not found" };
+        match.productIds = product._id;
+    }
+    const inR = (field) => ({ $and: [{ $gte: [field, range.from] }, { $lte: [field, range.to] }] });
+    const closedAs = (stage) => ({ $and: [{ $eq: ["$stage", stage] }, inR("$closedAt")] });
+    const groups = await Lead.aggregate([
+        { $match: match },
+        { $group: {
+            _id: "$owner",
+            created: { $sum: { $cond: [inR("$createdAt"), 1, 0] } },
+            won: { $sum: { $cond: [closedAs("Won"), 1, 0] } },
+            lost: { $sum: { $cond: [closedAs("Lost"), 1, 0] } },
+            wonValue: { $sum: { $cond: [closedAs("Won"), "$value", 0] } },
+            pipelineValue: { $sum: { $cond: [{ $in: ["$stage", Lead.CLOSED_STAGES] }, 0, "$value"] } },
+        } },
+    ]);
+    const names = new Map((await User.find({ _id: { $in: groups.map((g) => g._id) } }).select("name").lean()).map((u) => [String(u._id), u.name]));
+    const rows = groups
+        .map((g) => ({ name: names.get(String(g._id)) || "(deleted user)", created: g.created, won: g.won, lost: g.lost, winRate: pct(g.won, g.won + g.lost), wonValue: g.wonValue, pipelineValue: g.pipelineValue }))
+        .sort((a, b) => b.wonValue - a.wonValue || b.won - a.won || a.name.localeCompare(b.name));
+    const sum = (key) => rows.reduce((n, r) => n + r[key], 0);
+    return {
+        title: product ? `Sales report: ${product.name}` : "Sales report",
+        columns: [
+            { key: "name", header: "Owner", width: 26 },
+            { key: "created", header: "New leads", width: 11 },
+            { key: "won", header: "Won", width: 8 },
+            { key: "lost", header: "Lost", width: 8 },
+            { key: "winRate", header: "Win %", width: 9 },
+            { key: "wonValue", header: "Won value (₹)", width: 15 },
+            { key: "pipelineValue", header: "Open pipeline (₹)", width: 17 },
+        ],
+        rows,
+        totals: { name: "Total", created: sum("created"), won: sum("won"), lost: sum("lost"), winRate: pct(sum("won"), sum("won") + sum("lost")), wonValue: sum("wonValue"), pipelineValue: sum("pipelineValue") },
+    };
+};
+
+const REPORTS = { tasks: taskReport, employees: employeeReport, departments: departmentReport, projects: projectReport, sales: salesReport };
 
 // GET /api/reports/:kind?from=&to=&tzOffset=&format=csv|xlsx   (admin / head; route-gated)
 const getReport = async (req, res) => {
@@ -362,7 +411,8 @@ const getReport = async (req, res) => {
         if (range.error) return res.status(400).json({ message: range.error });
         range.tzOffset = tzOffset;
 
-        const report = await build(req.user, range, dayBounds(tzOffset));
+        const report = await build(req.user, range, dayBounds(tzOffset), req.query);
+        if (report.error) return res.status(400).json({ message: report.error });
         if (req.query.format === "csv" || req.query.format === "xlsx") return sendReport(res, report, req.query.format);
 
         res.json({
@@ -375,4 +425,136 @@ const getReport = async (req, res) => {
     }
 };
 
-module.exports = { exportTasksReport, exportUsersReport, getReport };
+// ---------------------------------------------------------------------------------------------
+// Team performance: the admin's one-screen view of what the office did over a range of days.
+// ---------------------------------------------------------------------------------------------
+const FEED_LIMIT = 200;
+
+/**
+ * GET /api/reports/performance?from=&to=&tzOffset=  (admin only; route-gated)
+ * "Missed" = due inside the range (and before today) but not finished by the end of its due day.
+ * A completed lead follow-up only counts as completed once its lead is Won or Lost, as on the dashboard.
+ * ponytail: activity and comments are unwound from every task touched in the range - fine for an office's
+ * volume; move to a separate events collection if this page ever gets slow.
+ */
+const getPerformance = async (req, res) => {
+    try {
+        const tzOffset = parseInt(req.query.tzOffset, 10) || 0;
+        const range = parseRange(req.query, tzOffset);
+        if (range.error) return res.status(400).json({ message: range.error });
+        range.tzOffset = tzOffset;
+        const today = dayBounds(tzOffset);
+        const { from, to } = range;
+
+        const openLeads = await Lead.find({ stage: { $nin: Lead.CLOSED_STAGES } }).distinct("_id");
+        const missedBefore = new Date(Math.min(to.getTime() + 1, today.start.getTime()));
+        const inR = (field) => ({ $and: [{ $gte: [field, from] }, { $lte: [field, to] }] });
+        const cond = (c) => ({ $sum: { $cond: [c, 1, 0] } });
+        const hasDue = { $ne: ["$dueDate", null] };
+        const counts = { $not: [{ $in: ["$lead", openLeads] }] };
+        const doneInR = { $and: [{ $eq: ["$status", "Completed"] }, inR("$completedAt"), counts] };
+        const finishedOnTime = { $and: [{ $eq: ["$status", "Completed"] }, { $lte: ["$completedAt", { $add: ["$dueDate", DAY] }] }] };
+        const missed = { $and: [hasDue, { $gte: ["$dueDate", from] }, { $lt: ["$dueDate", missedBefore] }, { $ne: ["$status", "Cancelled"] }, { $not: [finishedOnTime] }] };
+        const closedAs = (stage) => ({ $and: [{ $eq: ["$stage", stage] }, inR("$closedAt")] });
+
+        const [people, perTask, perActivity, perComment, perLead, trendReport, created, completed, missedTotal, overdueNow, taskFeed, leadFeed] = await Promise.all([
+            User.find({ role: { $ne: "admin" } }).select("name email role memberships").populate("memberships.department", "name").sort({ name: 1 }).limit(500).lean(),
+            Task.aggregate([
+                { $unwind: "$assignedTo" },
+                { $group: {
+                    _id: "$assignedTo",
+                    newTasks: cond(inR("$createdAt")),
+                    completed: cond(doneInR),
+                    onTime: cond({ $and: [doneInR, hasDue, { $lte: ["$completedAt", { $add: ["$dueDate", DAY] }] }] }),
+                    late: cond({ $and: [doneInR, hasDue, { $gt: ["$completedAt", { $add: ["$dueDate", DAY] }] }] }),
+                    missed: cond(missed),
+                    overdue: cond({ $and: [{ $not: [{ $in: ["$status", CLOSED] }] }, hasDue, { $lt: ["$dueDate", today.start] }] }),
+                } },
+            ]),
+            Task.aggregate([
+                { $match: { "activity.at": { $gte: from, $lte: to } } },
+                { $unwind: "$activity" },
+                { $match: { "activity.at": { $gte: from, $lte: to } } },
+                { $group: { _id: "$activity.user", actions: { $sum: 1 }, lastAt: { $max: "$activity.at" } } },
+            ]),
+            Task.aggregate([
+                { $match: { "comments.createdAt": { $gte: from, $lte: to } } },
+                { $unwind: "$comments" },
+                { $match: { "comments.createdAt": { $gte: from, $lte: to } } },
+                { $group: { _id: "$comments.user", comments: { $sum: 1 }, lastAt: { $max: "$comments.createdAt" } } },
+            ]),
+            Lead.aggregate([
+                { $group: {
+                    _id: "$owner",
+                    leadsNew: cond(inR("$createdAt")),
+                    won: cond(closedAs("Won")),
+                    lost: cond(closedAs("Lost")),
+                    wonValue: { $sum: { $cond: [closedAs("Won"), "$value", 0] } },
+                } },
+            ]),
+            taskReport(req.user, range, today),
+            Task.countDocuments({ createdAt: { $gte: from, $lte: to } }),
+            Task.countDocuments({ status: "Completed", completedAt: { $gte: from, $lte: to }, lead: { $nin: openLeads } }),
+            Task.countDocuments({ $expr: missed }),
+            Task.countDocuments({ status: OPEN, dueDate: { $lt: today.start } }),
+            Task.aggregate([
+                { $match: { "activity.at": { $gte: from, $lte: to } } },
+                { $unwind: "$activity" },
+                { $match: { "activity.at": { $gte: from, $lte: to } } },
+                { $sort: { "activity.at": -1 } },
+                { $limit: FEED_LIMIT },
+                { $project: { _id: 0, task: "$_id", title: 1, user: "$activity.user", type: "$activity.type", text: "$activity.text", at: "$activity.at" } },
+            ]),
+            Lead.aggregate([
+                { $match: { "history.at": { $gte: from, $lte: to } } },
+                { $unwind: "$history" },
+                { $match: { "history.at": { $gte: from, $lte: to } } },
+                { $sort: { "history.at": -1 } },
+                { $limit: FEED_LIMIT },
+                { $project: { _id: 0, lead: "$_id", title: "$company", user: "$history.by", type: "lead", text: "$history.text", at: "$history.at" } },
+            ]),
+        ]);
+
+        const byId = (list) => new Map(list.map((r) => [String(r._id), r]));
+        const tasks = byId(perTask), acts = byId(perActivity), comments = byId(perComment), leads = byId(perLead);
+        const employees = people.map((p) => {
+            const id = String(p._id);
+            const t = tasks.get(id) || {}, a = acts.get(id) || {}, c = comments.get(id) || {}, l = leads.get(id) || {};
+            const lastAt = [a.lastAt, c.lastAt].filter(Boolean).sort((x, y) => y - x)[0] || null;
+            return {
+                _id: p._id, name: p.name, email: p.email, role: p.role,
+                departments: (p.memberships || []).map((m) => m.department?.name).filter(Boolean),
+                newTasks: t.newTasks || 0, completed: t.completed || 0, onTime: t.onTime || 0, late: t.late || 0,
+                missed: t.missed || 0, overdue: t.overdue || 0,
+                actions: a.actions || 0, comments: c.comments || 0, lastAt,
+                leadsNew: l.leadsNew || 0, won: l.won || 0, lost: l.lost || 0, wonValue: l.wonValue || 0,
+            };
+        });
+
+        // Both feeds share one shape; the page adds the actor's name unless the line already carries it ("Lead created by Ravi").
+        const names = new Map((await User.find({ _id: { $in: [...taskFeed, ...leadFeed].map((e) => e.user).filter(Boolean) } }).select("name").lean()).map((u) => [String(u._id), u.name]));
+        const feed = [...taskFeed, ...leadFeed]
+            .sort((a, b) => b.at - a.at).slice(0, FEED_LIMIT)
+            .map((e) => ({ ...e, name: names.get(String(e.user)) || "Someone" }));
+
+        const sum = (key) => employees.reduce((n, e) => n + e[key], 0);
+        res.json({
+            range: { from, to },
+            totals: {
+                created, completed, missed: missedTotal, overdueNow,
+                onTime: sum("onTime"), late: sum("late"),
+                actions: sum("actions"), comments: sum("comments"),
+                leadsNew: sum("leadsNew"), won: sum("won"), lost: sum("lost"), wonValue: sum("wonValue"),
+                people: employees.length,
+                active: employees.filter((e) => e.actions || e.comments || e.completed).length,
+            },
+            trend: trendReport.trend,
+            employees,
+            feed,
+        });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+module.exports = { exportTasksReport, exportUsersReport, getReport, getPerformance };

@@ -17,6 +17,9 @@ const mongoose = require('mongoose');
 /** Every module a department can grant. */
 const MODULES = ['sales', 'leads'];
 
+/** Screens that are on by default and that a department can hide (Department.hidden). */
+const HIDEABLE = ['projects', 'createTask'];
+
 const idStr = (value) => String(value?._id || value);
 
 /** The departments this user leads. A plain member leads none. */
@@ -111,13 +114,16 @@ const canReview = async (user, task) => {
  * them anything.
  */
 const modulesFor = async (user) => {
-    if (user.role === "admin") return [...MODULES];
+    if (user.role === "admin") return [...MODULES, ...HIDEABLE];
 
     const ids = (user.memberships || []).map((m) => m.department).filter(Boolean);
-    if (!ids.length) return [];
+    if (!ids.length) return [...HIDEABLE];
 
-    const departments = await Department.find({ _id: { $in: ids } }).select('modules').lean();
-    return [...new Set(departments.flatMap((department) => department.modules || []))];
+    const departments = await Department.find({ _id: { $in: ids } }).select('modules hidden').lean();
+    const granted = departments.flatMap((department) => department.modules || []);
+    // Same union rule as grants: a screen stays if ANY of their departments shows it.
+    const shown = HIDEABLE.filter((screen) => departments.some((department) => !(department.hidden || []).includes(screen)));
+    return [...new Set([...granted, ...shown])];
 };
 
 /**
@@ -167,7 +173,7 @@ const canAssignLeadTo = async (user, targetId) =>
     mongoose.isValidObjectId(targetId) && Boolean(await User.exists({ _id: targetId, ...await leadAssigneeFilter(user) }));
 
 module.exports = {
-    MODULES, departmentMemberIds, headedDepartmentIds,
+    MODULES, HIDEABLE, departmentMemberIds, headedDepartmentIds,
     scopeFor, canAccessTask, canAssignTo, canAssignLeadTo, leadAssigneeFilter, modulesFor, idStr,
     departmentHeadsOf, canReview, membershipError,
 };

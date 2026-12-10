@@ -85,6 +85,7 @@ const registerUser = async (req, res) => {
             phone: normalizePhone(phone),
             role,
         });
+        req.auditUser = user;
 
         // Return user details and token
         res.status(201).json({
@@ -119,6 +120,8 @@ const loginUser = async (req, res) => {
         }
 
         const user = await User.findOne({ email });
+        // For the security log (utils/audit.js): who this sign-in was for, known account or not.
+        req.auditUser = user || { email, name: email };
         if (!user) {
             recordFailure(throttleKey);
             return res.status(401).json({ message: "Invalid email or password" })
@@ -239,6 +242,7 @@ const logoutUser = async (req, res) => {
         const header = req.headers.authorization;
         const token = header?.startsWith("Bearer ") ? header.split(" ")[1] : readCookie(req, AUTH_COOKIE);
         const decoded = token && jwt.verify(token, process.env.JWT_SECRET);
+        if (decoded?.id) req.auditUser = await User.findById(decoded.id).select("name email role").lean();
         if (decoded?.id) await User.updateOne({ _id: decoded.id, tokenVersion: { $in: [decoded.tv || 0, null] } }, { $inc: { tokenVersion: 1 } });
     } catch { /* no/expired token: nothing to revoke */ }
     clearAuthCookie(res);

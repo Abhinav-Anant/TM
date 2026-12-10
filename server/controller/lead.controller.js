@@ -7,6 +7,7 @@ const { normalizePhone } = require('../utils/phone.js');
 const { notify } = require('../utils/notify.js');
 const { escapeRegex } = require('./task.controller.js');
 const User = require('../model/user.model.js');
+const { resolveProduct } = require('./product.controller.js');
 const { formatDateTime } = require('../utils/workTime.js');
 const { saveFiles, fileUrl } = require('./file.controller.js');
 
@@ -78,7 +79,7 @@ const syncFollowUps = async ({ lead, actor, wasClosed }) => {
 const createLead = async (req, res) => {
     try {
         const {
-            company, contactName, phone, email, source, product, value,
+            company, contactName, phone, email, source, product, productId, value,
             state, city, industry, notes,
             owner, firstFollowUp, firstTitle,
         } = req.body;
@@ -94,13 +95,16 @@ const createLead = async (req, res) => {
             }
         }
 
+        const chosen = await resolveProduct({ productId, product });
+        if (!chosen) return res.status(400).json({ message: "Product not found" });
+
         const lead = await Lead.create({
             company: String(company).trim(),
             contactName, email,
             // An unparseable number degrades reach rather than rejecting the lead,
             // exactly as a user profile behaves.
             phone: normalizePhone(phone),
-            source, product,
+            source, ...chosen,
             value: Number(value) || 0,
             state, city, industry, notes,
             owner: ownerId,
@@ -126,7 +130,7 @@ const createLead = async (req, res) => {
  */
 const buildLeadFilters = (scope, query = {}) => {
     const filter = {};
-    const { stage, owner, product, source, q } = query;
+    const { stage, owner, product, productId, source, q } = query;
 
     const set = (key, value) => {
         if (value && value !== "All" && String(value).trim()) filter[key] = value;
@@ -135,6 +139,8 @@ const buildLeadFilters = (scope, query = {}) => {
     set("product", product);
     set("source", source);
     set("owner", owner);
+    // Any level of the product tree: a lead under Internet › Fibre matches both.
+    if (productId && /^[a-f\d]{24}$/i.test(String(productId))) filter.productIds = productId;
 
     if (q && String(q).trim()) {
         const rx = new RegExp(escapeRegex(String(q).trim()), "i");
@@ -196,7 +202,7 @@ const updateLead = async (req, res) => {
         if (!lead) return res.status(404).json({ message: "Lead not found" });
 
         const {
-            company, contactName, phone, email, source, product, value,
+            company, contactName, phone, email, source, product, productId, value,
             state, city, industry, notes, owner,
         } = req.body;
 
@@ -217,7 +223,11 @@ const updateLead = async (req, res) => {
         if (phone !== undefined) lead.phone = normalizePhone(phone);
         if (email !== undefined) lead.email = email;
         if (source !== undefined) lead.source = source;
-        if (product !== undefined) lead.product = product;
+        if (product !== undefined || productId !== undefined) {
+            const chosen = await resolveProduct({ productId, product });
+            if (!chosen) return res.status(400).json({ message: "Product not found" });
+            Object.assign(lead, chosen);
+        }
         if (value !== undefined) lead.value = Number(value) || 0;
         if (state !== undefined) lead.state = state;
         if (city !== undefined) lead.city = city;

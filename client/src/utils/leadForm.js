@@ -6,7 +6,7 @@ import { INDIA_LOCATIONS } from './indiaLocations';
 export const OTHER = 'Other';
 
 export const BLANK_LEAD = {
-  company: '', contactName: '', phone: '', email: '', product: 'Other', source: 'Other', value: '',
+  company: '', contactName: '', phone: '', email: '', productId: '', source: 'Other', value: '',
   state: '', city: '', cityOther: '', industry: '', industryOther: '', notes: '', owner: '',
 };
 
@@ -16,6 +16,8 @@ export const toLeadPayload = ({ cityOther, industryOther, ...form }) => ({
   city: form.city === OTHER ? cityOther.trim() : form.city,
   industry: form.industry === OTHER ? industryOther.trim() : form.industry,
   owner: form.owner || undefined,
+  // Left out when nothing was picked, so editing never resets a lead's product.
+  productId: form.productId || undefined,
 });
 
 /** A saved lead back into form state: a city or industry not in the lists becomes "Other" + its write-in. */
@@ -25,7 +27,8 @@ export const leadToForm = (lead) => {
   return {
     ...BLANK_LEAD,
     company: lead.company || '', contactName: lead.contactName || '', phone: lead.phone || '', email: lead.email || '',
-    product: lead.product || 'Other', source: lead.source || 'Other', value: lead.value ?? '',
+    // The deepest level picked: productIds runs root first.
+    productId: (lead.productIds || []).at(-1) || '', source: lead.source || 'Other', value: lead.value ?? '',
     state: lead.state || '', notes: lead.notes || '',
     city: knownCity ? lead.city || '' : OTHER, cityOther: knownCity ? '' : lead.city,
     industry: knownIndustry ? lead.industry || '' : OTHER, industryOther: knownIndustry ? '' : lead.industry,

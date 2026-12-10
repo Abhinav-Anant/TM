@@ -8,10 +8,13 @@ const SOURCES = [
     'Google', 'Facebook', 'Partner', 'Salesperson', 'Other',
 ];
 
+// The starting catalogue, seeded into the Product collection on first boot. Admins add the rest.
 const PRODUCTS = [
     'Internet', 'Firewall', 'LeoPrime', 'SD-WAN', 'Hotspot',
     'VPS', 'CCTV', 'Cloud', 'Other',
 ];
+
+const CLOSED_STAGES = ['Won', 'Lost'];
 
 // Append-only. Stored rather than derived: rebuilding the history panel from
 // stage diffs plus task records is more code than writing one line per change.
@@ -38,7 +41,10 @@ const leadSchema = new mongoose.Schema({
     phone: { type: String, default: null },
     email: { type: String, trim: true, lowercase: true, default: "" },
     source: { type: String, enum: SOURCES, default: 'Other' },
-    product: { type: String, enum: PRODUCTS, default: 'Other' },
+    // Display label: the full path, "Internet › Fibre › 100 Mbps".
+    product: { type: String, default: 'Other' },
+    // The chosen product and its ancestors, root first. Filtering by any level is { productIds: id }.
+    productIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
     // Plain rupees. The client is the only thing that formats this as lakhs.
     value: { type: Number, default: 0 },
     // Free text, not enums: the form offers lists but "Other" lets a rep type
@@ -62,7 +68,10 @@ const leadSchema = new mongoose.Schema({
 // Serves both the scoped list and the pipeline aggregation.
 leadSchema.index({ owner: 1, stage: 1 });
 leadSchema.index({ createdAt: -1 });
+leadSchema.index({ productIds: 1 });
 
 const Lead = mongoose.model("Lead", leadSchema);
+Lead.PRODUCTS = PRODUCTS;
+Lead.CLOSED_STAGES = CLOSED_STAGES;
 
 module.exports = Lead;

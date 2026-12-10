@@ -11,7 +11,7 @@ import useTaskList from '../../hooks/useTaskList';
 import Pager from '../../components/Pager';
 import toast from 'react-hot-toast';
 import { UserContext } from '../../context/userContext';
-import { basePathFor } from '../../utils/roles';
+import { basePathFor, hasModule } from '../../utils/roles';
 
 const ManageTasks = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -109,12 +109,14 @@ const ManageTasks = () => {
             <p className="text-sm text-mist mt-1 mb-6">
               Clear the filters above, or start something new.
             </p>
-            <button
-              className="btn btn-primary"
-              onClick={() => navigate(`${base}/create-task`, { viewTransition: true })}
-            >
-              <LuPlus /> Create a task
-            </button>
+            {hasModule(user, 'createTask') && (
+              <button
+                className="btn btn-primary"
+                onClick={() => navigate(`${base}/create-task`, { viewTransition: true })}
+              >
+                <LuPlus /> Create a task
+              </button>
+            )}
           </div>
         )}
 

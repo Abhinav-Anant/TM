@@ -28,6 +28,8 @@ const LeadDetail = lazy(() => import('./pages/Sales/LeadDetail'));
 const SalesDashboard = lazy(() => import('./pages/Sales/SalesDashboard'));
 const Analytics = lazy(() => import('./pages/Analytics'));
 const Profile = lazy(() => import('./pages/Profile'));
+const TeamPerformance = lazy(() => import('./pages/Admin/TeamPerformance'));
+const SecurityLog = lazy(() => import('./pages/Admin/SecurityLog'));
 
 const App = () => {
   return (
@@ -48,6 +50,8 @@ const App = () => {
                   <Route path="/admin/create-task" element={<CreateTask />} />
                   <Route path="/admin/users" element={<ManageUsers />} />
                   <Route path="/admin/departments" element={<ManageDepartments />} />
+                  <Route path="/admin/performance" element={<TeamPerformance />} />
+                  <Route path="/admin/security-log" element={<SecurityLog />} />
                 </Route>
 
                 {/* Reports: admin = company, head = their department. The API refuses members. */}
@@ -78,14 +82,18 @@ const App = () => {
                   <Route path="/calendar" element={<CalendarView />} />
                   <Route path="/my-work" element={<MyWork />} />
                   <Route path="/board" element={<Board />} />
-                  <Route path="/projects" element={<Projects />} />
-                  <Route path="/projects/:id" element={<ProjectDetail />} />
                   <Route path="/analytics" element={<Analytics />} />
                   <Route path="/profile" element={<Profile />} />
                 </Route>
 
                 {/* Sales and Leads are granted per department (Department.modules).
                     This guard is UX only - requireModule on the API enforces it. */}
+                {/* Projects is on unless every one of the user's departments hides it (Department.hidden).
+                    Hiding Create Task removes its menu entry and buttons only: the same screen edits existing tasks. */}
+                <Route element={<PrivateRoute requiresModule="projects" />}>
+                  <Route path="/projects" element={<Projects />} />
+                  <Route path="/projects/:id" element={<ProjectDetail />} />
+                </Route>
                 <Route element={<PrivateRoute requiresModule="sales" />}>
                   <Route path="/sales" element={<SalesDashboard />} />
                 </Route>

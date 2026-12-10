@@ -4,7 +4,8 @@ import React from 'react';
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
 
-  const heading = payload[0]?.name ?? payload[0]?.payload?.priority ?? label;
+  // Several series share one x value, so the x value is the heading; a single series names itself.
+  const heading = payload.length > 1 ? label : (payload[0]?.name ?? payload[0]?.payload?.priority ?? label);
 
   return (
     <div className="panel panel-raised panel-blur px-3 py-2 text-xs">

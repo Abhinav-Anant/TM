@@ -5,12 +5,14 @@ import { LuFileSpreadsheet, LuFileText } from 'react-icons/lu';
 import DashboardLayout from '../components/layouts/DashboardLayout';
 import axiosInstance from '../utils/axiosInstance';
 import { API_PATHS } from '../utils/apiPaths';
+import { useProducts, ProductFilter } from '../components/ProductPicker';
 
 const KINDS = [
   ['tasks', 'Tasks'],
   ['employees', 'Employees'],
   ['departments', 'Departments'],
   ['projects', 'Projects'],
+  ['sales', 'Sales'],
 ];
 
 const PRESETS = [
@@ -38,8 +40,12 @@ const Reports = () => {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [productId, setProductId] = useState('');
+  const { products } = useProducts();
 
-  const params = { ...range, tzOffset: new Date().getTimezoneOffset() };
+  // The product filter only means something for the sales report.
+  const product = kind === 'sales' && productId ? { productId } : {};
+  const params = { ...range, ...product, tzOffset: new Date().getTimezoneOffset() };
   const usesRange = kind !== 'projects'; // projects are a snapshot of now
 
   const load = useCallback(async () => {
@@ -47,7 +53,7 @@ const Reports = () => {
     setError('');
     try {
       const { data } = await axiosInstance.get(`${API_PATHS.REPORTS.BASE}/${kind}`, {
-        params: { from: range.from, to: range.to, tzOffset: new Date().getTimezoneOffset() },
+        params: { from: range.from, to: range.to, tzOffset: new Date().getTimezoneOffset(), ...(kind === 'sales' && productId ? { productId } : {}) },
       });
       setReport(data);
     } catch (err) {
@@ -56,7 +62,7 @@ const Reports = () => {
     } finally {
       setLoading(false);
     }
-  }, [kind, range.from, range.to]);
+  }, [kind, range.from, range.to, productId]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -78,7 +84,8 @@ const Reports = () => {
 
   const cell = (value, column) => {
     if (value === null || value === undefined) return '–';
-    if (column.key === 'onTimeRate' || column.key === 'progress') return `${value}%`;
+    if (column.key === 'onTimeRate' || column.key === 'progress' || column.key === 'winRate') return `${value}%`;
+    if (column.key === 'wonValue' || column.key === 'pipelineValue') return `₹${Number(value).toLocaleString('en-IN')}`;
     return value;
   };
 
@@ -109,6 +116,12 @@ const Reports = () => {
           </div>
 
           <div className={`flex flex-wrap items-end gap-2 ${usesRange ? '' : 'opacity-50'}`}>
+            {kind === 'sales' && (
+              <label className="text-xs text-mist">
+                Product
+                <div className="mt-1"><ProductFilter products={products} value={productId} onChange={setProductId} className="field py-2 cursor-pointer" /></div>
+              </label>
+            )}
             <label className="text-xs text-mist">
               Quick range
               <select className="field py-2 mt-1" disabled={!usesRange} defaultValue="30" onChange={(e) => setRange(rangeFor(e.target.value))}>
@@ -127,6 +140,7 @@ const Reports = () => {
         </div>
 
         {!usesRange && <p className="text-xs text-dusk mt-2">Projects show where things stand right now, so the date range does not apply.</p>}
+        {kind === 'sales' && <p className="text-xs text-dusk mt-2">New leads follow their created date; won and lost follow the date they closed. Choosing a product includes all of its sub-products. Open pipeline is the position right now.</p>}
         {usesRange && kind === 'tasks' && <p className="text-xs text-dusk mt-2">Created and completed follow the dates above. Open, overdue and blocked are the position right now.</p>}
 
         {error && <p role="alert" className="chip chip-alert mt-4 w-full justify-start">{error}</p>}

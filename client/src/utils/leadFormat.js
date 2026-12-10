@@ -8,8 +8,6 @@
 export const STAGES = ['New', 'Contacted', 'Qualified', 'Demo', 'Proposal', 'Negotiation', 'Won', 'Lost'];
 export const CLOSED_STAGES = ['Won', 'Lost'];
 
-export const PRODUCTS = ['Internet', 'Firewall', 'LeoPrime', 'SD-WAN', 'Hotspot', 'VPS', 'CCTV', 'Cloud', 'Other'];
-
 export const SOURCES = [
   'Website', 'WhatsApp', 'Inbound Call', 'Existing Customer', 'Referral',
   'Google', 'Facebook', 'Partner', 'Salesperson', 'Other',

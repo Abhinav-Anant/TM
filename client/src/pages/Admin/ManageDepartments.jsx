@@ -10,6 +10,8 @@ import DeleteAlert from '../../customcomponent/DeleteAlert';
 
 const roleLabel = { head: 'Head of Department', member: 'Member' };
 
+
+const HIDE_LABELS = { projects: 'Projects', createTask: 'Create Task' };
 const ManageDepartments = () => {
   const [departments, setDepartments] = useState([]);
   const [assignableUsers, setAssignableUsers] = useState([]);
@@ -83,6 +85,20 @@ const ManageDepartments = () => {
     try {
       await axiosInstance.put(API_PATHS.DEPARTMENTS.UPDATE(department._id), { modules: next });
       toast.success(`${department.name}: ${next.length ? next.join(' + ') : 'no screens'}`);
+      loadDepartments();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to update screens');
+    }
+  };
+
+  // Screens everyone sees unless their department hides them. A person in several departments
+  // keeps a screen while any one of them shows it.
+  const toggleHidden = async (department, name) => {
+    const hidden = department.hidden || [];
+    const next = hidden.includes(name) ? hidden.filter((m) => m !== name) : [...hidden, name];
+    try {
+      await axiosInstance.put(API_PATHS.DEPARTMENTS.UPDATE(department._id), { hidden: next });
+      toast.success(`${department.name}: ${next.length ? `hiding ${next.map((m) => HIDE_LABELS[m]).join(' + ')}` : 'nothing hidden'}`);
       loadDepartments();
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to update screens');
@@ -226,6 +242,21 @@ const ManageDepartments = () => {
                             type="checkbox"
                             checked={(department.modules || []).includes(key)}
                             onChange={() => toggleModule(department, key)}
+                            className="accent-[#7fc7ff] cursor-pointer"
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-4 mt-2">
+                      <span className="field-label">Hide</span>
+                      {Object.entries(HIDE_LABELS).map(([key, label]) => (
+                        <label key={key} className="flex items-center gap-1.5 text-xs text-mist cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={(department.hidden || []).includes(key)}
+                            onChange={() => toggleHidden(department, key)}
                             className="accent-[#7fc7ff] cursor-pointer"
                           />
                           {label}
