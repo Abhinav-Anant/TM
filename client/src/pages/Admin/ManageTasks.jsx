@@ -62,10 +62,10 @@ const ManageTasks = () => {
 
         {searchParams.get('assignee') && filters.assignee && (
           <p className="chip chip-signal mt-4">
-            Showing tasks for {searchParams.get('name') || 'one person'}
+            Showing {filters.duePreset === 'overdue' ? 'overdue' : filters.open ? 'open' : ''} tasks for {searchParams.get('name') || 'one person'}
             <button
               type="button" className="ml-2 cursor-pointer" aria-label="Show everyone's tasks"
-              onClick={() => { setFilters((prev) => ({ ...prev, assignee: '' })); setSearchParams({}); }}
+              onClick={() => { setFilters((prev) => ({ ...prev, assignee: '', open: false, duePreset: '' })); setSearchParams({}); }}
             >
               <LuX />
             </button>

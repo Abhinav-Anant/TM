@@ -15,9 +15,14 @@ const useTaskList = () => {
     const [tags, setTags] = useState([]);
     const [projects, setProjects] = useState([]);
     const [status, setStatus] = useState("All");
-    // The manager dashboard links here with ?assignee=<id> to show one employee's tasks.
+    // The manager dashboard links here with ?assignee=<id> (plus &open=1 or &due=overdue) to show one employee's tasks.
     const [searchParams] = useSearchParams();
-    const [filters, setFilters] = useState({ ...EMPTY_FILTERS, assignee: searchParams.get("assignee") || "" });
+    const [filters, setFilters] = useState({
+        ...EMPTY_FILTERS,
+        assignee: searchParams.get("assignee") || "",
+        open: searchParams.get("open") === "1",
+        duePreset: searchParams.get("due") === "overdue" ? "overdue" : "",
+    });
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });

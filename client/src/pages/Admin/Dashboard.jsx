@@ -12,7 +12,7 @@ import { stageChip } from '../../utils/leadFormat';
 const STAGES = ['New', 'Contacted', 'Qualified', 'Demo', 'Proposal', 'Negotiation', 'Won', 'Lost'];
 import { LuArrowRight } from 'react-icons/lu';
 import CustomPieChart from '../../components/Charts/CustomPieChart';
-import { basePathFor } from '../../utils/roles';
+import { basePathFor, hasModule } from '../../utils/roles';
 
 /** "Good morning" at 11pm is a bug people notice. */
 const greet = () => {
@@ -70,6 +70,17 @@ const Dashboard = () => {
     { status: 'In Review', count: d.inReviewTasksCount || 0 },
     { status: 'Completed', count: d.completedTasksCount || 0 },
   ];
+
+  // A non-zero count opens exactly the rows behind it: that person's leads in that stage
+  // (created in the chosen range), or their open / overdue tasks. Zero stays plain text.
+  const canSeeLeads = hasModule(user, 'leads');
+  const go = (path) => navigate(path, { viewTransition: true });
+  const leadsLink = (e, stage) => `/sales/leads?${new URLSearchParams({ owner: e._id, name: e.name, stage, ...whwRange })}`;
+  const tasksLink = (e, extra) => `${basePathFor(user)}/tasks?${new URLSearchParams({ assignee: e._id, name: e.name, ...extra })}`;
+  const countButton = (n, title, path, tone) => (n && path
+    ? <button type="button" title={title} onClick={() => go(path)}
+        className={`num cursor-pointer rounded px-1.5 underline decoration-dotted underline-offset-4 hover:text-signal focus-visible:outline-2 focus-visible:outline-signal ${tone}`}>{n}</button>
+    : <span className={`num ${tone}`}>{n}</span>);
 
   const withTasks = d.usersWithTasksCount || 0;
   const allUsers = d.allUsersCount || 0;
@@ -177,10 +188,16 @@ const Dashboard = () => {
                         </td>
                         {STAGES.map((stage) => {
                           const n = e.leads?.[stage] || 0;
-                          return <td key={stage} className={`py-2.5 px-2 text-center num ${n ? 'text-beam' : 'text-dusk'}`}>{n}</td>;
+                          return (
+                            <td key={stage} className="py-2.5 px-2 text-center">
+                              {countButton(n, `${e.name}: ${stage} leads`, canSeeLeads && leadsLink(e, stage), n ? 'text-beam' : 'text-dusk')}
+                            </td>
+                          );
                         })}
-                        <td className="py-2.5 px-4 text-right num text-beam">{e.open}</td>
-                        <td className={`py-2.5 pl-4 text-right num ${e.overdue ? 'text-alert font-medium' : 'text-dusk'}`}>{e.overdue}</td>
+                        <td className="py-2.5 px-4 text-right">{countButton(e.open, `${e.name}: open tasks`, tasksLink(e, { open: '1' }), 'text-beam')}</td>
+                        <td className="py-2.5 pl-4 text-right">
+                          {countButton(e.overdue, `${e.name}: overdue tasks`, tasksLink(e, { due: 'overdue' }), e.overdue ? 'text-alert font-medium' : 'text-dusk')}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

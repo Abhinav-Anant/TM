@@ -21,6 +21,7 @@ export const EMPTY_FILTERS = {
     dueAfter: "",
     dueBefore: "",
     overdue: false,
+    open: false, // not closed; set only by the dashboard's who-has-what Open link
     sort: "createdAt:desc",
 };
 
@@ -360,6 +361,7 @@ export const toQueryParams = (filters, status) => {
         assignee: filters.assignee || "",
         department: filters.department || "",
         mine: filters.mine ? "true" : "",
+        open: filters.open ? "true" : "",
         ...duePresetParams(filters.duePreset),
         // An explicit date range wins over a preset, so existing links keep working.
         ...(filters.dueAfter ? { dueAfter: filters.dueAfter } : {}),

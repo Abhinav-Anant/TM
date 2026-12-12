@@ -8,7 +8,7 @@ const { notify } = require('../utils/notify.js');
 const { escapeRegex } = require('./task.controller.js');
 const User = require('../model/user.model.js');
 const { resolveProduct } = require('./product.controller.js');
-const { formatDateTime } = require('../utils/workTime.js');
+const { formatDateTime, parseRange, IST_OFFSET } = require('../utils/workTime.js');
 const { saveFiles, fileUrl } = require('./file.controller.js');
 
 const CLOSED_STAGES = ['Won', 'Lost'];
@@ -155,7 +155,13 @@ const buildLeadFilters = (scope, query = {}) => {
 const listLeads = async (req, res) => {
     try {
         const scope = await scopeFor(req.user, 'owner');
-        const filter = buildLeadFilters(scope, req.query);
+        let filter = buildLeadFilters(scope, req.query);
+        // ?from=&to= (IST calendar days): leads CREATED in that range, as the dashboard's who-has-what counts them.
+        if (req.query.from || req.query.to) {
+            const range = parseRange(req.query, IST_OFFSET);
+            if (range.error) return res.status(400).json({ message: range.error });
+            filter = { $and: [filter, { createdAt: { $gte: range.from, $lte: range.to } }] };
+        }
 
         const leads = await Lead.find(filter)
             .populate("owner", "name email")

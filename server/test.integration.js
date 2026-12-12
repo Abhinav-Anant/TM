@@ -1269,6 +1269,11 @@ const waitForServer = async () => {
         // A head narrowing to one rep still works.
         const narrowed = await call("GET", "/api/leads?owner=" + rep._id, { token: CH });
         assert.strictEqual(narrowed.body.leads.length, 2, "a head may filter down to one rep");
+        // The dashboard's who-has-what links add the created-in range it counted.
+        const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+        assert.strictEqual((await call("GET", `/api/leads?owner=${rep._id}&from=${today}&to=${today}`, { token: CH })).body.leads.length, 2);
+        assert.strictEqual((await call("GET", `/api/leads?owner=${rep._id}&from=2020-01-01&to=2020-01-31`, { token: CH })).body.leads.length, 0);
+        assert.strictEqual((await call("GET", "/api/leads?from=junk", { token: CH })).status, 400);
 
         await mkLead(R, { company: "XYZ Hotel", product: "CCTV", source: "Referral", value: 45000 });
         assert.strictEqual((await call("GET", "/api/leads?product=CCTV", { token: R })).body.leads.length, 1);

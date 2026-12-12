@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
@@ -10,7 +10,7 @@ import { UserContext } from '../../context/userContext';
 import { useProducts, ProductFilter } from '../../components/ProductPicker';
 import toast from 'react-hot-toast';
 import { DATE_TIME, formatDate, istInputToIso, isoToIstInput } from '../../utils/dates';
-import { LuPlus, LuInbox } from 'react-icons/lu';
+import { LuPlus, LuInbox, LuX } from 'react-icons/lu';
 import { tilt } from '../../utils/tilt';
 
 const Leads = () => {
@@ -18,7 +18,12 @@ const Leads = () => {
   const { user } = useContext(UserContext);
   const [people, setPeople] = useState([]);
   const [leads, setLeads] = useState([]);
-  const [filters, setFilters] = useState({ stage: 'All', productId: '', q: '' });
+  // The dashboard's who-has-what links here with ?owner=&name=&stage=&from=&to= for one person's leads.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const owner = searchParams.get('owner') || '';
+  const from = searchParams.get('from') || '';
+  const to = searchParams.get('to') || '';
+  const [filters, setFilters] = useState({ stage: searchParams.get('stage') || 'All', productId: '', q: '' });
   const { products } = useProducts();
   const [form, setForm] = useState(BLANK_LEAD);
   const [showForm, setShowForm] = useState(false);
@@ -32,6 +37,9 @@ const Leads = () => {
       if (filters.stage !== 'All') params.stage = filters.stage;
       if (filters.productId) params.productId = filters.productId;
       if (filters.q.trim()) params.q = filters.q.trim();
+      if (owner) params.owner = owner;
+      if (from) params.from = from;
+      if (to) params.to = to;
 
       const { data } = await axiosInstance.get(API_PATHS.LEADS.GET_ALL, { params });
       setLeads(data?.leads || []);
@@ -40,7 +48,7 @@ const Leads = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters, owner, from, to]);
 
   // Debounced, so typing in the search box does not fire a request per keystroke.
   useEffect(() => {
@@ -102,6 +110,19 @@ const Leads = () => {
             </div>
             <button type="submit" className="btn btn-primary md:col-start-3">Save lead</button>
           </form>
+        )}
+
+        {owner && (
+          <p className="chip chip-signal mt-5">
+            Showing leads of {searchParams.get('name') || 'one person'}
+            {from && to && <> created {formatDate(from)} – {formatDate(to)}</>}
+            <button
+              type="button" className="ml-2 cursor-pointer" aria-label="Show all leads"
+              onClick={() => { setSearchParams({}); setFilters((f) => ({ ...f, stage: 'All' })); }}
+            >
+              <LuX />
+            </button>
+          </p>
         )}
 
         <div className="flex flex-wrap gap-3 mt-5">
