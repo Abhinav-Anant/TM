@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DAY_MONTH, formatDate, timeAgo } from '../utils/dates';
 import toast from 'react-hot-toast';
@@ -15,13 +15,16 @@ import { API_PATHS } from '../utils/apiPaths';
 import { categoryColor, STATUS_CHART_COLORS, CHART_INK } from '../utils/data';
 import CustomTooltip from '../components/Charts/CustomTooltip';
 import { tilt } from '../utils/tilt';
+import Drill, { DrillCount } from '../components/Drill';
+import { tasksUrl } from '../utils/drill';
+import { UserContext } from '../context/userContext';
 
 const RANGES = [7, 30, 90];
 
-const StatTile = ({ icon, label, value, suffix = "", tone, bar }) => {
+const StatTile = ({ icon, label, value, suffix = "", tone, bar, to }) => {
     const Icon = icon;
     return (
-        <div className="panel tilt relative overflow-hidden p-4" {...tilt}>
+        <Drill to={to} title={to ? `Open: ${label}` : undefined} className="panel tilt relative overflow-hidden p-4" {...tilt}>
             <span className="tilt-gloss" />
             <span className={`absolute left-0 top-0 bottom-0 w-[3px] ${bar}`} />
 
@@ -35,7 +38,7 @@ const StatTile = ({ icon, label, value, suffix = "", tone, bar }) => {
                     <span className="text-lg text-dusk">{suffix}</span>
                 </p>
             </div>
-        </div>
+        </Drill>
     );
 };
 
@@ -44,6 +47,8 @@ const Analytics = () => {
     const [days, setDays] = useState(30);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
+    const { user } = useContext(UserContext);
+    const open = (params) => navigate(tasksUrl(user, params), { viewTransition: true });
 
     useEffect(() => {
         const load = async () => {
@@ -109,10 +114,10 @@ const Analytics = () => {
                 ) : (
                     <>
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-5">
-                            <StatTile icon={LuListChecks} label="Total tasks" value={totals.all ?? 0} tone="text-ice" bar="bg-ice" />
-                            <StatTile icon={LuCircleCheck} label="Completion rate" value={totals.completionRate ?? 0} suffix="%" tone="text-done" bar="bg-done" />
-                            <StatTile icon={LuGauge} label="Average progress" value={totals.avgProgress ?? 0} suffix="%" tone="text-pending" bar="bg-pending" />
-                            <StatTile icon={LuTriangleAlert} label="Overdue" value={totals.overdue ?? 0} tone="text-alert" bar="bg-alert" />
+                            <StatTile icon={LuListChecks} label="Total tasks" value={totals.all ?? 0} tone="text-ice" bar="bg-ice" to={tasksUrl(user)} />
+                            <StatTile icon={LuCircleCheck} label="Completion rate" value={totals.completionRate ?? 0} suffix="%" tone="text-done" bar="bg-done" to={tasksUrl(user, { status: "Completed", label: "completed tasks" })} />
+                            <StatTile icon={LuGauge} label="Average progress" value={totals.avgProgress ?? 0} suffix="%" tone="text-pending" bar="bg-pending" to={tasksUrl(user, { open: "1", label: "open tasks" })} />
+                            <StatTile icon={LuTriangleAlert} label="Overdue" value={totals.overdue ?? 0} tone="text-alert" bar="bg-alert" to={tasksUrl(user, { overdue: "1", label: "overdue tasks" })} />
                         </div>
 
                         <div className="panel p-6 mt-4">
@@ -159,13 +164,13 @@ const Analytics = () => {
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
                             <div className="panel p-6">
                                 <h3 className="font-display text-base text-beam">Tasks by status</h3>
-                                <CustomPieChart data={byStatus} />
+                                <CustomPieChart data={byStatus} onSelect={(e) => e.count && open({ status: e.status, label: `${e.status} tasks` })} />
                             </div>
 
                             <div className="panel p-6">
                                 <h3 className="font-display text-base text-beam">Tasks by priority</h3>
                                 <div className="mt-6">
-                                    <CustomBarChart data={data?.byPriority || []} />
+                                    <CustomBarChart data={data?.byPriority || []} onSelect={(e) => e.count && open({ priority: e.priority, label: `${e.priority} priority tasks` })} />
                                 </div>
                             </div>
                         </div>
@@ -180,11 +185,11 @@ const Analytics = () => {
                                     {(data?.byCategory || []).map((row) => (
                                         <div key={row.category}>
                                             <div className="flex items-center justify-between gap-3 text-xs mb-2">
-                                                <span className={`chip border ${categoryColor(row.category)}`}>
+                                                <Drill to={tasksUrl(user, { category: row.category, label: `${row.category} tasks` })} className={`chip border ${categoryColor(row.category)}`}>
                                                     {row.category}
-                                                </span>
-                                                <span className="text-mist num">
-                                                    {row.completed}/{row.count} done &middot; {row.avgProgress}%
+                                                </Drill>
+                                                <span className="text-mist">
+                                                    <DrillCount value={row.completed} to={tasksUrl(user, { category: row.category, status: "Completed", label: `completed ${row.category} tasks` })} />/<DrillCount value={row.count} to={tasksUrl(user, { category: row.category, label: `${row.category} tasks` })} /> done &middot; <span className="num">{row.avgProgress}%</span>
                                                 </span>
                                             </div>
                                             <Progress

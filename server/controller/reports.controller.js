@@ -235,6 +235,7 @@ const employeeReport = async (user, range, today) => {
     const rows = people.map((p) => {
         const g = numbers.get(String(p._id)) || {};
         return {
+            id: p._id, // not a column: lets the screen link each count to its tasks
             name: p.name,
             email: p.email,
             departments: (p.memberships || []).map((m) => m.department?.name).filter(Boolean).join(", "),
@@ -283,7 +284,7 @@ const departmentReport = async (user, range, today) => {
         .map((u) => [String(u._id), (u.memberships || []).map((m) => String(m.department))]));
 
     const empty = () => ({ open: 0, completed: 0, overdue: 0, blocked: 0 });
-    const buckets = new Map(departments.map((d) => [String(d._id), { name: d.name, ...empty() }]));
+    const buckets = new Map(departments.map((d) => [String(d._id), { id: d._id, name: d.name, ...empty() }]));
     if (user.role === "admin") buckets.set("none", { name: "No department", ...empty() });
 
     for (const task of tasks) {
@@ -324,6 +325,7 @@ const projectReport = async (user) => {
     const rows = projects.map((p) => {
         const s = stats.get(String(p._id)) || { total: 0, completed: 0, overdue: 0, progress: 0 };
         return {
+            id: p._id,
             name: p.name,
             status: p.status,
             manager: p.manager?.name || "",
@@ -379,7 +381,7 @@ const salesReport = async (user, range, today, query = {}) => {
     ]);
     const names = new Map((await User.find({ _id: { $in: groups.map((g) => g._id) } }).select("name").lean()).map((u) => [String(u._id), u.name]));
     const rows = groups
-        .map((g) => ({ name: names.get(String(g._id)) || "(deleted user)", created: g.created, won: g.won, lost: g.lost, winRate: pct(g.won, g.won + g.lost), wonValue: g.wonValue, pipelineValue: g.pipelineValue }))
+        .map((g) => ({ id: g._id, name: names.get(String(g._id)) || "(deleted user)", created: g.created, won: g.won, lost: g.lost, winRate: pct(g.won, g.won + g.lost), wonValue: g.wonValue, pipelineValue: g.pipelineValue }))
         .sort((a, b) => b.wonValue - a.wonValue || b.won - a.won || a.name.localeCompare(b.name));
     const sum = (key) => rows.reduce((n, r) => n + r[key], 0);
     return {

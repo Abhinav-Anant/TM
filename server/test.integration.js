@@ -1274,6 +1274,9 @@ const waitForServer = async () => {
         assert.strictEqual((await call("GET", `/api/leads?owner=${rep._id}&from=${today}&to=${today}`, { token: CH })).body.leads.length, 2);
         assert.strictEqual((await call("GET", `/api/leads?owner=${rep._id}&from=2020-01-01&to=2020-01-31`, { token: CH })).body.leads.length, 0);
         assert.strictEqual((await call("GET", "/api/leads?from=junk", { token: CH })).status, 400);
+        // Drill-downs: open pipeline, and won / lost by the day they closed.
+        assert.strictEqual((await call("GET", `/api/leads?owner=${rep._id}&open=1`, { token: CH })).body.leads.length, 2, "new leads are in the open pipeline");
+        assert.strictEqual((await call("GET", `/api/leads?owner=${rep._id}&from=${today}&to=${today}&by=closed`, { token: CH })).body.leads.length, 0, "nothing closed yet");
 
         await mkLead(R, { company: "XYZ Hotel", product: "CCTV", source: "Referral", value: 45000 });
         assert.strictEqual((await call("GET", "/api/leads?product=CCTV", { token: R })).body.leads.length, 1);

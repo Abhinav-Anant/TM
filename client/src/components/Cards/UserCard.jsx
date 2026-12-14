@@ -2,12 +2,16 @@ import React from 'react';
 import { tilt } from '../../utils/tilt';
 import { statusFill, statusText } from '../../utils/data';
 import AvatarEditor from '../AvatarEditor';
+import { useContext } from 'react';
+import { UserContext } from '../../context/userContext';
+import { DrillCount } from '../Drill';
+import { tasksUrl } from '../../utils/drill';
 
-const StatCell = ({ label, count, status }) => (
+const StatCell = ({ label, count, status, to }) => (
     <div className="flex-1 panel-sunken rounded-lg px-3 py-2.5">
         <div className="flex items-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${statusFill(status)}`} />
-            <span className={`font-display text-lg num ${statusText(status)}`}>{count}</span>
+            <span className={`font-display text-lg ${statusText(status)}`}><DrillCount value={count} to={to} title={`Open: ${label}`} /></span>
         </div>
         <p className="text-[11px] text-dusk mt-0.5">{label}</p>
     </div>
@@ -19,6 +23,8 @@ const StatCell = ({ label, count, status }) => (
 // `onResetPassword`: admin only - shows the Reset password button.
 // `onPhotoChange`: admin only - lets the photo be changed from the card.
 const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword, onPhotoChange }) => {
+    const { user } = useContext(UserContext);
+    const tasksOf = (status) => tasksUrl(user, { assignee: userInfo?._id, status, label: `${status} tasks for ${userInfo?.name}` });
     const inactive = userInfo?.active === false;
     const initial = (userInfo?.name || '?').trim().charAt(0).toUpperCase();
 
@@ -63,9 +69,9 @@ const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword, 
                 </div>
 
                 <div className="flex items-stretch gap-2 mt-4">
-                    <StatCell label="To do" count={userInfo?.pendingTasks || 0} status="To Do" />
-                    <StatCell label="In progress" count={userInfo?.inProgressTasks || 0} status="In Progress" />
-                    <StatCell label="Completed" count={userInfo?.completedTasks || 0} status="Completed" />
+                    <StatCell label="To do" count={userInfo?.pendingTasks || 0} status="To Do" to={tasksOf('To Do')} />
+                    <StatCell label="In progress" count={userInfo?.inProgressTasks || 0} status="In Progress" to={tasksOf('In Progress')} />
+                    <StatCell label="Completed" count={userInfo?.completedTasks || 0} status="Completed" to={tasksOf('Completed')} />
                 </div>
 
                 {(onToggleActive || onResetPassword) && (

@@ -4,7 +4,8 @@ import CustomTooltip from './CustomTooltip';
 import CustomLegend from './CustomLegend';
 import { STATUS_CHART_COLORS } from '../../utils/data';
 
-const CustomPieChart = ({ data, colors = STATUS_CHART_COLORS }) => {
+/** onSelect(entry), when given, makes each slice open the rows behind it. */
+const CustomPieChart = ({ data, colors = STATUS_CHART_COLORS, onSelect }) => {
     if (!data || data.length === 0) {
         return <p className="text-sm text-dusk py-16 text-center">No tasks to chart yet.</p>;
     }
@@ -28,9 +29,10 @@ const CustomPieChart = ({ data, colors = STATUS_CHART_COLORS }) => {
                         paddingAngle={2}
                         stroke="none"
                         labelLine={false}
+                        onClick={onSelect ? (slice) => onSelect(slice.payload || slice) : undefined}
                     >
                         {data.map((entry, index) => (
-                            <Cell key={entry.status} fill={colors[index % colors.length]} />
+                            <Cell key={entry.status} fill={colors[index % colors.length]} className={onSelect && entry.count ? 'drillable' : undefined} />
                         ))}
                     </Pie>
                     <Tooltip content={<CustomTooltip />} />

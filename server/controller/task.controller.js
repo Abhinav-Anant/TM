@@ -24,12 +24,13 @@ const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * Returns `base` (everything except status) so the status tab counts stay
  * consistent with the other active filters.
  */
-const buildFilters = (scope, query) => {
+const buildFilters = (scope, query, departmentMembers = null) => {
     const { status, priority, category, tag, project, department, assignee, open, search, dueBefore, dueAfter, overdue } = query;
     const base = { ...scope };
 
     if (priority && priority.trim()) base.priority = priority.trim();
-    if (category && category.trim()) base.category = category.trim();
+    // Analytics groups tasks without a category as "General"; the link from that row must find them too.
+    if (category && category.trim()) base.category = category.trim() === "General" ? { $in: ["General", null, ""] } : category.trim();
     if (tag && tag.trim()) base.tags = normalizeTags([tag])[0];
     // A malformed id matches nothing rather than blowing up the cast.
     if (project && project.trim()) base.project = mongoose.isValidObjectId(project) ? project : { $in: [] };
@@ -38,7 +39,23 @@ const buildFilters = (scope, query) => {
         base.$and = [...(base.$and || []), { assignedTo: mongoose.isValidObjectId(assignee) ? new mongoose.Types.ObjectId(assignee) : { $in: [] } }];
     }
     if (open === "true") base.status = OPEN;
-    if (department && department.trim()) base.department = mongoose.isValidObjectId(department) ? department : { $in: [] };
+    if (department && department.trim()) {
+        if (!mongoose.isValidObjectId(department)) base.department = { $in: [] };
+        // Same rule as the department report: a task without a department counts toward its assignees' departments.
+        else if (departmentMembers) base.$and = [...(base.$and || []), { $or: [{ department }, { department: null, assignedTo: { $in: departmentMembers } }] }];
+        else base.department = department;
+    }
+    // Drill-downs from the dashboards and reports: created / completed in a window (ISO instants).
+    const window = (from, to) => {
+        const w = {};
+        if (from && !Number.isNaN(Date.parse(from))) w.$gte = new Date(from);
+        if (to && !Number.isNaN(Date.parse(to))) w.$lte = new Date(to);
+        return Object.keys(w).length ? w : null;
+    };
+    const created = window(query.createdAfter, query.createdBefore);
+    if (created) base.createdAt = created;
+    const completed = window(query.completedAfter, query.completedBefore);
+    if (completed) base.completedAt = completed;
 
     if ((dueBefore && dueBefore.trim()) || (dueAfter && dueAfter.trim())) {
         base.dueDate = {};
@@ -354,7 +371,9 @@ const getTasks = async (req, res) => {
     try {
         // mine=true is "My Work": only tasks assigned to me, even for a head or admin whose scope is wider.
         const scope = req.query.mine === "true" ? { assignedTo: req.user._id } : await scopeFor(req.user);
-        const { base, filter } = buildFilters(scope, req.query);
+        const dept = req.query.department;
+        const members = dept && mongoose.isValidObjectId(dept) ? await departmentMemberIds([dept]) : null;
+        const { base, filter } = buildFilters(scope, req.query, members);
 
         const { page, limit } = pageParams(req.query);
         const skip = (page - 1) * limit;

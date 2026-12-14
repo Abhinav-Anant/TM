@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { addDays, addMonths, dayKey, endOfMonth, formatDate, startOfMonth } from '../utils/dates';
 import toast from 'react-hot-toast';
 import { LuFileSpreadsheet, LuFileText } from 'react-icons/lu';
@@ -6,6 +6,9 @@ import DashboardLayout from '../components/layouts/DashboardLayout';
 import axiosInstance from '../utils/axiosInstance';
 import { API_PATHS } from '../utils/apiPaths';
 import { useProducts, ProductFilter } from '../components/ProductPicker';
+import { UserContext } from '../context/userContext';
+import Drill, { DrillCount } from '../components/Drill';
+import { tasksUrl, leadsUrl, dayStart, dayEnd } from '../utils/drill';
 
 const KINDS = [
   ['tasks', 'Tasks'],
@@ -24,6 +27,51 @@ const PRESETS = [
 ];
 
 const TEXT_COLUMNS = ['name', 'email', 'departments', 'department', 'status', 'manager', 'dueDate']; // the rest are numbers
+/**
+ * Where each report number leads: the tasks or leads it counts. Returns a URL, or nothing
+ * for a number with no list behind it (rates, on-time, the "No department" bucket).
+ */
+const drillFor = (user, kind, column, row, range) => {
+  const created = { createdAfter: dayStart(range.from), createdBefore: dayEnd(range.to) };
+  const done = { status: 'Completed', completedAfter: dayStart(range.from), completedBefore: dayEnd(range.to) };
+  const now = { open: { open: '1' }, overdue: { due: 'overdue' }, blocked: { status: 'Blocked' }, completed: done };
+  const what = { open: 'open tasks', overdue: 'overdue tasks', blocked: 'blocked tasks', completed: 'tasks completed', assigned: 'tasks assigned' };
+  if (!row.id) return null;
+  if (kind === 'employees') {
+    const who = { assignee: row.id, name: row.name };
+    if (column === 'name') return tasksUrl(user, who);
+    if (column === 'assigned') return tasksUrl(user, { ...who, ...created, label: `tasks assigned to ${row.name} in this period` });
+    if (now[column]) return tasksUrl(user, { ...who, ...now[column], label: `${what[column]} for ${row.name}` });
+  }
+  if (kind === 'departments') {
+    if (column === 'name') return tasksUrl(user, { department: row.id, label: `${row.name} tasks` });
+    if (now[column]) return tasksUrl(user, { department: row.id, ...now[column], label: `${what[column]} in ${row.name}` });
+  }
+  if (kind === 'projects') {
+    if (column === 'name') return `/projects/${row.id}`;
+    const projectNow = { ...now, completed: { status: 'Completed' } }; // a project report is a snapshot, not a period
+    if (projectNow[column]) return tasksUrl(user, { project: row.id, ...projectNow[column], label: `${what[column]} in ${row.name}` });
+  }
+  if (kind === 'sales') {
+    const who = { owner: row.id, name: row.name };
+    if (column === 'name') return leadsUrl(who);
+    if (column === 'created') return leadsUrl({ ...who, from: range.from, to: range.to, label: `${row.name}'s new leads` });
+    if (column === 'won' || column === 'lost') return leadsUrl({ ...who, stage: column === 'won' ? 'Won' : 'Lost', from: range.from, to: range.to, by: 'closed', label: `${row.name}'s ${column} leads` });
+    if (column === 'wonValue') return leadsUrl({ ...who, stage: 'Won', from: range.from, to: range.to, by: 'closed', label: `${row.name}'s won leads` });
+    if (column === 'pipelineValue') return leadsUrl({ ...who, open: '1', label: `${row.name}'s open pipeline` });
+  }
+  return null;
+};
+
+/** The five task totals: what each tile opens. */
+const taskTileParams = (metric, range) => ({
+  Created: { createdAfter: dayStart(range.from), createdBefore: dayEnd(range.to), label: 'tasks created in this period' },
+  Completed: { status: 'Completed', completedAfter: dayStart(range.from), completedBefore: dayEnd(range.to), label: 'tasks completed in this period' },
+  Open: { open: '1', label: 'open tasks' },
+  Overdue: { due: 'overdue', label: 'overdue tasks' },
+  Blocked: { status: 'Blocked', label: 'blocked tasks' },
+}[metric]);
+
 const rangeFor = (preset) => {
   const today = new Date();
   if (preset === 'month') return { from: dayKey(startOfMonth(today)), to: dayKey(today) };
@@ -35,6 +83,7 @@ const rangeFor = (preset) => {
 };
 
 const Reports = () => {
+  const { user } = useContext(UserContext);
   const [kind, setKind] = useState('tasks');
   const [range, setRange] = useState(() => rangeFor('30'));
   const [report, setReport] = useState(null);
@@ -152,10 +201,10 @@ const Reports = () => {
             {kind === 'tasks' && (
               <section aria-label="Task totals" className="grid grid-cols-2 lg:grid-cols-5 gap-4 mt-4">
                 {report.rows.map((row) => (
-                  <div key={row.metric} className="panel p-5">
+                  <Drill key={row.metric} to={taskTileParams(row.metric, range) && tasksUrl(user, taskTileParams(row.metric, range))} title={`Open ${row.metric.toLowerCase()} tasks`} className="panel p-5">
                     <p className="text-[11px] uppercase tracking-wide text-dusk">{row.metric}</p>
                     <p className={`font-display text-3xl num mt-1 ${row.metric === 'Overdue' && row.count ? 'text-alert' : row.metric === 'Blocked' && row.count ? 'text-signal' : 'text-beam'}`}>{row.count}</p>
-                  </div>
+                  </Drill>
                 ))}
               </section>
             )}
@@ -172,8 +221,12 @@ const Reports = () => {
                       {report.trend.map((d) => (
                         <tr key={d.date} className="border-t border-white/8">
                           <td className="py-2 pr-4 text-beam num">{formatDate(d.date, { weekday: 'short', day: 'numeric', month: 'short' })}</td>
-                          <td className={`py-2 px-4 text-right num ${d.created ? 'text-beam' : 'text-dusk'}`}>{d.created}</td>
-                          <td className={`py-2 pl-4 text-right num ${d.completed ? 'text-done' : 'text-dusk'}`}>{d.completed}</td>
+                          <td className={`py-2 px-4 text-right ${d.created ? 'text-beam' : 'text-dusk'}`}>
+                            <DrillCount value={d.created} to={tasksUrl(user, { createdAfter: dayStart(d.date), createdBefore: dayEnd(d.date), label: `tasks created on ${formatDate(d.date)}` })} />
+                          </td>
+                          <td className={`py-2 pl-4 text-right ${d.completed ? 'text-done' : 'text-dusk'}`}>
+                            <DrillCount value={d.completed} to={tasksUrl(user, { status: 'Completed', completedAfter: dayStart(d.date), completedBefore: dayEnd(d.date), label: `tasks completed on ${formatDate(d.date)}` })} />
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -199,7 +252,13 @@ const Reports = () => {
                           <tr key={`${row.name}-${r}`} className="border-t border-white/8">
                             {report.columns.map((c, i) => (
                               <td key={c.key} className={`py-2.5 ${i === 0 ? 'pr-4 text-beam' : TEXT_COLUMNS.includes(c.key) ? 'pr-4 text-mist' : 'px-3 text-right num text-mist'} ${c.key === 'overdue' && row[c.key] ? 'text-alert font-medium' : ''}`}>
-                                {cell(row[c.key], c)}
+                                {(() => {
+                                  const to = drillFor(user, kind, c.key, row, range);
+                                  if (!to || !row[c.key]) return cell(row[c.key], c);
+                                  return c.key === 'name'
+                                    ? <Drill to={to} className="hover:text-signal">{cell(row[c.key], c)}</Drill>
+                                    : <DrillCount value={cell(row[c.key], c)} to={to} />;
+                                })()}
                               </td>
                             ))}
                           </tr>

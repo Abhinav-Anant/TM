@@ -871,3 +871,23 @@ input[type='date'].field::-webkit-calendar-picker-indicator {
 
   .skeleton { animation: none; }
 }
+
+/* --------------------------------------------------------------------------
+   Drill-downs: a tile or count that opens the rows behind it (components/Drill.jsx).
+   The arrow-on-hover and the lift say "this opens"; the focus ring keeps it keyboard-usable. */
+@layer components {
+  .drill {
+    cursor: pointer;
+    transition: background-color 150ms, border-color 150ms, transform 150ms;
+  }
+  .drill:hover { background-color: rgba(255, 255, 255, 0.05); border-color: rgba(255, 176, 32, 0.35); }
+  .drill:focus-visible, .drill-count:focus-visible { outline: 2px solid var(--color-signal); outline-offset: 2px; }
+  .drill-count {
+    cursor: pointer;
+    border-radius: 0.25rem;
+    text-decoration: underline dotted;
+    text-underline-offset: 4px;
+  }
+  .drill-count:hover { color: var(--color-signal); }
+  .recharts-sector.drillable, .recharts-rectangle.drillable { cursor: pointer; }
+}

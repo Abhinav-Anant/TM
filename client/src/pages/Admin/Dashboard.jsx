@@ -6,13 +6,15 @@ import useUserAuth from '../../hooks/useUserAuth';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import { LONG_DATE, addDays, dayKey, formatDate, ist } from '../../utils/dates';
+import { LONG_DATE, addDays, dayKey, formatDate, ist, startOfIsoWeek } from '../../utils/dates';
 import { stageChip } from '../../utils/leadFormat';
 
 const STAGES = ['New', 'Contacted', 'Qualified', 'Demo', 'Proposal', 'Negotiation', 'Won', 'Lost'];
 import { LuArrowRight } from 'react-icons/lu';
 import CustomPieChart from '../../components/Charts/CustomPieChart';
 import { basePathFor, hasModule } from '../../utils/roles';
+import Drill, { DrillCount } from '../../components/Drill';
+import { tasksUrl, dayStart } from '../../utils/drill';
 
 /** "Good morning" at 11pm is a bug people notice. */
 const greet = () => {
@@ -105,32 +107,32 @@ const Dashboard = () => {
             {user?.role === 'admin' && (
               <section aria-label="Company" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
-                  ['Employees', company?.employees],
-                  ['Departments', company?.departments],
-                  ['Projects', company?.projects],
-                  ['Active projects', company?.activeProjects],
-                ].map(([label, value]) => (
-                  <div key={label} className="panel p-5">
+                  ['Employees', company?.employees, '/admin/users'],
+                  ['Departments', company?.departments, '/admin/departments'],
+                  ['Projects', company?.projects, '/projects'],
+                  ['Active projects', company?.activeProjects, '/projects?status=Active'],
+                ].map(([label, value, to]) => (
+                  <Drill key={label} to={to} title={`Open ${label.toLowerCase()}`} className="panel p-5">
                     <p className="text-[11px] uppercase tracking-wide text-dusk">{label}</p>
                     <p className="font-display text-3xl num mt-1 text-beam">{value ?? '–'}</p>
-                  </div>
+                  </Drill>
                 ))}
               </section>
             )}
 
             <section aria-label="Team headline numbers" className="grid grid-cols-2 lg:grid-cols-6 gap-4">
               {[
-                ['Open tasks', manager?.totals.open, 'text-beam'],
-                ['Overdue', manager?.totals.overdue, manager?.totals.overdue ? 'text-alert' : 'text-beam'],
-                ['Due today', manager?.totals.dueToday, manager?.totals.dueToday ? 'text-signal' : 'text-beam'],
-                ['Blocked', manager?.totals.blocked, manager?.totals.blocked ? 'text-alert' : 'text-beam'],
-                ['In review', manager?.totals.inReview, 'text-signal'],
-                ['Done this week', manager?.totals.completedThisWeek, 'text-done'],
-              ].map(([label, value, tone]) => (
-                <div key={label} className="panel p-5">
+                ['Open tasks', manager?.totals.open, 'text-beam', { open: '1', label: 'open tasks' }],
+                ['Overdue', manager?.totals.overdue, manager?.totals.overdue ? 'text-alert' : 'text-beam', { due: 'overdue', label: 'overdue tasks' }],
+                ['Due today', manager?.totals.dueToday, manager?.totals.dueToday ? 'text-signal' : 'text-beam', { due: 'today', label: 'tasks due today' }],
+                ['Blocked', manager?.totals.blocked, manager?.totals.blocked ? 'text-alert' : 'text-beam', { status: 'Blocked', label: 'blocked tasks' }],
+                ['In review', manager?.totals.inReview, 'text-signal', { status: 'In Review', label: 'tasks in review' }],
+                ['Done this week', manager?.totals.completedThisWeek, 'text-done', { status: 'Completed', completedAfter: dayStart(dayKey(startOfIsoWeek())), label: 'tasks completed this week' }],
+              ].map(([label, value, tone, params]) => (
+                <Drill key={label} to={tasksUrl(user, params)} title={`Open ${params.label}`} className="panel p-5">
                   <p className="text-[11px] uppercase tracking-wide text-dusk">{label}</p>
                   <p className={`font-display text-3xl num mt-1 ${tone}`}>{value ?? '–'}</p>
-                </div>
+                </Drill>
               ))}
             </section>
 
@@ -209,7 +211,7 @@ const Dashboard = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <section className="panel p-6 lg:col-span-2">
                 <h3 className="font-display text-base text-beam">Where the work stands</h3>
-                <CustomPieChart data={pieData} />
+                <CustomPieChart data={pieData} onSelect={(e) => e.count && go(tasksUrl(user, { status: e.status, label: `${e.status} tasks` }))} />
               </section>
 
               <section className="panel p-6 flex flex-col">
@@ -220,7 +222,7 @@ const Dashboard = () => {
                     so it reads as a meter rather than two bars side by side. */}
                 <div className="mt-auto pt-8">
                   <p className="font-display text-4xl text-beam num leading-none">
-                    {withTasks}
+                    <DrillCount value={withTasks} to={`${basePathFor(user)}/users`} title="Open the team" />
                     <span className="text-xl text-dusk"> / {allUsers}</span>
                   </p>
                   <p className="text-xs text-dusk mt-2">people have at least one task</p>

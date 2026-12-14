@@ -7,6 +7,7 @@ import TaskFilters from '../../components/TaskFilters';
 import useTaskList from '../../hooks/useTaskList';
 import Pager from '../../components/Pager';
 import { LuInbox } from 'react-icons/lu';
+import DrillBanner from '../../components/DrillBanner';
 
 const MyTasks = () => {
   const { tasks, tabs, categories, tags, projects, status, setStatus, filters, setFilters, loading, page, setPage, pagination } = useTaskList();
@@ -23,6 +24,8 @@ const MyTasks = () => {
           <h2 className="font-display text-2xl text-beam">My tasks</h2>
           <TaskStatusTab tabs={tabs} activeTab={status} setActiveTab={setStatus} />
         </div>
+
+        <DrillBanner setFilters={setFilters} setStatus={setStatus} />
 
         <TaskFilters filters={filters} setFilters={setFilters} categories={categories} tags={tags} projects={projects} />
 

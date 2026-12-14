@@ -139,6 +139,8 @@ const buildLeadFilters = (scope, query = {}) => {
     set("product", product);
     set("source", source);
     set("owner", owner);
+    // ?open=1: still in the pipeline (not Won / Lost), as the pipeline value counts them.
+    if (query.open === "1" && !filter.stage) filter.stage = { $nin: CLOSED_STAGES };
     // Any level of the product tree: a lead under Internet › Fibre matches both.
     if (productId && /^[a-f\d]{24}$/i.test(String(productId))) filter.productIds = productId;
 
@@ -157,10 +159,12 @@ const listLeads = async (req, res) => {
         const scope = await scopeFor(req.user, 'owner');
         let filter = buildLeadFilters(scope, req.query);
         // ?from=&to= (IST calendar days): leads CREATED in that range, as the dashboard's who-has-what counts them.
+        // &by=closed counts them by the day they were won or lost instead, as the sales report does.
         if (req.query.from || req.query.to) {
             const range = parseRange(req.query, IST_OFFSET);
             if (range.error) return res.status(400).json({ message: range.error });
-            filter = { $and: [filter, { createdAt: { $gte: range.from, $lte: range.to } }] };
+            const field = req.query.by === "closed" ? "closedAt" : "createdAt";
+            filter = { $and: [filter, { [field]: { $gte: range.from, $lte: range.to } }] };
         }
 
         const leads = await Lead.find(filter)

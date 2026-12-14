@@ -1,4 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useContext } from 'react';
+import { Link } from 'react-router-dom';
+import { UserContext } from '../../context/userContext';
+import { DrillCount } from '../../components/Drill';
+import { tasksUrl } from '../../utils/drill';
+import { basePathFor } from '../../utils/roles';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
@@ -13,6 +18,7 @@ const roleLabel = { head: 'Head of Department', member: 'Member' };
 
 const HIDE_LABELS = { projects: 'Projects', createTask: 'Create Task' };
 const ManageDepartments = () => {
+  const { user } = useContext(UserContext);
   const [departments, setDepartments] = useState([]);
   const [assignableUsers, setAssignableUsers] = useState([]);
   const [newName, setNewName] = useState('');
@@ -230,8 +236,10 @@ const ManageDepartments = () => {
 
                     <p className="flex items-center gap-1.5 text-xs text-mist mt-2">
                       <LuUsers />
-                      <span className="num">{department.memberCount}</span>
+                      <DrillCount value={department.memberCount} to={`${basePathFor(user)}/users?${new URLSearchParams({ department: department._id, label: department.name })}`} title={`Open ${department.name} members`} />
                       member{department.memberCount === 1 ? '' : 's'}
+                      <span aria-hidden="true">·</span>
+                      <Link to={tasksUrl(user, { department: department._id, label: `${department.name} tasks` })} viewTransition className="hover:text-signal underline decoration-dotted underline-offset-4">Tasks</Link>
                     </p>
 
                     <div className="flex items-center gap-4 mt-3 pt-3 hairline">

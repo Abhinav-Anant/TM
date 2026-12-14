@@ -202,6 +202,19 @@ assert.strictEqual(escapeRegex("a+b(c)"), "a\\+b\\(c\\)");
     assert.ok(filter.$or[0].title.test("a.b"));
 }
 
+// --- drill-down windows, department rule, General category ----------------
+{
+    const { filter } = buildFilters(admin, { createdAfter: "2026-01-01T00:00:00Z", completedBefore: "2026-02-01T00:00:00Z", createdBefore: "junk" });
+    assert.strictEqual(filter.createdAt.$gte.toISOString(), "2026-01-01T00:00:00.000Z");
+    assert.strictEqual(filter.createdAt.$lte, undefined, "an unparseable bound is ignored, not an Invalid Date");
+    assert.strictEqual(filter.completedAt.$lte.toISOString(), "2026-02-01T00:00:00.000Z");
+    const dept = "64b000000000000000000001";
+    const withMembers = buildFilters(admin, { department: dept }, ["u1"]).filter;
+    assert.deepStrictEqual(withMembers.$and, [{ $or: [{ department: dept }, { department: null, assignedTo: { $in: ["u1"] } }] }],
+        "a task without a department counts toward its assignees' departments");
+    assert.deepStrictEqual(buildFilters(admin, { category: "General" }).filter.category, { $in: ["General", null, ""] });
+}
+
 // --- date range + overdue -------------------------------------------------
 {
     const { filter } = buildFilters(admin, { dueAfter: "2026-01-01", dueBefore: "2026-02-01" });
