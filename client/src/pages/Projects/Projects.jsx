@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatDate } from '../../utils/dates';
 import { LuPlus, LuFolderKanban, LuSearch } from 'react-icons/lu';
 import toast from 'react-hot-toast';
@@ -13,31 +13,39 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { PROJECT_STATUS_DATA, projectStatusChip, priorityChip } from '../../utils/data';
 import { canAssignTasks } from '../../utils/roles';
+import { tasksUrl } from '../../utils/drill';
+import { DrillCount } from '../../components/Drill';
 
-export const ProjectStats = ({ stats }) => (
-  <dl className="grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
-    {[
-      ['Total', stats.total, 'text-beam'],
-      ['Done', stats.completed, 'text-done'],
-      ['In progress', stats.inProgress, 'text-active'],
-      ['Overdue', stats.overdue, stats.overdue ? 'text-alert' : 'text-beam'],
-      ['Blocked', stats.blocked, stats.blocked ? 'text-alert' : 'text-beam'],
-      ['Due soon', stats.dueSoon, stats.dueSoon ? 'text-signal' : 'text-beam'],
-    ].map(([label, value, tone]) => (
-      <div key={label}>
-        <dd className={`font-display text-xl num ${tone}`}>{value}</dd>
-        <dt className="text-[11px] text-dusk">{label}</dt>
-      </div>
-    ))}
-  </dl>
-);
+/** A project's task counts; with `project` ({ _id, name }) each opens that project's tasks behind it. */
+export const ProjectStats = ({ stats, project }) => {
+  const { user } = useContext(UserContext);
+  const link = (extra, what) => project && tasksUrl(user, { project: project._id, label: `${what} in ${project.name}`, ...extra });
+  return (
+    <dl className="grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
+      {[
+        ['Total', stats.total, 'text-beam', {}, 'tasks'],
+        ['Done', stats.completed, 'text-done', { status: 'Completed' }, 'completed tasks'],
+        ['In progress', stats.inProgress, 'text-active', { status: 'In Progress' }, 'tasks in progress'],
+        ['Overdue', stats.overdue, stats.overdue ? 'text-alert' : 'text-beam', { due: 'overdue' }, 'overdue tasks'],
+        ['Blocked', stats.blocked, stats.blocked ? 'text-alert' : 'text-beam', { status: 'Blocked' }, 'blocked tasks'],
+        ['Due soon', stats.dueSoon, stats.dueSoon ? 'text-signal' : 'text-beam', { due: 'next7' }, 'tasks due in the next 7 days'],
+      ].map(([label, value, tone, extra, what]) => (
+        <div key={label}>
+          <dd className={`font-display text-xl ${tone}`}><DrillCount value={value} to={link(extra, what)} title={`Open ${what}`} /></dd>
+          <dt className="text-[11px] text-dusk">{label}</dt>
+        </div>
+      ))}
+    </dl>
+  );
+};
 
 const Projects = () => {
   const { user } = useContext(UserContext);
   const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
-  const [status, setStatus] = useState('');
+  const [searchParams] = useSearchParams(); // ?status= from the dashboard's project counts
+  const [status, setStatus] = useState(searchParams.get('status') || '');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -118,7 +126,7 @@ const Projects = () => {
                   </div>
                   <Progress progress={p.stats.progress} status={p.status === 'Completed' ? 'Completed' : 'In Progress'} />
                 </div>
-                <ProjectStats stats={p.stats} />
+                <ProjectStats stats={p.stats} project={p} />
                 {p.dueDate && <p className="text-xs text-dusk num">Due {formatDate(p.dueDate)}</p>}
               </article>
             ))}

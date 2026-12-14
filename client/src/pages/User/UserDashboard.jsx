@@ -12,6 +12,7 @@ import { LuArrowRight, LuListChecks, LuCircleCheck, LuLoaderCircle, LuClock } fr
 import TaskListTable from '../../components/TaskListTable';
 import CustomPieChart from '../../components/Charts/CustomPieChart';
 import CustomBarChart from '../../components/Charts/CustomBarChart';
+import { tasksUrl } from '../../utils/drill';
 
 const greet = () => {
   const hour = ist().hours;
@@ -102,6 +103,7 @@ const UserDashboard = () => {
           <InfoCard
             icon={<LuListChecks />}
             label="All tasks"
+            to={tasksUrl(user)}
             value={addThousandsSeparator(taskDistribution.All || 0)}
             color="bg-ice"
             tone="text-ice"
@@ -109,6 +111,7 @@ const UserDashboard = () => {
           <InfoCard
             icon={<LuClock />}
             label="To do"
+            to={tasksUrl(user, { status: 'To Do', label: 'to do tasks' })}
             value={addThousandsSeparator(taskDistribution.Pending || 0)}
             color="bg-pending"
             tone="text-pending"
@@ -116,6 +119,7 @@ const UserDashboard = () => {
           <InfoCard
             icon={<LuLoaderCircle />}
             label="In progress"
+            to={tasksUrl(user, { status: 'In Progress', label: 'in progress tasks' })}
             value={addThousandsSeparator(taskDistribution.InProgress || 0)}
             color="bg-active"
             tone="text-active"
@@ -123,6 +127,7 @@ const UserDashboard = () => {
           <InfoCard
             icon={<LuCircleCheck />}
             label="Completed"
+            to={tasksUrl(user, { status: 'Completed', label: 'completed tasks' })}
             value={addThousandsSeparator(taskDistribution.Completed || 0)}
             color="bg-done"
             tone="text-done"
@@ -132,13 +137,13 @@ const UserDashboard = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <section className="panel p-6">
             <h3 className="font-display text-base text-beam">Where your work stands</h3>
-            <CustomPieChart data={pieChartData} />
+            <CustomPieChart data={pieChartData} onSelect={(e) => e.count && navigate(tasksUrl(user, { status: e.status, label: `${e.status} tasks` }), { viewTransition: true })} />
           </section>
 
           <section className="panel p-6">
             <h3 className="font-display text-base text-beam">Tasks by priority</h3>
             <div className="mt-6">
-              <CustomBarChart data={barChartData} />
+              <CustomBarChart data={barChartData} onSelect={(e) => e.count && navigate(tasksUrl(user, { priority: e.priority, label: `${e.priority} priority tasks` }), { viewTransition: true })} />
             </div>
           </section>
         </div>

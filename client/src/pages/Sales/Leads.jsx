@@ -23,6 +23,9 @@ const Leads = () => {
   const owner = searchParams.get('owner') || '';
   const from = searchParams.get('from') || '';
   const to = searchParams.get('to') || '';
+  const openOnly = searchParams.get('open') === '1'; // still in the pipeline (dashboard's Pipeline value)
+  const by = searchParams.get('by') || ''; // 'closed': from/to is the day won or lost
+  const label = searchParams.get('label') || '';
   const [filters, setFilters] = useState({ stage: searchParams.get('stage') || 'All', productId: '', q: '' });
   const { products } = useProducts();
   const [form, setForm] = useState(BLANK_LEAD);
@@ -40,6 +43,8 @@ const Leads = () => {
       if (owner) params.owner = owner;
       if (from) params.from = from;
       if (to) params.to = to;
+      if (openOnly) params.open = '1';
+      if (by) params.by = by;
 
       const { data } = await axiosInstance.get(API_PATHS.LEADS.GET_ALL, { params });
       setLeads(data?.leads || []);
@@ -48,7 +53,7 @@ const Leads = () => {
     } finally {
       setLoading(false);
     }
-  }, [filters, owner, from, to]);
+  }, [filters, owner, from, to, openOnly, by]);
 
   // Debounced, so typing in the search box does not fire a request per keystroke.
   useEffect(() => {
@@ -112,10 +117,10 @@ const Leads = () => {
           </form>
         )}
 
-        {owner && (
+        {(owner || openOnly || label) && (
           <p className="chip chip-signal mt-5">
-            Showing leads of {searchParams.get('name') || 'one person'}
-            {from && to && <> created {formatDate(from)} – {formatDate(to)}</>}
+            Showing {label || <>leads of {searchParams.get('name') || 'one person'}</>}
+            {from && to && <> {by === 'closed' ? 'closed' : 'created'} {formatDate(from)} – {formatDate(to)}</>}
             <button
               type="button" className="ml-2 cursor-pointer" aria-label="Show all leads"
               onClick={() => { setSearchParams({}); setFilters((f) => ({ ...f, stage: 'All' })); }}

@@ -4,7 +4,8 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { LuFileSpreadsheet, LuUpload, LuDownload, LuUserPlus, LuMessageCircle } from 'react-icons/lu';
+import { LuFileSpreadsheet, LuUpload, LuDownload, LuUserPlus, LuMessageCircle, LuX } from 'react-icons/lu';
+import { useSearchParams } from 'react-router-dom';
 import UserCard from '../../components/Cards/UserCard';
 import { useContext } from 'react';
 import { UserContext } from '../../context/userContext';
@@ -16,6 +17,9 @@ import DeleteAlert from '../../customcomponent/DeleteAlert';
 
 const ManageUsers = () => {
   const { user, updatedUser } = useContext(UserContext);
+  // ?department=<id>&label=<name> from a department's member count: just that department's people.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const department = searchParams.get('department') || '';
   const [allUsers, setAllUsers] = useState([]);
   // Admin only: who has linked their own WhatsApp (null while unknown or when the server has no gateway).
   const [wa, setWa] = useState(null);
@@ -82,7 +86,8 @@ const ManageUsers = () => {
   const toggleActive = (member) => member.active === false ? setActive(member, true) : setPendingDeactivate(member);
 
   const inactiveCount = allUsers.filter((u) => u.active === false).length;
-  const shownUsers = showInactive ? allUsers : allUsers.filter((u) => u.active !== false);
+  const inDepartment = (u) => !department || (u.memberships || []).some((m) => String(m.department?._id || m.department) === department);
+  const shownUsers = (showInactive ? allUsers : allUsers.filter((u) => u.active !== false)).filter(inDepartment);
 
   const closeImport = () => {
     setOpenImport(false);
@@ -172,6 +177,13 @@ const ManageUsers = () => {
             </div>
           )}
         </div>
+
+        {department && (
+          <p className='chip chip-signal mt-4'>
+            Showing members of {searchParams.get('label') || 'one department'}
+            <button type='button' className='ml-2 cursor-pointer' aria-label='Show everyone' onClick={() => setSearchParams({})}><LuX /></button>
+          </p>
+        )}
 
         {inactiveCount > 0 && (
           <label className='inline-flex items-center gap-2 mt-4 text-sm text-mist cursor-pointer'>

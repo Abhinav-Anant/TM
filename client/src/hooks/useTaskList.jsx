@@ -6,7 +6,19 @@ import { useSearchParams } from 'react-router-dom';
 import { EMPTY_FILTERS, toQueryParams } from '../components/TaskFilters';
 
 /** Shared task-list state (status tab + search/filter/sort) for the admin and member views. */
-const PAGE_SIZE = 24; // divisible by the 1/2/3-column card grids
+const PAGE_SIZE = 24;
+
+const DUE = ["overdue", "today", "week", "next7"];
+const TEXT_PARAMS = ["priority", "category", "tag", "project", "assignee", "department", "createdAfter", "createdBefore", "completedAfter", "completedBefore", "dueAfter", "dueBefore"];
+
+export const filtersFromUrl = (params) => ({
+    ...EMPTY_FILTERS,
+    ...Object.fromEntries(TEXT_PARAMS.filter((k) => params.get(k)).map((k) => [k, params.get(k)])),
+    open: params.get("open") === "1",
+    mine: params.get("mine") === "1",
+    overdue: params.get("overdue") === "1", // due before now, unlike due=overdue (before today)
+    duePreset: DUE.includes(params.get("due")) ? params.get("due") : "",
+}); // divisible by the 1/2/3-column card grids
 
 const useTaskList = () => {
     const [tasks, setTasks] = useState([]);
@@ -14,15 +26,10 @@ const useTaskList = () => {
     const [categories, setCategories] = useState([]);
     const [tags, setTags] = useState([]);
     const [projects, setProjects] = useState([]);
-    const [status, setStatus] = useState("All");
-    // The manager dashboard links here with ?assignee=<id> (plus &open=1 or &due=overdue) to show one employee's tasks.
+    // Dashboards, charts and reports link here pre-filtered (see utils/drill.js for the params).
     const [searchParams] = useSearchParams();
-    const [filters, setFilters] = useState({
-        ...EMPTY_FILTERS,
-        assignee: searchParams.get("assignee") || "",
-        open: searchParams.get("open") === "1",
-        duePreset: searchParams.get("due") === "overdue" ? "overdue" : "",
-    });
+    const [status, setStatus] = useState(searchParams.get("status") || "All");
+    const [filters, setFilters] = useState(() => filtersFromUrl(searchParams));
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
     const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });

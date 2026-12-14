@@ -5,7 +5,8 @@ import {
 import CustomTooltip from './CustomTooltip';
 import { PRIORITY_CHART_COLORS, CHART_INK } from '../../utils/data';
 
-const CustomBarChart = ({ data = [] }) => {
+/** onSelect(entry), when given, makes each bar open the rows behind it. */
+const CustomBarChart = ({ data = [], onSelect }) => {
   if (data.length === 0) {
     return <p className="text-sm text-dusk py-16 text-center">No tasks to chart yet.</p>;
   }
@@ -29,9 +30,10 @@ const CustomBarChart = ({ data = [] }) => {
           width={44}
         />
         <Tooltip content={<CustomTooltip />} cursor={{ fill: 'var(--chart-grid)' }} />
-        <Bar dataKey="count" name="Tasks" radius={[4, 4, 0, 0]} maxBarSize={56}>
+        <Bar dataKey="count" name="Tasks" radius={[4, 4, 0, 0]} maxBarSize={56}
+          onClick={onSelect ? (bar) => onSelect(bar.payload || bar) : undefined}>
           {data.map((entry) => (
-            <Cell key={entry.priority} fill={PRIORITY_CHART_COLORS[entry.priority] || '#0369a1'} />
+            <Cell key={entry.priority} fill={PRIORITY_CHART_COLORS[entry.priority] || '#0369a1'} className={onSelect && entry.count ? 'drillable' : undefined} />
           ))}
           {/* Three bars is few enough to label every one directly - and it is
               the secondary encoding the priority palette relies on. */}

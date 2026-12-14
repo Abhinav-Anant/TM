@@ -114,7 +114,7 @@ const ProjectDetail = () => {
             <Progress progress={project.stats.progress} status={project.status === 'Completed' ? 'Completed' : 'In Progress'} />
           </div>
 
-          <ProjectStats stats={project.stats} />
+          <ProjectStats stats={project.stats} project={project} />
 
           <dl className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm pt-4 border-t border-white/8">
             <div><dt className="text-xs text-dusk">Manager</dt><dd className="text-beam">{project.manager?.name || 'None'}</dd></div>

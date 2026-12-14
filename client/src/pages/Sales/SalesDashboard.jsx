@@ -1,20 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { stageChip, formatRupees } from '../../utils/leadFormat';
 import toast from 'react-hot-toast';
-import { DATE_TIME, formatDate, startOfDay } from '../../utils/dates';
+import { DATE_TIME, dayKey, formatDate, startOfDay } from '../../utils/dates';
 import { LuTriangleAlert, LuCalendarClock } from 'react-icons/lu';
+import { UserContext } from '../../context/userContext';
+import Drill, { DrillCount } from '../../components/Drill';
+import { leadsUrl, tasksUrl, dayEnd } from '../../utils/drill';
 
 const startOfToday = () => startOfDay(); // IST midnight
 
-const Tile = ({ label, value }) => (
-  <div className="panel p-4">
+const Tile = ({ label, value, to }) => (
+  <Drill to={to} title={to ? `Open: ${label}` : undefined} className="panel p-4">
     <p className="field-label">{label}</p>
     <p className="text-2xl text-beam mt-1.5 num tabular">{value}</p>
-  </div>
+  </Drill>
 );
 
 const TaskLine = ({ task, onOpen }) => (
@@ -28,6 +31,7 @@ const TaskLine = ({ task, onOpen }) => (
 
 const SalesDashboard = () => {
   const navigate = useNavigate();
+  const { user } = useContext(UserContext);
   const [pipeline, setPipeline] = useState(null);
   const [overdue, setOverdue] = useState([]);
   const [dueToday, setDueToday] = useState([]);
@@ -78,10 +82,11 @@ const SalesDashboard = () => {
         </p>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-5">
-          <Tile label="Leads" value={pipeline.totals.leads} />
-          <Tile label="Follow-ups due" value={overdue.length + dueToday.length} />
-          <Tile label="Pipeline" value={`₹${formatRupees(pipeline.totals.pipelineValue)}`} />
-          <Tile label="Won" value={`₹${formatRupees(pipeline.totals.wonValue)}`} />
+          <Tile label="Leads" value={pipeline.totals.leads} to={leadsUrl()} />
+          <Tile label="Follow-ups due" value={overdue.length + dueToday.length}
+            to={tasksUrl(user, { category: 'Sales', open: '1', dueBefore: dayEnd(dayKey()), label: 'sales follow-ups due by today' })} />
+          <Tile label="Pipeline" value={`₹${formatRupees(pipeline.totals.pipelineValue)}`} to={leadsUrl({ open: '1', label: 'open pipeline' })} />
+          <Tile label="Won" value={`₹${formatRupees(pipeline.totals.wonValue)}`} to={leadsUrl({ stage: 'Won' })} />
         </div>
 
         <div className="panel p-5 mt-4">
@@ -151,9 +156,15 @@ const SalesDashboard = () => {
                   {pipeline.owners.map((row, index) => (
                     <tr key={row.owner?._id || index} className="border-t border-seam">
                       <td className="py-2 text-ice">{row.owner?.name || 'Unassigned'}</td>
-                      <td className="py-2 text-mist num tabular">{row.leads}</td>
-                      <td className="py-2 text-mist num tabular">₹{formatRupees(row.pipelineValue)}</td>
-                      <td className="py-2 text-done num tabular">₹{formatRupees(row.wonValue)}</td>
+                      <td className="py-2 text-mist tabular">
+                        <DrillCount value={row.leads} to={row.owner && leadsUrl({ owner: row.owner._id, name: row.owner.name })} />
+                      </td>
+                      <td className="py-2 text-mist tabular">
+                        <DrillCount value={row.pipelineValue && `₹${formatRupees(row.pipelineValue)}`} to={row.owner && leadsUrl({ owner: row.owner._id, open: '1', label: `${row.owner.name}'s open pipeline` })} />
+                      </td>
+                      <td className="py-2 text-done tabular">
+                        <DrillCount value={row.wonValue ? `₹${formatRupees(row.wonValue)}` : '₹0'} to={row.wonValue && row.owner && leadsUrl({ owner: row.owner._id, stage: 'Won', label: `${row.owner.name}'s won leads` })} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

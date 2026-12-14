@@ -21,7 +21,12 @@ export const EMPTY_FILTERS = {
     dueAfter: "",
     dueBefore: "",
     overdue: false,
-    open: false, // not closed; set only by the dashboard's who-has-what Open link
+    open: false, // not closed; set only by drill-down links from dashboards and reports
+    // Created / completed in a window (ISO instants); set only by drill-down links.
+    createdAfter: "",
+    createdBefore: "",
+    completedAfter: "",
+    completedBefore: "",
     sort: "createdAt:desc",
 };
 
@@ -89,6 +94,9 @@ const TaskFilters = ({ filters, setFilters, categories = [], tags = [], projects
         filters.dueAfter,
         filters.dueBefore,
         filters.overdue ? "y" : "",
+        filters.open ? "y" : "",
+        filters.createdAfter || filters.createdBefore,
+        filters.completedAfter || filters.completedBefore,
     ].filter(Boolean).length;
 
     const reset = () => {
@@ -367,6 +375,10 @@ export const toQueryParams = (filters, status) => {
         ...(filters.dueAfter ? { dueAfter: filters.dueAfter } : {}),
         ...(filters.dueBefore ? { dueBefore: filters.dueBefore } : {}),
         overdue: filters.overdue ? "true" : "",
+        createdAfter: filters.createdAfter || "",
+        createdBefore: filters.createdBefore || "",
+        completedAfter: filters.completedAfter || "",
+        completedBefore: filters.completedBefore || "",
         sortBy,
         sortOrder,
     };
