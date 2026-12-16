@@ -2,7 +2,8 @@ import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DAY_MONTH, LONG_DATE, addDays, addMonths, dayKey, formatDate, ist, startOfDay, startOfIsoWeek, startOfMonth, toDate } from '../utils/dates';
 import toast from 'react-hot-toast';
-import { LuChevronLeft, LuChevronRight, LuCalendarDays, LuFlag, LuRepeat } from 'react-icons/lu';
+import { LuChevronLeft, LuChevronRight, LuCalendarDays, LuFlag, LuRepeat, LuCalendarCheck, LuPlus } from 'react-icons/lu';
+import BookingForm from '../components/BookingForm';
 import DashboardLayout from '../components/layouts/DashboardLayout';
 import axiosInstance from '../utils/axiosInstance';
 import { API_PATHS } from '../utils/apiPaths';
@@ -32,7 +33,10 @@ const CalendarView = () => {
     const navigate = useNavigate();
     const [view, setView] = useState("month");
     const [cursor, setCursor] = useState(() => startOfDay());
-    const [data, setData] = useState({ tasks: [], projects: [], recurring: [] });
+    const [data, setData] = useState({ tasks: [], projects: [], recurring: [], bookings: [] });
+    const [showBookings, setShowBookings] = useState(() => localStorage.getItem("calendar.showBookings") !== "0");
+    const [bookingOpen, setBookingOpen] = useState(false);
+    const [reloadKey, setReloadKey] = useState(0);
     const [loading, setLoading] = useState(false);
     const [selectedDay, setSelectedDay] = useState(() => KEY(new Date()));
 
@@ -62,7 +66,12 @@ const CalendarView = () => {
         };
         load();
         return () => { cancelled = true; };
-    }, [rangeStart, rangeEnd]);
+    }, [rangeStart, rangeEnd, reloadKey]);
+
+    const toggleBookings = () => setShowBookings((on) => {
+        localStorage.setItem("calendar.showBookings", on ? "0" : "1");
+        return !on;
+    });
 
     const openTask = (id) => {
         if (canAssignTasks(user)) navigate(`${basePathFor(user)}/create-task`, { state: { taskId: id }, viewTransition: true });
@@ -76,9 +85,22 @@ const CalendarView = () => {
         data.projects.forEach((p) => add(p.dueDate, { key: `p${p._id}`, kind: "project", title: p.name, onOpen: () => navigate(`/projects/${p._id}`) }));
         data.tasks.forEach((t) => add(t.dueDate, { key: `t${t._id}`, kind: "task", title: t.title, priority: t.priority, status: t.status, repeats: t.recurrence !== "none", onOpen: () => openTask(t._id) }));
         data.recurring.forEach((r) => add(r.dueDate, { key: `r${r.taskId}${r.dueDate}`, kind: "repeat", title: r.title, priority: r.priority, onOpen: () => openTask(r.taskId) }));
+        // A booking shows on every day it spans (a car out for two days is on both).
+        if (showBookings) (data.bookings || []).forEach((b) => {
+            const first = startOfDay(b.start);
+            for (let d = first, i = 0; d < toDate(b.end) && i < 31; d = addDays(d, 1), i += 1) {
+                const time = KEY(d) === KEY(b.start) ? formatDate(b.start, { hour: "numeric", minute: "2-digit" }) : "";
+                add(d, {
+                    key: `b${b._id}${KEY(d)}`, kind: "booking", pending: b.status === "pending",
+                    title: `${time ? `${time} ` : ""}${b.resource?.name || "Resource"}`,
+                    detail: `${b.bookedBy?.name || "Someone"} · ${formatDate(b.start, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} – ${formatDate(b.end, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}${b.status === "pending" ? " · awaiting approval" : ""} · ${b.purpose}`,
+                    onOpen: () => navigate("/bookings", { viewTransition: true }),
+                });
+            }
+        });
         return map;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [data]);
+    }, [data, showBookings]);
 
     const step = (dir) => setCursor((c) => (view === "month" ? addMonths(c, dir) : addDays(c, view === "week" ? 7 * dir : dir)));
     const goToday = () => { setCursor(startOfDay()); setSelectedDay(KEY(new Date())); };
@@ -111,6 +133,7 @@ const CalendarView = () => {
                         <span className="text-sm font-medium text-beam min-w-40 text-center num" aria-live="polite">{titleFor(view, cursor, days)}</span>
                         <button className="btn btn-sm px-2.5" aria-label={`Next ${view}`} onClick={() => step(1)}><LuChevronRight /></button>
                         <button className="btn btn-sm" onClick={goToday}>Today</button>
+                        <button className="btn btn-sm btn-primary" onClick={() => setBookingOpen(true)}><LuPlus /> Book</button>
                     </div>
                 </div>
 
@@ -118,6 +141,10 @@ const CalendarView = () => {
                     <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-signal" /> Task due</span>
                     <span className="flex items-center gap-1.5"><LuFlag /> Project deadline</span>
                     <span className="flex items-center gap-1.5"><LuRepeat /> Repeats (upcoming)</span>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" checked={showBookings} onChange={toggleBookings} className="accent-[#7fc7ff] cursor-pointer" />
+                        <LuCalendarCheck className="text-done" /> Bookings (dashed = awaiting approval)
+                    </label>
                 </p>
 
                 {view === "month" && (
@@ -180,6 +207,7 @@ const CalendarView = () => {
                     </div>
                 )}
             </div>
+            <BookingForm isOpen={bookingOpen} onClose={() => setBookingOpen(false)} day={selectedDay} onBooked={() => setReloadKey((k) => k + 1)} />
         </DashboardLayout>
     );
 };
@@ -188,12 +216,14 @@ const Chip = ({ item }) => (
     <div
         className={`flex items-center gap-1.5 text-[10px] px-1.5 py-0.5 rounded truncate ${
             item.kind === "project" ? "bg-ice/10 text-ice"
+                : item.kind === "booking" ? (item.pending ? "border border-dashed border-done/50 text-done" : "bg-done/12 text-done")
                 : item.kind === "repeat" ? "border border-dashed border-white/20 text-dusk"
                     : item.status === "Completed" ? "bg-done/10 text-done line-through" : "bg-white/6 text-mist"
         }`}
         title={item.title}
     >
         {item.kind === "project" ? <LuFlag className="shrink-0" />
+            : item.kind === "booking" ? <LuCalendarCheck className="shrink-0" />
             : item.kind === "repeat" ? <LuRepeat className="shrink-0" />
                 : <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${PRIORITY_DOT[item.priority] || "bg-mist"}`} />}
         <span className="truncate">{item.title}</span>
@@ -208,16 +238,17 @@ const DayList = ({ items, loading, compact }) => {
                 <li key={item.key}>
                     <button
                         type="button" onClick={item.onOpen}
-                        className={`w-full text-left panel-sunken rounded-lg hover:bg-white/6 transition-colors cursor-pointer ${compact ? "p-2" : "p-3"} ${item.kind === "repeat" ? "border border-dashed border-white/15" : ""}`}
+                        className={`w-full text-left panel-sunken rounded-lg hover:bg-white/6 transition-colors cursor-pointer ${compact ? "p-2" : "p-3"} ${item.kind === "repeat" ? "border border-dashed border-white/15" : item.kind === "booking" && item.pending ? "border border-dashed border-done/40" : ""}`}
                     >
                         <div className="flex items-start gap-2">
                             {item.kind === "project" ? <LuFlag className="mt-1 text-ice shrink-0" />
+                                : item.kind === "booking" ? <LuCalendarCheck className="mt-1 text-done shrink-0" />
                                 : item.kind === "repeat" ? <LuRepeat className="mt-1 text-dusk shrink-0" />
                                     : <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${PRIORITY_DOT[item.priority] || "bg-mist"}`} />}
                             <div className="min-w-0">
                                 <p className="text-[13px] font-medium text-beam truncate">{item.title}</p>
                                 <p className="text-[11px] text-dusk mt-0.5">
-                                    {item.kind === "project" ? "Project deadline" : item.kind === "repeat" ? "Repeats" : item.status}
+                                    {item.kind === "project" ? "Project deadline" : item.kind === "booking" ? item.detail : item.kind === "repeat" ? "Repeats" : item.status}
                                 </p>
                             </div>
                         </div>

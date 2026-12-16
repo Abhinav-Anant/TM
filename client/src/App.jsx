@@ -14,6 +14,8 @@ const ManageTasks = lazy(() => import('./pages/Admin/ManageTasks'));
 const CreateTask = lazy(() => import('./pages/Admin/CreateTask'));
 const ManageUsers = lazy(() => import('./pages/Admin/ManageUsers'));
 const ManageDepartments = lazy(() => import('./pages/Admin/ManageDepartments'));
+const ManageResources = lazy(() => import('./pages/Admin/ManageResources'));
+const Bookings = lazy(() => import('./pages/Bookings'));
 const UserDashboard = lazy(() => import('./pages/User/UserDashboard'));
 const MyTasks = lazy(() => import('./pages/User/MyTasks'));
 const ViewTaskDetails = lazy(() => import('./pages/User/ViewTaskDetails'));
@@ -52,6 +54,7 @@ const App = () => {
                   <Route path="/admin/departments" element={<ManageDepartments />} />
                   <Route path="/admin/performance" element={<TeamPerformance />} />
                   <Route path="/admin/security-log" element={<SecurityLog />} />
+                  <Route path="/admin/resources" element={<ManageResources />} />
                 </Route>
 
                 {/* Reports: admin = company, head = their department. The API refuses members. */}
@@ -80,6 +83,7 @@ const App = () => {
                 <Route element={<PrivateRoute />}>
                   <Route path="/user/task-details/:id" element={<ViewTaskDetails />} />
                   <Route path="/calendar" element={<CalendarView />} />
+                  <Route path="/bookings" element={<Bookings />} />
                   <Route path="/my-work" element={<MyWork />} />
                   <Route path="/board" element={<Board />} />
                   <Route path="/analytics" element={<Analytics />} />

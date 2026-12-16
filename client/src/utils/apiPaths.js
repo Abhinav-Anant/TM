@@ -57,6 +57,17 @@ export const API_PATHS = {
         COUNTS: "/api/messages/counts",                    // { pending, waiting }
         ACK: (id) => `/api/messages/${id}/ack`,            // { note }
     },
+    RESOURCES: {
+        BASE: "/api/resources",                            // GET (?all=1 admin) { resources, types }; POST admin
+        ONE: (id) => `/api/resources/${id}`,               // PUT / DELETE admin
+    },
+    BOOKINGS: {
+        BASE: "/api/bookings",                             // GET ?view=mine|approvals|upcoming or ?resource&start&end; POST { resource, start, end, purpose }
+        APPROVAL_COUNT: "/api/bookings/approval-count",    // { count }
+        APPROVE: (id) => `/api/bookings/${id}/approve`,    // { note }
+        REJECT: (id) => `/api/bookings/${id}/reject`,      // { note }
+        CANCEL: (id) => `/api/bookings/${id}/cancel`,      // { note }
+    },
     SEARCH: "/api/search",                                 // ?q= tasks, projects, people, departments
     CALENDAR: "/api/calendar",                             // ?start=&end= tasks, project deadlines, projected repeats
     SAVED_FILTERS: {

@@ -29,6 +29,11 @@ const EVENTS = {
     message:      { label: 'Message for you',      group: 'other',  defaults: on(true, true, false, true) },
     acknowledged: { label: 'Message acknowledged', group: 'other',  defaults: on(true, false, false, true) },
     ack_reminder: { label: 'Acknowledgement reminder', group: 'other', defaults: on(true, true, false, true) },
+    booking_request:   { label: 'Booking needs your approval', group: 'other', defaults: on(true, true, false, true) },
+    booking_approved:  { label: 'Booking approved',            group: 'other', defaults: on(true, true, false, true) },
+    booking_rejected:  { label: 'Booking rejected',            group: 'other', defaults: on(true, true, false, true) },
+    booking_cancelled: { label: 'Booking cancelled',           group: 'other', defaults: on(true, true, false, true) },
+    booking_reminder:  { label: 'Booking starts soon',         group: 'other', defaults: on(true, true, false, true) },
 };
 
 // Notification.type -> preference event, when the caller does not name one.
@@ -37,6 +42,8 @@ const TYPE_EVENT = {
     approved: 'approved', blocked: 'blocked', review: 'review', overdue: 'overdue',
     deadline: 'due_tomorrow', updated: 'updated', status: 'status', comment: 'comment', escalation: 'escalation',
     message: 'message', acknowledged: 'acknowledged', ack_reminder: 'ack_reminder',
+    booking_request: 'booking_request', booking_approved: 'booking_approved', booking_rejected: 'booking_rejected',
+    booking_cancelled: 'booking_cancelled', booking_reminder: 'booking_reminder',
 };
 
 const eventFor = (type, event) => (EVENTS[event] ? event : (TYPE_EVENT[type] || null));

@@ -4,6 +4,7 @@ const { scopeFor } = require('../utils/scope.js');
 const { projectScopeFor } = require('../utils/projectScope.js');
 const { occurrencesBetween } = require('../utils/recurrence.js');
 const { OPEN } = require('../utils/taskStatus.js');
+const Booking = require('../model/booking.model.js');
 
 const MAX_RANGE_DAYS = 62; // a month grid is 42 days; leave room, refuse "give me everything"
 const DAY = 24 * 60 * 60 * 1000;
@@ -15,6 +16,8 @@ const DAY = 24 * 60 * 60 * 1000;
  *   recurring - FUTURE occurrences of open recurring tasks. They do not exist as rows yet
  *               (the next copy is only created when the current one completes), so they are
  *               projected from the task's rule and flagged as such.
+ *   bookings  - every pending or approved resource booking overlapping the range (company-wide: everyone
+ *               sees who has the room, so nobody double-books by asking around)
  */
 const getCalendar = async (req, res) => {
     try {
@@ -30,7 +33,7 @@ const getCalendar = async (req, res) => {
         const scope = await scopeFor(req.user);
         const projectScope = projectScopeFor(req.user);
 
-        const [tasks, projects, recurring] = await Promise.all([
+        const [tasks, projects, recurring, bookings] = await Promise.all([
             Task.find({ ...scope, dueDate: { $gte: start, $lte: end } })
                 .sort({ dueDate: 1, _id: 1 }).limit(1000)
                 .select("title status priority category dueDate progress recurrence project").lean(),
@@ -38,6 +41,9 @@ const getCalendar = async (req, res) => {
                 .sort({ dueDate: 1 }).limit(200).select("name status dueDate").lean(),
             Task.find({ ...scope, status: OPEN, recurrence: { $ne: "none" }, dueDate: { $ne: null, $lte: end } })
                 .limit(300).select("title priority category dueDate recurrence").lean(),
+            Booking.find({ status: { $in: Booking.HOLDS_SLOT }, start: { $lte: end }, end: { $gte: start } })
+                .sort({ start: 1 }).limit(1000).select("resource bookedBy start end purpose status")
+                .populate("resource", "name type location").populate("bookedBy", "name").lean(),
         ]);
 
         const projected = recurring.flatMap((task) =>
@@ -46,7 +52,7 @@ const getCalendar = async (req, res) => {
                 recurrence: task.recurrence, dueDate,
             })));
 
-        res.json({ tasks, projects, recurring: projected });
+        res.json({ tasks, projects, recurring: projected, bookings });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }

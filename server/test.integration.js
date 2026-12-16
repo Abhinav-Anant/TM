@@ -297,6 +297,7 @@ const waitForServer = async () => {
             REMINDER_WINDOW_HOURS: "24",
             REMINDER_INTERVAL_MINUTES: "0.05", // 3s, so the scan is observable
             ACK_REMIND_HOURS: "0.002", // ~7s, so a reminder is observable but the quick ack above beats it
+            BOOKING_APPROVAL_HOURS: "0.004", // ~14s: requests decided at once beat it, an ignored one lapses
             SMTP_HOST: "127.0.0.1",
             SMTP_PORT: String(SMTP_PORT),
             SMTP_FROM: "tm@example.test",
@@ -1789,6 +1790,145 @@ const waitForServer = async () => {
             pass("Acknowledged messages", "task+lead scoped recipients, ack once by recipient only, sender told, pending/waiting, reminder once, history");
         }
 
+        // ---------- RESOURCE BOOKING: rooms, equipment, cars ----------
+        {
+            const rb_inbox = async (token, type) => (await call("GET", "/api/notifications?limit=100", { token })).body.notifications.filter((n) => n.type === type);
+            const rb_poll = async (probe, ms = 25000) => {
+                for (let waited = 0; waited < ms; waited += 250) {
+                    const hit = await probe();
+                    if (hit) return hit;
+                    await sleep(250);
+                }
+                return null;
+            };
+            const book = (token, resource, from, to, purpose = "Team sync") => call("POST", "/api/bookings", { token, body: { resource, start: hours(from), end: hours(to), purpose } });
+            const mineList = async (token) => (await call("GET", "/api/bookings?view=mine", { token })).body.bookings;
+
+            // The default room is there for everyone.
+            const rbList = await call("GET", "/api/resources", { token: R });
+            assert.strictEqual(rbList.status, 200, rbList.text);
+            const room = rbList.body.resources.find((r) => r.name === "Meeting Room");
+            assert.ok(room && room.active && !room.requiresApproval, "Meeting Room is created by default, no approval");
+
+            // Admin adds resources; approval needs an approver; names are unique; members can't manage.
+            const addRes = (token, body) => call("POST", "/api/resources", { token, body });
+            assert.strictEqual((await addRes(R, { name: "Projector" })).status, 403, "only admins add resources");
+            assert.strictEqual((await addRes(A, { name: "Projector", type: "Equipment", requiresApproval: true })).status, 400, "approval needs an approver");
+            assert.strictEqual((await addRes(A, { name: "meeting room" })).status, 409, "names are unique, any case");
+            assert.strictEqual((await addRes(A, { name: "Drone", type: "Spaceship" })).status, 400, "type must be known");
+            const projector = (await addRes(A, { name: "Projector", type: "Equipment", location: "IT store", requiresApproval: true, approver: crmHead._id })).body.resource;
+            assert.strictEqual(projector.approver.name, "Hera Head", "approver comes back with a name");
+            assert.strictEqual(String(projector.approver._id), String(crmHead._id));
+            const car = (await addRes(A, { name: "Company Car", type: "Vehicle", capacity: 5, requiresApproval: true, approver: crmHead._id })).body.resource;
+            assert.ok(car && car.capacity === 5);
+
+            // Rules on the span and purpose.
+            assert.strictEqual((await book(R, room._id, -2, -1)).status, 400, "no booking in the past");
+            assert.strictEqual((await book(R, room._id, 3, 2)).status, 400, "end after start");
+            assert.strictEqual((await book(R, room._id, 2, 3, "  ")).status, 400, "purpose required");
+            assert.strictEqual((await book(R, "nope", 2, 3)).status, 400, "resource required");
+
+            // No approval: confirmed at once. Overlap refused with who holds it; back to back is fine.
+            const rbFirst = await book(R, room._id, 2, 3);
+            assert.strictEqual(rbFirst.status, 201, rbFirst.text);
+            assert.strictEqual(rbFirst.body.booking.status, "approved");
+            const rbClash = await book(RV, room._id, 2.5, 3.5);
+            assert.strictEqual(rbClash.status, 409, "a resource can't be booked twice");
+            assert.match(rbClash.body.message, /Ravi Rep/, "the clash says who has it");
+            const rbNext = await book(RV, room._id, 3, 4);
+            assert.strictEqual(rbNext.status, 201, "back to back is not a clash");
+
+            // Two people clicking at the same moment: exactly one wins.
+            const rbRace = await Promise.all([book(R, room._id, 5, 6, "Race A"), book(RV, room._id, 5, 6, "Race B"), book(M, room._id, 5.5, 6.5, "Race C")]);
+            assert.deepStrictEqual(rbRace.map((r) => r.status).sort(), [201, 409, 409], "simultaneous requests for one slot: one wins");
+
+            // Needs approval: pending holds the slot, the approver is told, only they (or an admin) decide, once.
+            const rbReq = await book(R, projector._id, 26, 27, "Client demo");
+            assert.strictEqual(rbReq.status, 201, rbReq.text);
+            assert.strictEqual(rbReq.body.booking.status, "pending");
+            const rbReqId = rbReq.body.booking._id;
+            assert.strictEqual((await book(RV, projector._id, 26.5, 28)).status, 409, "a pending request holds its slot");
+            assert.ok(await rb_poll(async () => (await rb_inbox(CH, "booking_request")).some((n) => n.booking === rbReqId)), "approver is asked");
+            assert.strictEqual((await call("GET", "/api/bookings/approval-count", { token: CH })).body.count, 1);
+            assert.ok((await call("GET", "/api/bookings?view=approvals", { token: CH })).body.bookings.some((b) => b._id === rbReqId && b.canDecide));
+            assert.strictEqual((await call("GET", "/api/bookings?view=approvals", { token: RV })).body.bookings.length, 0, "not an approver: nothing to decide");
+            assert.strictEqual((await call("POST", `/api/bookings/${rbReqId}/approve`, { token: RV, body: {} })).status, 403, "others can't approve");
+            assert.strictEqual((await call("POST", `/api/bookings/${rbReqId}/approve`, { token: R, body: {} })).status, 403, "the booker can't approve their own");
+            const rbOk = await call("POST", `/api/bookings/${rbReqId}/approve`, { token: CH, body: { note: "Take the HDMI cable" } });
+            assert.strictEqual(rbOk.status, 200, rbOk.text);
+            assert.strictEqual(rbOk.body.booking.status, "approved");
+            assert.strictEqual((await call("POST", `/api/bookings/${rbReqId}/reject`, { token: A, body: {} })).status, 409, "decided only once");
+            assert.ok(await rb_poll(async () => (await rb_inbox(R, "booking_approved")).some((n) => n.booking === rbReqId && /HDMI/.test(n.message))), "booker told, with the note");
+
+            // Rejected frees the slot.
+            const rbCar = (await book(R, car._id, 30, 32, "Site visit")).body.booking;
+            assert.strictEqual((await call("POST", `/api/bookings/${rbCar._id}/reject`, { token: CH, body: { note: "Car is in service" } })).status, 200);
+            assert.ok(await rb_poll(async () => (await rb_inbox(R, "booking_rejected")).some((n) => n.booking === rbCar._id)), "booker told of a rejection");
+            const rbLapse = await book(RV, car._id, 30, 32, "Bank visit");
+            assert.strictEqual(rbLapse.status, 201, "a rejected request frees its slot");
+
+            // An admin (or the approver) booking it themselves needs nobody's OK.
+            const rbAdmin = await book(A, projector._id, 40, 41, "Board meeting");
+            assert.strictEqual(rbAdmin.body.booking.status, "approved", "admin bookings are confirmed at once");
+
+            // Not decided within BOOKING_APPROVAL_HOURS (~14s here): rejected automatically, booker told, slot free.
+            const lapsed = await rb_poll(async () => (await mineList(RV)).find((b) => b._id === rbLapse.body.booking._id && b.status === "rejected"));
+            assert.ok(lapsed && lapsed.autoRejected, "an undecided request is rejected automatically");
+            assert.ok(await rb_poll(async () => (await rb_inbox(RV, "booking_rejected")).some((n) => n.booking === lapsed._id && /not approved/i.test(n.title))), "and the booker is told");
+            assert.strictEqual((await call("POST", `/api/bookings/${lapsed._id}/approve`, { token: CH, body: {} })).status, 409, "too late to approve");
+
+            // Reminder before the start (default 30 min): once.
+            const rbSoon = (await book(R, room._id, 0.25, 0.75, "Stand-up")).body.booking;
+            assert.ok(await rb_poll(async () => (await rb_inbox(R, "booking_reminder")).some((n) => n.booking === rbSoon._id)), "reminded before it starts");
+            await sleep(4000);
+            assert.strictEqual((await rb_inbox(R, "booking_reminder")).filter((n) => n.booking === rbSoon._id).length, 1, "reminded once");
+
+            // Calendar shows pending + approved bookings to everyone, not cancelled ones.
+            const rbCal = async (token) => (await call("GET", `/api/calendar?start=${encodeURIComponent(hours(-1))}&end=${encodeURIComponent(hours(48))}`, { token })).body.bookings;
+            const calBefore = await rbCal(O);
+            assert.ok(calBefore.some((b) => b._id === rbFirst.body.booking._id && b.resource.name === "Meeting Room" && b.bookedBy.name === "Ravi Rep"), "everyone sees who booked what");
+            assert.ok(!calBefore.some((b) => b._id === rbCar._id), "rejected bookings are not on the calendar");
+
+            // Cancel: the booker or an admin; others can't. An admin cancelling someone's booking tells them.
+            assert.strictEqual((await call("POST", `/api/bookings/${rbFirst.body.booking._id}/cancel`, { token: RV, body: {} })).status, 403, "only the booker or an admin cancels");
+            assert.strictEqual((await call("POST", `/api/bookings/${rbFirst.body.booking._id}/cancel`, { token: R, body: {} })).status, 200);
+            assert.ok(!(await rbCal(O)).some((b) => b._id === rbFirst.body.booking._id), "cancelled leaves the calendar");
+            const rbFreed = await call("POST", "/api/bookings", { token: M, body: { resource: room._id, start: rbFirst.body.booking.start, end: rbFirst.body.booking.end, purpose: "Freed slot" } });
+            assert.strictEqual(rbFreed.status, 201, `a cancelled slot is free again: ${rbFreed.text}`);
+            assert.strictEqual((await call("POST", `/api/bookings/${rbNext.body.booking._id}/cancel`, { token: A, body: { note: "CEO visit" } })).status, 200);
+            assert.ok(await rb_poll(async () => (await rb_inbox(RV, "booking_cancelled")).some((n) => n.booking === rbNext.body.booking._id)), "the booker hears an admin cancelled it");
+
+            // Switching approval off confirms what was waiting.
+            const rbWait = (await book(R, car._id, 50, 52, "Airport run")).body.booking;
+            assert.strictEqual(rbWait.status, "pending");
+            assert.strictEqual((await call("PUT", `/api/resources/${car._id}`, { token: A, body: { requiresApproval: false } })).status, 200);
+            assert.strictEqual((await mineList(R)).find((b) => b._id === rbWait._id).status, "approved", "pending requests are confirmed when approval is switched off");
+            assert.strictEqual((await call("PUT", `/api/resources/${car._id}`, { token: A, body: { requiresApproval: true } })).status, 400, "switching it back on needs an approver");
+
+            // Utilisation report (admin / head), CSV too.
+            const istDay = (offsetDays) => new Date(Date.now() + 330 * 60000 + offsetDays * 864e5).toISOString().slice(0, 10);
+            const rbRep = await call("GET", `/api/reports/resources?from=${istDay(0)}&to=${istDay(3)}`, { token: A });
+            assert.strictEqual(rbRep.status, 200, rbRep.text);
+            const repRow = (name) => rbRep.body.rows.find((r) => r.name === name);
+            assert.ok(repRow("Projector").bookings >= 1 && repRow("Projector").hours >= 1, "confirmed hours counted");
+            assert.ok(repRow("Projector").utilisation >= 0);
+            assert.strictEqual(repRow("Company Car").autoRejected, 1, "requests not approved in time are counted");
+            assert.strictEqual(repRow("Company Car").rejected, 2);
+            assert.ok(repRow("Meeting Room").cancelled >= 2);
+            assert.strictEqual((await call("GET", `/api/reports/resources?format=csv&from=${istDay(0)}&to=${istDay(3)}`, { token: CH })).status, 200, "heads get it too, as CSV");
+            assert.strictEqual((await call("GET", "/api/reports/resources", { token: R })).status, 403, "members don't");
+
+            // Delete only what was never booked; deactivate the rest. A switched-off resource can't be booked.
+            assert.strictEqual((await call("DELETE", `/api/resources/${room._id}`, { token: A })).status, 409, "a resource with history can't be deleted");
+            const spare = (await addRes(A, { name: "Spare Laptop", type: "Equipment" })).body.resource;
+            assert.strictEqual((await call("DELETE", `/api/resources/${spare._id}`, { token: A })).status, 200);
+            assert.strictEqual((await call("PUT", `/api/resources/${projector._id}`, { token: A, body: { active: false } })).status, 200);
+            assert.ok(!(await call("GET", "/api/resources", { token: R })).body.resources.some((r) => r._id === projector._id), "switched off: hidden from bookers");
+            assert.ok((await call("GET", "/api/resources?all=1", { token: A })).body.resources.some((r) => r._id === projector._id), "still listed for the admin");
+            assert.strictEqual((await book(R, projector._id, 60, 61)).status, 400, "a switched-off resource can't be booked");
+            pass("Resource booking", "default room, admin resources + approver, no double booking (incl. race), approve/reject once, 24h auto-reject, reminder, cancel, calendar, utilisation report");
+        }
+
         // ---------- 5c. SIMPLE TASK MODEL: tags, subtasks, blocked-by, watchers, activity ----------
         const badPriority = await call("POST", "/api/tasks", { token: A, body: { title: "x", assignedTo: [member._id], priority: "Critical" } });
         assert.strictEqual(badPriority.status, 400, "unknown priority rejected");
@@ -2219,7 +2359,7 @@ const waitForServer = async () => {
         // preferences: the table, its defaults and its validation
         assert.strictEqual((await call("GET", "/api/notifications/preferences")).status, 401);
         const prefs0 = (await call("GET", "/api/notifications/preferences", { token: X })).body;
-        assert.strictEqual(prefs0.events.length, 17);
+        assert.strictEqual(prefs0.events.length, 22);
         const ev = (table, key) => table.events.find((e) => e.key === key);
         assert.deepStrictEqual([ev(prefs0, "assigned").whatsapp, ev(prefs0, "assigned").email, ev(prefs0, "mention").whatsapp, ev(prefs0, "overdue").email], [true, false, false, true], "spec defaults");
         assert.deepStrictEqual(prefs0.channels, { whatsapp: true, email: true, push: true });
