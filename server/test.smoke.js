@@ -548,3 +548,32 @@ e@x.com,Eve,short
     assert.deepStrictEqual(describe("POST", "auth/login?x=1"), { action: "signed in", target: undefined }, "query strings are ignored");
     assert.strictEqual(describe("POST", `widgets/${id}/spin`).action, "created widgets spin", "unknown routes still get a readable line");
 }
+
+// --- resource booking: clashes, span rules, utilisation maths ------------------------
+{
+    const { overlaps, parseSpan, clippedMs, officeHours, MAX_BOOKING_DAYS } = require("./utils/booking.js");
+    const t = (hhmm, d = "2026-12-17") => new Date(`${d}T${hhmm}:00+05:30`);
+    const span = (a, b) => ({ start: t(a), end: t(b) });
+    assert.ok(overlaps(span("10:00", "11:00"), span("10:30", "11:30")), "partial overlap clashes");
+    assert.ok(overlaps(span("10:00", "12:00"), span("10:30", "11:00")), "inside clashes");
+    assert.ok(overlaps(span("10:30", "11:00"), span("10:00", "12:00")), "around clashes");
+    assert.ok(!overlaps(span("10:00", "11:00"), span("11:00", "12:00")), "back to back is fine");
+    assert.ok(!overlaps(span("11:00", "12:00"), span("10:00", "11:00")), "back to back the other way is fine");
+
+    const now = t("09:00");
+    assert.ok(parseSpan({ start: t("10:00"), end: t("11:00") }, now).start, "a normal booking passes");
+    assert.ok(parseSpan({ start: t("08:57"), end: t("10:00") }, now).start, "a few minutes late is fine");
+    assert.match(parseSpan({ start: t("08:00"), end: t("10:00") }, now).error, /passed/);
+    assert.match(parseSpan({ start: t("11:00"), end: t("10:00") }, now).error, /after/);
+    assert.match(parseSpan({ start: t("11:00"), end: t("11:00") }, now).error, /after/);
+    assert.match(parseSpan({ start: "nope", end: t("11:00") }, now).error, /start/);
+    assert.match(parseSpan({}, now).error, /start/);
+    assert.match(parseSpan({ start: t("10:00"), end: new Date(t("10:00").getTime() + (MAX_BOOKING_DAYS + 1) * 864e5) }, now).error, /at most/);
+
+    const from = t("00:00", "2026-12-14"), to = new Date(t("00:00", "2026-12-21").getTime() - 1); // Mon 14 .. Sun 20 Dec
+    assert.strictEqual(clippedMs(t("10:00"), t("12:00"), from, to), 2 * 3600e3, "inside the range counts whole");
+    assert.strictEqual(clippedMs(t("22:00", "2026-12-13"), t("02:00", "2026-12-14"), from, to), 2 * 3600e3, "clipped at the start");
+    assert.strictEqual(clippedMs(t("10:00", "2026-12-22"), t("11:00", "2026-12-22"), from, to), 0, "outside counts nothing");
+    assert.strictEqual(officeHours(from, to, { hoursPerDay: 9, workDays: [1, 2, 3, 4, 5, 6] }), 54, "Mon-Sat x 9h");
+    assert.strictEqual(officeHours(from, to, { hoursPerDay: 8, workDays: [1, 2, 3, 4, 5] }), 40, "Mon-Fri x 8h");
+}

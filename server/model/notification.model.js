@@ -5,9 +5,11 @@ const notificationSchema = new mongoose.Schema({
     task: { type: mongoose.Schema.Types.ObjectId, ref: "Task" },
     // Set instead of `task` for alerts about a lead (acknowledged messages on a lead).
     lead: { type: mongoose.Schema.Types.ObjectId, ref: "Lead" },
+    // Set for resource-booking alerts; the bell opens the Bookings page.
+    booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking" },
     type: {
         type: String,
-        enum: ['assigned', 'reassigned', 'mention', 'updated', 'status', 'comment', 'deadline', 'overdue', 'review', 'approved', 'completed', 'blocked', 'escalation', 'message', 'acknowledged', 'ack_reminder'],
+        enum: ['assigned', 'reassigned', 'mention', 'updated', 'status', 'comment', 'deadline', 'overdue', 'review', 'approved', 'completed', 'blocked', 'escalation', 'message', 'acknowledged', 'ack_reminder', 'booking_request', 'booking_approved', 'booking_rejected', 'booking_cancelled', 'booking_reminder'],
         required: true,
     },
     // The preference key this was sent under (a 'deadline' is due_today or due_tomorrow).

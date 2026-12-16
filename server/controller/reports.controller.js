@@ -12,6 +12,9 @@ const { projectScopeFor } = require('../utils/projectScope.js');
 const { parseRange, dayBounds, DAY, IST_OFFSET, formatDate } = require('../utils/workTime.js');
 const { sendReport } = require('../utils/reportFormats.js');
 const { statsFor } = require('./project.controller.js');
+const Resource = require('../model/resource.model.js');
+const Booking = require('../model/booking.model.js');
+const { officeHours, clippedMs, HOUR } = require('../utils/booking.js');
 
 // Export Task Report as an Excel file
 const exportTasksReport = async (req, res) => {
@@ -400,7 +403,60 @@ const salesReport = async (user, range, today, query = {}) => {
     };
 };
 
-const REPORTS = { tasks: taskReport, employees: employeeReport, departments: departmentReport, projects: projectReport, sales: salesReport };
+/**
+ * Resource utilisation over the range: confirmed bookings and hours (clipped to the range), the share of
+ * office hours that is, and how requests went. Company-wide, so a head sees the same table as an admin.
+ */
+const resourceReport = async (user, range) => {
+    const resources = await Resource.find().sort({ active: -1, name: 1 }).lean();
+    const bookings = await Booking.find({ start: { $lte: range.to }, end: { $gte: range.from } })
+        .select("resource start end status autoRejected").lean();
+    const available = officeHours(range.from, range.to);
+    const rows = resources.map((r) => {
+        const mine = bookings.filter((b) => String(b.resource) === String(r._id));
+        const approved = mine.filter((b) => b.status === "approved");
+        const hours = Math.round(approved.reduce((n, b) => n + clippedMs(b.start, b.end, range.from, range.to), 0) / HOUR * 10) / 10;
+        return {
+            id: r._id,
+            name: r.name + (r.active ? "" : " (off)"),
+            type: r.type,
+            location: r.location || "",
+            bookings: approved.length,
+            hours,
+            utilisation: available ? Math.round((hours / available) * 100) : null,
+            pending: mine.filter((b) => b.status === "pending").length,
+            rejected: mine.filter((b) => b.status === "rejected").length,
+            autoRejected: mine.filter((b) => b.autoRejected).length,
+            cancelled: mine.filter((b) => b.status === "cancelled").length,
+        };
+    });
+    const sum = (key) => rows.reduce((n, r) => n + r[key], 0);
+    const totalHours = Math.round(sum("hours") * 10) / 10;
+    return {
+        title: "Resource utilisation",
+        note: `Utilisation = confirmed hours ÷ ${available} office hours in the period`,
+        columns: [
+            { key: "name", header: "Resource", width: 26 },
+            { key: "type", header: "Type", width: 12 },
+            { key: "location", header: "Location", width: 18 },
+            { key: "bookings", header: "Bookings", width: 10 },
+            { key: "hours", header: "Hours booked", width: 13 },
+            { key: "utilisation", header: "Utilisation %", width: 13 },
+            { key: "pending", header: "Pending", width: 9 },
+            { key: "rejected", header: "Rejected", width: 10 },
+            { key: "autoRejected", header: "Not approved in time", width: 20 },
+            { key: "cancelled", header: "Cancelled", width: 10 },
+        ],
+        rows,
+        totals: {
+            name: "Total", type: "", location: "", bookings: sum("bookings"), hours: totalHours,
+            utilisation: available && rows.length ? Math.round((totalHours / (available * rows.length)) * 100) : null,
+            pending: sum("pending"), rejected: sum("rejected"), autoRejected: sum("autoRejected"), cancelled: sum("cancelled"),
+        },
+    };
+};
+
+const REPORTS = { tasks: taskReport, employees: employeeReport, departments: departmentReport, projects: projectReport, sales: salesReport, resources: resourceReport };
 
 // GET /api/reports/:kind?from=&to=&tzOffset=&format=csv|xlsx   (admin / head; route-gated)
 const getReport = async (req, res) => {

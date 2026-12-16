@@ -40,6 +40,8 @@ const { auditTrail } = require('./utils/audit.js');
 const emailRoutes = require('./routes/email.route.js');
 const brandingRoutes = require('./routes/branding.route.js');
 const messageRoutes = require('./routes/message.route.js');
+const resourceRoutes = require('./routes/resource.route.js');
+const bookingRoutes = require('./routes/booking.route.js');
 
 const app = express();
 // Behind a local reverse proxy (nginx), take the client IP from X-Forwarded-For so the
@@ -96,6 +98,8 @@ app.use('/api/audit', auditRoutes);
 app.use('/api/email', emailRoutes);
 app.use('/api/branding', brandingRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/resources', resourceRoutes);
+app.use('/api/bookings', bookingRoutes);
 
 // Uploads are NOT served statically: /api/files/:id checks who is asking.
 
@@ -146,6 +150,7 @@ app.listen(PORT, async () => {
             { upsert: true }
         );
         await require("./controller/product.controller.js").ensureCatalogue();
+        await require("./controller/resource.controller.js").ensureResources();
         console.log(`Server is running on port ${PORT}`);
         console.log(`Email notifications: personal mailboxes on; company mailbox ${emailEnabled ? "set" : "not set (SMTP_HOST / SMTP_FROM)"}`);
         console.log(`WhatsApp notifications: ${whatsappEnabled ? "enabled" : "disabled (set BLASTUP_URL to enable)"}`);

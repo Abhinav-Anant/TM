@@ -6,6 +6,9 @@ const { departmentHeadsOf } = require('./scope.js');
 const { MINUTE: MS_PER_MINUTE, formatDate, istDayKey } = require('./workTime.js');
 const { acquireLock } = require('./jobs.js');
 const Message = require('../model/message.model.js');
+const Booking = require('../model/booking.model.js');
+const { envNumber } = require('./booking.js');
+const { formatDateTime } = require('./workTime.js');
 
 const MINUTE = 60 * 1000;
 const WINDOW_HOURS = Number(process.env.REMINDER_WINDOW_HOURS) || 24;
@@ -164,6 +167,63 @@ const scanAckReminders = async (now = new Date()) => {
     return sent;
 };
 
+/**
+ * Resource bookings, two jobs per scan, each claimed per booking so it happens once:
+ *   - a request still pending BOOKING_APPROVAL_HOURS (24) after it was made, or when its start time arrives,
+ *     is rejected automatically and the booker told;
+ *   - a confirmed booking gets one reminder BOOKING_REMIND_MINUTES (30) before it starts.
+ * Read at call time so the e2e suite can shorten them.
+ */
+const scanBookings = async (now = new Date()) => {
+    const approvalHours = envNumber("BOOKING_APPROVAL_HOURS", 24);
+    const remindMinutes = envNumber("BOOKING_REMIND_MINUTES", 30);
+    const lapsed = await Booking.find({
+        status: "pending",
+        $or: [{ createdAt: { $lte: new Date(now.getTime() - approvalHours * 60 * MINUTE) } }, { start: { $lte: now } }],
+    }).populate("resource", "name").limit(500);
+    let rejected = 0;
+    for (const booking of lapsed) {
+        const late = booking.start <= now ? "its start time arrived" : `${approvalHours} hours passed`;
+        const claim = await Booking.updateOne({ _id: booking._id, status: "pending" }, {
+            $set: { status: "rejected", autoRejected: true, decidedAt: now, decisionNote: `Not approved in time (${late})` },
+        });
+        if (claim.modifiedCount !== 1) continue;
+        const name = booking.resource?.name || "a resource";
+        await notify({
+            userIds: [booking.bookedBy],
+            type: "booking_rejected",
+            booking: booking._id,
+            title: `Booking not approved: ${name}`,
+            message: `Your request for ${name} ${formatDateTime(booking.start)} to ${formatDateTime(booking.end)} was not approved before ${late}, so it was rejected and the slot is free again.`,
+        });
+        rejected += 1;
+    }
+
+    const soon = await Booking.find({
+        status: "approved", reminderSentAt: null, end: { $gt: now },
+        start: { $lte: new Date(now.getTime() + remindMinutes * MINUTE) },
+    }).populate("resource", "name location").limit(500);
+    let reminded = 0;
+    for (const booking of soon) {
+        const claim = await Booking.updateOne({ _id: booking._id, reminderSentAt: null }, { $set: { reminderSentAt: now } });
+        if (claim.modifiedCount !== 1) continue;
+        // Already under way (booked on the spot): no point in a "starts soon" alert.
+        if (booking.start <= now) continue;
+        const name = booking.resource?.name || "your resource";
+        const where = booking.resource?.location ? ` (${booking.resource.location})` : "";
+        const minutes = Math.max(1, Math.round((booking.start - now) / MINUTE));
+        await notify({
+            userIds: [booking.bookedBy],
+            type: "booking_reminder",
+            booking: booking._id,
+            title: `Starts in ${minutes} min: ${name}`,
+            message: `Your booking of ${name}${where} starts at ${formatDateTime(booking.start)} and runs to ${formatDateTime(booking.end)}. Purpose: "${booking.purpose}".`,
+        });
+        reminded += 1;
+    }
+    return { rejected, reminded };
+};
+
 // Every instance ticks, but only the one that wins the shared lock scans. The scans also dedupe on their own
 // (notification lookup / per-task claim), so a missed or doubled tick can never double-send.
 const startReminders = () => {
@@ -175,6 +235,7 @@ const startReminders = () => {
             await scanEscalations();
             await scanReminders();
             await scanAckReminders();
+            await scanBookings();
         } catch (err) {
             console.error("Reminder scan failed:", err.message);
         }
@@ -186,4 +247,4 @@ const startReminders = () => {
     return timer;
 };
 
-module.exports = { startReminders, scanDeadlines, scanEscalations, scanReminders, scanAckReminders, dueEvent };
+module.exports = { startReminders, scanDeadlines, scanEscalations, scanReminders, scanAckReminders, scanBookings, dueEvent };
