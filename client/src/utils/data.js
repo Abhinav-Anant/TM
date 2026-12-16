@@ -2,7 +2,7 @@ import {
   LuLayoutDashboard, LuClipboardCheck, LuSquarePlus, LuLogOut, LuUsers,
   LuCalendarDays, LuChartColumnBig, LuBuilding2, LuSmartphone,
   LuTrendingUp, LuContact, LuFolderKanban, LuListTodo, LuColumns3, LuFileChartColumn,
-  LuActivity, LuShieldCheck,
+  LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes,
 } from 'react-icons/lu';
 
 export const SIDE_MENU_DATA = [
@@ -51,6 +51,12 @@ export const SIDE_MENU_DATA = [
     path: "/calendar",
   },
   {
+    id: "04k",
+    label: "Bookings",
+    icon: LuCalendarCheck,
+    path: "/bookings",
+  },
+  {
     id: "05r",
     label: "Reports",
     icon: LuFileChartColumn,
@@ -89,6 +95,12 @@ export const SIDE_MENU_DATA = [
     path: "/admin/departments"
   },
   {
+    id: "07r",
+    label: "Resources",
+    icon: LuBoxes,
+    path: "/admin/resources",
+  },
+  {
     id: "07p",
     label: "Team Performance",
     icon: LuActivity,
@@ -124,6 +136,7 @@ export const SIDE_MENU_HEAD_DATA = [
   { id: "03b", label: "My Work", icon: LuListTodo, path: "/my-work" },
   { id: "03c", label: "Board", icon: LuColumns3, path: "/board" },
   { id: "04", label: "Calendar", icon: LuCalendarDays, path: "/calendar" },
+  { id: "04k", label: "Bookings", icon: LuCalendarCheck, path: "/bookings" },
   { id: "05r", label: "Reports", icon: LuFileChartColumn, path: "/reports" },
   { id: "05", label: "Analytics", icon: LuChartColumnBig, path: "/analytics" },
   { id: "05a", label: "Sales", icon: LuTrendingUp, path: "/sales", module: "sales" },
@@ -170,6 +183,12 @@ export const SIDE_MENU_USER_DATA = [
     label: "Calendar",
     icon: LuCalendarDays,
     path: "/calendar",
+  },
+  {
+    id: "03k",
+    label: "Bookings",
+    icon: LuCalendarCheck,
+    path: "/bookings",
   },
   {
     id: "04",

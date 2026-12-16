@@ -16,6 +16,7 @@ const KINDS = [
   ['departments', 'Departments'],
   ['projects', 'Projects'],
   ['sales', 'Sales'],
+  ['resources', 'Resources'],
 ];
 
 const PRESETS = [
@@ -26,7 +27,7 @@ const PRESETS = [
   ['lastmonth', 'Last month'],
 ];
 
-const TEXT_COLUMNS = ['name', 'email', 'departments', 'department', 'status', 'manager', 'dueDate']; // the rest are numbers
+const TEXT_COLUMNS = ['name', 'email', 'departments', 'department', 'status', 'manager', 'dueDate', 'type', 'location']; // the rest are numbers
 /**
  * Where each report number leads: the tasks or leads it counts. Returns a URL, or nothing
  * for a number with no list behind it (rates, on-time, the "No department" bucket).
@@ -235,6 +236,7 @@ const Reports = () => {
               </section>
             ) : (
               <section className="panel p-5 mt-4">
+                {report.note && <p className="text-xs text-dusk mb-3">{report.note}</p>}
                 {report.rows.length === 0 ? (
                   <p className="text-sm text-dusk py-6 text-center">Nothing to report yet.</p>
                 ) : (

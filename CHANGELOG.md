@@ -2,6 +2,25 @@
 
 ## Unreleased — SOHO redesign
 
+### Resource booking (meeting rooms, equipment, vehicles)
+- Admins manage bookable things under **Resources**: name, type (Room, Equipment, Vehicle, Other), location, capacity,
+  notes, open for booking on/off, and **Bookings need approval** with the approver picked from a list of people.
+  A **Meeting Room** is created on first start.
+- Everyone books from **Bookings** or the **Book** button on the Calendar: resource, from/to (any length, up to 30 days),
+  purpose. The form lists what already holds that resource on those days and blocks an overlapping choice.
+- A resource can never be booked twice: the server checks for overlaps under a short per-resource lock, so two people
+  clicking at the same moment can't both win. A request awaiting approval holds its slot; back-to-back slots are fine.
+- Needs approval: the approver (or the admins, if the approver is deactivated) is alerted and approves or rejects with
+  an optional note; any admin can decide too. Admins and the approver themselves are confirmed at once. The booker
+  hears the result. Requests not decided within 24 hours (`BOOKING_APPROVAL_HOURS`), or still pending when their start
+  time comes, are rejected automatically and the booker told. Switching approval off confirms what was waiting.
+- One reminder to the booker about 30 minutes before the start (`BOOKING_REMIND_MINUTES`).
+- The booker or an admin can cancel; an admin cancelling someone's booking tells them.
+- Bookings show on the Calendar on every day they span (dashed = awaiting approval) with a show/hide switch.
+- **Reports → Resources**: per resource, confirmed bookings, hours, utilisation % of office hours (Mon-Sat, 9 h a day;
+  `BOOKING_WORK_DAYS`, `BOOKING_OFFICE_HOURS`), pending, rejected, not approved in time, cancelled. CSV / Excel too.
+- New endpoints under `/api/resources` and `/api/bookings`; five new notification events (each switchable per person).
+
 ### Acknowledged messages on tasks and leads
 - Anyone on a task or lead (member, head or admin) can send one person a **message** about it from the task or lead page,
   with **Ask them to acknowledge** on by default. Only people who can already open the task or lead can be messaged.

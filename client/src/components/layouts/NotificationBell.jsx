@@ -50,6 +50,7 @@ const NotificationBell = () => {
         const leadId = notification.lead?._id || notification.lead;
         if (taskId) navigate(`/user/task-details/${taskId}`, { viewTransition: true });
         else if (leadId) navigate(`/sales/leads/${leadId}`, { viewTransition: true });
+        else if (notification.booking) navigate('/bookings', { viewTransition: true });
     };
 
     return (

@@ -576,4 +576,10 @@ e@x.com,Eve,short
     assert.strictEqual(clippedMs(t("10:00", "2026-12-22"), t("11:00", "2026-12-22"), from, to), 0, "outside counts nothing");
     assert.strictEqual(officeHours(from, to, { hoursPerDay: 9, workDays: [1, 2, 3, 4, 5, 6] }), 54, "Mon-Sat x 9h");
     assert.strictEqual(officeHours(from, to, { hoursPerDay: 8, workDays: [1, 2, 3, 4, 5] }), 40, "Mon-Fri x 8h");
+    delete process.env.BOOKING_WORK_DAYS;
+    delete process.env.BOOKING_OFFICE_HOURS;
+    assert.strictEqual(officeHours(from, to), 54, "unset env: Mon-Sat x 9h (not Sundays only)");
+    process.env.BOOKING_WORK_DAYS = "1, 2,3,4,5";
+    assert.strictEqual(officeHours(from, to), 45, "env work days are read, spaces allowed");
+    delete process.env.BOOKING_WORK_DAYS;
 }

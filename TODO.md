@@ -35,3 +35,4 @@
 - [ ] Mobile: camera / photo / file pickers are written but were only tested in the browser build; try them on a phone
 - [ ] Attaching: PUT /api/tasks/:id (admin/head) still accepts any file URL; the new member endpoint checks ownership, the old path does not
 - [ ] Comment attachments (spec item 9), custom recurrence (spec item 21), admin Settings area (spec item 31)
+- [ ] Resource booking, later: recurring bookings, buffer time between bookings, backup approver, link a booking to a task/project, booking rules (hours, max length, how far ahead), mobile app screens and notification tap

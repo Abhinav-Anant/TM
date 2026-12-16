@@ -52,7 +52,8 @@ const officeHours = (from, to, { hoursPerDay = envNumber("BOOKING_OFFICE_HOURS",
 
 function workDaysFromEnv() {
     const raw = String(process.env.BOOKING_WORK_DAYS || "").trim();
-    const parsed = raw.split(",").map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+    // Skip blanks: Number("") is 0 (Sunday), which would turn an unset variable into "Sundays only".
+    const parsed = raw.split(",").map((d) => d.trim()).filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
     return parsed.length ? parsed : [1, 2, 3, 4, 5, 6];
 }
 
