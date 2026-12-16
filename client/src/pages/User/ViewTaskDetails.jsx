@@ -7,6 +7,7 @@ import { durationText, formatDate, isPastDay } from '../../utils/dates';
 import AvatarGroup from '../../components/layouts/AvatarGroup';
 import Progress from '../../components/layouts/Progress';
 import TaskComments from '../../components/TaskComments';
+import RecordMessages from '../../components/RecordMessages';
 import { categoryColor, statusChip, priorityChip, SETTABLE_STATUS_DATA } from '../../utils/data';
 import { TagChips, WaitingBanner, WatchButton, Subtasks, BlockedBy, ActivityTimeline, TimeTracker } from '../../components/TaskExtras';
 import { reminderLabel } from '../../utils/helper';
@@ -217,6 +218,8 @@ const ViewTaskDetails = () => {
               comments={task.comments || []}
               onChange={(comments) => setTask((prev) => ({ ...prev, comments }))}
             />
+
+            <RecordMessages kind="task" id={id} className="mt-8 pt-6 border-t border-white/8" />
           </div>
         </div>
 

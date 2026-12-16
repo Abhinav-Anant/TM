@@ -26,6 +26,9 @@ const EVENTS = {
     status:       { label: 'Status changed',       group: 'other', defaults: on(true, true, false, false) },
     comment:      { label: 'New comment',          group: 'other', defaults: on(true, true, false, false) },
     escalation:   { label: 'Escalations',          group: 'other', defaults: on(true, true, true, true) },
+    message:      { label: 'Message for you',      group: 'other',  defaults: on(true, true, false, true) },
+    acknowledged: { label: 'Message acknowledged', group: 'other',  defaults: on(true, false, false, true) },
+    ack_reminder: { label: 'Acknowledgement reminder', group: 'other', defaults: on(true, true, false, true) },
 };
 
 // Notification.type -> preference event, when the caller does not name one.
@@ -33,6 +36,7 @@ const TYPE_EVENT = {
     assigned: 'assigned', reassigned: 'reassigned', mention: 'mention', completed: 'completed',
     approved: 'approved', blocked: 'blocked', review: 'review', overdue: 'overdue',
     deadline: 'due_tomorrow', updated: 'updated', status: 'status', comment: 'comment', escalation: 'escalation',
+    message: 'message', acknowledged: 'acknowledged', ack_reminder: 'ack_reminder',
 };
 
 const eventFor = (type, event) => (EVENTS[event] ? event : (TYPE_EVENT[type] || null));

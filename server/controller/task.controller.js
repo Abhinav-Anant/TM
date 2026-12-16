@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Task = require('../model/task.model.js');
+const Message = require('../model/message.model.js');
 const User = require('../model/user.model.js');
 const { notify } = require('../utils/notify.js');
 const { scopeFor, canAccessTask, canAssignTo, canReview, departmentHeadsOf, departmentMemberIds, headedDepartmentIds } = require('../utils/scope.js');
@@ -1084,6 +1085,8 @@ const deleteTask = async (req, res) => {
         }
 
         await task.deleteOne();
+        // Its messages go with it: nobody can open the task any more, so a pending one could never be read in context.
+        await Message.deleteMany({ task: task._id });
         res.json({ message: "Task deleted successfully" });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });

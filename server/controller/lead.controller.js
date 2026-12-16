@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Lead = require('../model/lead.model.js');
 const { OPEN } = require('../utils/taskStatus.js');
 const Task = require('../model/task.model.js');
+const Message = require('../model/message.model.js');
 const { scopeFor, canAssignLeadTo, leadAssigneeFilter } = require('../utils/scope.js');
 const { normalizePhone } = require('../utils/phone.js');
 const { notify } = require('../utils/notify.js');
@@ -459,7 +460,9 @@ const deleteLead = async (req, res) => {
         const lead = await Lead.findByIdAndDelete(req.params.id);
         if (!lead) return res.status(404).json({ message: "Lead not found" });
 
-        // The follow-ups have no meaning without the lead they hang off.
+        // The follow-ups, and the messages on the lead or its follow-ups, have no meaning without it.
+        const followUps = await Task.find({ lead: lead._id }).distinct("_id");
+        await Message.deleteMany({ $or: [{ lead: lead._id }, { task: { $in: followUps } }] });
         await Task.deleteMany({ lead: lead._id });
         res.json({ message: "Lead deleted successfully" });
     } catch (error) {

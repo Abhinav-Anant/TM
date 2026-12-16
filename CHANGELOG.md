@@ -2,6 +2,16 @@
 
 ## Unreleased — SOHO redesign
 
+### Acknowledged messages on tasks and leads
+- Anyone on a task or lead (member, head or admin) can send one person a **message** about it from the task or lead page,
+  with **Ask them to acknowledge** on by default. Only people who can already open the task or lead can be messaged.
+- The recipient is alerted (in-app, WhatsApp, push) and sees it under **My Work → Acknowledgements** and a badge in the top
+  bar until they press **Acknowledge** (with an optional short reply). The sender is told when it is acknowledged.
+- Unacknowledged after 24 hours (`ACK_REMIND_HOURS`), the recipient is reminded once.
+- Every message, with who acknowledged it and when, stays on the task or lead for anyone who opens it later. Messages
+  cannot be edited or deleted; they go only with their task or lead.
+- New endpoints under `/api/messages` (thread, `recipients`, `pending`, `waiting`, `counts`, `:id/ack`).
+
 ### WhatsApp from everyone's own phone
 - Each employee links their own WhatsApp from **My Profile → Your WhatsApp**: a QR code on a computer, or WhatsApp's
   pairing code on the phone itself (also in the mobile app's Profile tab). TaskManager creates one gateway account per

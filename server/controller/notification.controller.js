@@ -18,7 +18,8 @@ const getNotifications = async (req, res) => {
             Notification.find(filter)
                 .sort({ createdAt: -1 })
                 .limit(limit)
-                .populate("task", "title status dueDate"),
+                .populate("task", "title status dueDate")
+                .populate("lead", "company stage"),
             Notification.countDocuments({ user: req.user._id, read: false }),
         ]);
 

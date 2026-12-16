@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { timeAgo } from '../../utils/dates';
 import {
     LuBell, LuCheckCheck, LuX, LuCircleAlert, LuClock,
-    LuMessageSquare, LuUserPlus, LuRefreshCw, LuCircleCheck, LuAtSign, LuBan, LuClipboardCheck, LuTriangleAlert,
+    LuMessageSquare, LuUserPlus, LuRefreshCw, LuCircleCheck, LuAtSign, LuBan, LuClipboardCheck, LuTriangleAlert, LuMail, LuMailCheck,
 } from 'react-icons/lu';
 import { NotificationContext } from '../../context/notificationContext';
 
@@ -21,6 +21,9 @@ const TYPE_STYLE = {
     completed: { icon: LuCircleCheck, color: 'text-done bg-done/10 border-done/25' },
     blocked: { icon: LuBan, color: 'text-alert bg-alert/10 border-alert/25' },
     escalation: { icon: LuTriangleAlert, color: 'text-alert bg-alert/10 border-alert/25' },
+    message: { icon: LuMail, color: 'text-ice bg-ice/10 border-ice/25' },
+    acknowledged: { icon: LuMailCheck, color: 'text-done bg-done/10 border-done/25' },
+    ack_reminder: { icon: LuMail, color: 'text-signal bg-signal/10 border-signal/25' },
 };
 
 const NotificationBell = () => {
@@ -44,7 +47,9 @@ const NotificationBell = () => {
         if (!notification.read) markAsRead(notification._id);
         panelRef.current?.hidePopover();
         const taskId = notification.task?._id || notification.task;
+        const leadId = notification.lead?._id || notification.lead;
         if (taskId) navigate(`/user/task-details/${taskId}`, { viewTransition: true });
+        else if (leadId) navigate(`/sales/leads/${leadId}`, { viewTransition: true });
     };
 
     return (

@@ -6,6 +6,7 @@ import { LuInbox, LuPlus } from 'react-icons/lu';
 import DashboardLayout from '../components/layouts/DashboardLayout';
 import TaskCard from '../components/Cards/TaskCard';
 import Pager from '../components/Pager';
+import AckInbox from '../components/AckInbox';
 import { UserContext } from '../context/userContext';
 import axiosInstance from '../utils/axiosInstance';
 import { API_PATHS } from '../utils/apiPaths';
@@ -81,6 +82,8 @@ const MyWork = () => {
         <h2 className="font-display text-2xl text-beam">My work</h2>
 
         <QuickAdd user={user} onAdded={load} />
+
+        <AckInbox />
 
         <div className="flex flex-wrap items-center justify-between gap-3 mt-5">
           <div className="max-w-full overflow-x-auto no-scrollbar">
