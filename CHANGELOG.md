@@ -23,7 +23,9 @@
 
 ### Acknowledged messages on tasks and leads
 - Anyone on a task or lead (member, head or admin) can send one person a **message** about it from the task or lead page,
-  with **Ask them to acknowledge** on by default. Only people who can already open the task or lead can be messaged.
+  with **Ask them to acknowledge** on by default. Anyone active can be messaged; someone who cannot open that task or lead
+  sees only the message and the record's name (no link, no access granted), under **My Work → Acknowledgements**, where
+  an **All messages** tab keeps every message sent to or by you.
 - The recipient is alerted (in-app, WhatsApp, push) and sees it under **My Work → Acknowledgements** and a badge in the top
   bar until they press **Acknowledge** (with an optional short reply). The sender is told when it is acknowledged.
 - Unacknowledged after 24 hours (`ACK_REMIND_HOURS`), the recipient is reminded once.

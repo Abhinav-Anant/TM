@@ -36,21 +36,40 @@ const mayOpenLead = async (user, leadId) => {
     return Lead.findOne({ _id: leadId, ...await scopeFor(user, "owner") }).select("company owner");
 };
 
-/** Everyone, other than `user`, who can open the record: the only people a message on it may go to. */
-const recipientsFor = async (user, { record, kind }) => {
-    const anchor = kind === "task" ? (record.assignedTo || []) : [record.owner];
-    const admins = await User.find({ role: "admin" }).select("_id").lean();
-    const ids = [...new Set([...anchor, ...await departmentHeadsOf(anchor), ...admins.map((a) => a._id)].map(idStr))]
-        .filter((id) => id !== idStr(user._id));
-    const people = await User.find({ _id: { $in: ids }, active: { $ne: false } })
-        .select("name role memberships profileImageUrl").sort({ name: 1 });
-
-    const allowed = [];
-    for (const person of people) {
-        const ok = kind === "task" ? await canAccessTask(person, record) : Boolean(await mayOpenLead(person, record._id));
-        if (ok) allowed.push({ _id: person._id, name: person.name, role: person.role, profileImageUrl: person.profileImageUrl });
+/** May `person` open the record a message hangs off? Decides whether they get a link to it or only the message. */
+const canOpenRecord = async (person, { task, lead }) => {
+    if (task) {
+        const record = task.assignedTo ? task : await Task.findById(task._id || task).select("assignedTo");
+        return Boolean(record) && canAccessTask(person, record);
     }
-    return allowed;
+    if (lead) return Boolean(await mayOpenLead(person, lead._id || lead));
+    return false;
+};
+
+/**
+ * Everyone active, other than `user`, who can be messaged about the record. Anyone may be messaged;
+ * `canOpen` says whether they can also open the record. Those who cannot see only the message itself
+ * (with the task's title or the lead's company), never the record or its other messages.
+ */
+const recipientsFor = async (user, { record, kind }) => {
+    const people = await User.find({ _id: { $ne: user._id }, active: { $ne: false } })
+        .select("name role memberships profileImageUrl").sort({ name: 1 });
+    return Promise.all(people.map(async (person) => ({
+        _id: person._id, name: person.name, role: person.role, profileImageUrl: person.profileImageUrl,
+        canOpen: kind === "task" ? await canAccessTask(person, record) : Boolean(await mayOpenLead(person, record._id)),
+    })));
+};
+
+/** Adds `canOpen` (may the caller open the message's task / lead?) to each message, for links. */
+const withAccess = async (user, messages) => Promise.all(messages.map(async (message) => ({
+    ...message.toObject(),
+    canOpen: await canOpenRecord(user, { task: message.task?._id, lead: message.lead?._id }),
+})));
+
+/** The record refs a notification to `person` may carry: none if they cannot open it (the link would only 403). */
+const refsFor = async (person, message) => {
+    if (!await canOpenRecord(person, { task: message.task, lead: message.lead })) return {};
+    return message.task ? { task: message.task._id || message.task } : message.lead ? { lead: message.lead._id || message.lead } : {};
 };
 
 const populateAll = (query) => query
@@ -102,10 +121,8 @@ const sendMessage = async (req, res) => {
         if (!mongoose.isValidObjectId(to) || idStr(to) === idStr(req.user._id)) {
             return res.status(400).json({ message: "Choose someone else to send this to" });
         }
-        const allowed = await recipientsFor(req.user, found);
-        if (!allowed.some((p) => idStr(p._id) === idStr(to))) {
-            return res.status(400).json({ message: "That person cannot open this record, so it cannot be messaged to them" });
-        }
+        const recipient = await User.findOne({ _id: to, active: { $ne: false } }).select("role memberships");
+        if (!recipient) return res.status(400).json({ message: "Choose an active person to send this to" });
 
         const requireAck = req.body.requireAck !== false;
         const created = await Message.create({
@@ -116,7 +133,7 @@ const sendMessage = async (req, res) => {
             userIds: [to],
             actor: req.user,
             type: "message",
-            ...recordRef(found.kind, found.record),
+            ...await refsFor(recipient, created),
             title: requireAck
                 ? `${req.user.name} needs your acknowledgement ${aboutLine(found.record, found.kind)}`
                 : `Message from ${req.user.name} ${aboutLine(found.record, found.kind)}`,
@@ -133,7 +150,7 @@ const sendMessage = async (req, res) => {
 const listPending = async (req, res) => {
     try {
         const messages = await populateAll(Message.find({ to: req.user._id, requireAck: true, ackAt: null }).sort({ createdAt: 1 }));
-        res.json({ messages });
+        res.json({ messages: await withAccess(req.user, messages) });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -143,7 +160,20 @@ const listPending = async (req, res) => {
 const listWaiting = async (req, res) => {
     try {
         const messages = await populateAll(Message.find({ from: req.user._id, requireAck: true, ackAt: null }).sort({ createdAt: 1 }));
-        res.json({ messages });
+        res.json({ messages: await withAccess(req.user, messages) });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+// GET /api/messages/mine?limit= - the latest messages sent to or by me, on any record. The only place someone
+// who cannot open a record finds a message about it again once it no longer needs their acknowledgement.
+const listMine = async (req, res) => {
+    try {
+        const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+        const messages = await populateAll(Message.find({ $or: [{ to: req.user._id }, { from: req.user._id }] })
+            .sort({ createdAt: -1 }).limit(limit));
+        res.json({ messages: await withAccess(req.user, messages) });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -188,20 +218,20 @@ const acknowledge = async (req, res) => {
 
         const populated = await populateAll(Message.findById(updated._id));
         const where = populated.task ? `on task "${populated.task.title}"` : populated.lead ? `on lead ${populated.lead.company}` : "";
+        const sender = await User.findById(updated.from).select("role memberships");
         await notify({
             userIds: [updated.from],
             actor: req.user,
             type: "acknowledged",
-            ...(populated.task ? { task: populated.task._id } : {}),
-            ...(populated.lead ? { lead: populated.lead._id } : {}),
+            ...(sender ? await refsFor(sender, populated) : {}),
             title: `${req.user.name} acknowledged your message ${where}`.trim(),
             message: note ? `${req.user.name}: ${note}` : `"${updated.text.slice(0, 200)}"`,
         });
 
-        res.json({ message: populated });
+        res.json({ message: (await withAccess(req.user, [populated]))[0] });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
 };
 
-module.exports = { listThread, listRecipients, sendMessage, listPending, listWaiting, counts, acknowledge };
+module.exports = { listThread, listRecipients, sendMessage, listPending, listWaiting, listMine, counts, acknowledge, refsFor };
