@@ -5,6 +5,7 @@ const { notify } = require('./notify.js');
 const { departmentHeadsOf } = require('./scope.js');
 const { MINUTE: MS_PER_MINUTE, formatDate, istDayKey } = require('./workTime.js');
 const { acquireLock } = require('./jobs.js');
+const Message = require('../model/message.model.js');
 
 const MINUTE = 60 * 1000;
 const WINDOW_HOURS = Number(process.env.REMINDER_WINDOW_HOURS) || 24;
@@ -131,6 +132,38 @@ const scanReminders = async (now = new Date()) => {
     return sent;
 };
 
+// How long a message may wait for its acknowledgement before the recipient is nudged, once.
+const ACK_REMIND_HOURS = (() => {
+    const parsed = Number(process.env.ACK_REMIND_HOURS);
+    return Number.isFinite(parsed) && parsed >= 0 && String(process.env.ACK_REMIND_HOURS ?? "").trim() !== "" ? parsed : 24;
+})();
+
+/** Nudge recipients of messages still unacknowledged after ACK_REMIND_HOURS. One reminder per message. */
+const scanAckReminders = async (now = new Date()) => {
+    const cutoff = new Date(now.getTime() - ACK_REMIND_HOURS * 60 * MINUTE);
+    const due = await Message.find({ requireAck: true, ackAt: null, remindedAt: null, createdAt: { $lte: cutoff } })
+        .populate("from", "name").populate("task", "title").populate("lead", "company")
+        .limit(500);
+    let sent = 0;
+    for (const message of due) {
+        // Claim first, so two instances (or a slow tick) can never both remind.
+        const claim = await Message.updateOne({ _id: message._id, remindedAt: null }, { $set: { remindedAt: now } });
+        if (claim.modifiedCount !== 1) continue;
+        // The record may have been deleted under it; the message still stands on its own.
+        const where = message.task ? ` on task "${message.task.title}"` : message.lead ? ` on lead ${message.lead.company}` : "";
+        await notify({
+            userIds: [message.to],
+            type: "ack_reminder",
+            ...(message.task ? { task: message.task._id } : {}),
+            ...(message.lead ? { lead: message.lead._id } : {}),
+            title: `Still waiting: ${message.from?.name || "a colleague"} asked you to acknowledge a message${where}`,
+            message: `"${message.text.slice(0, 300)}"`,
+        });
+        sent += 1;
+    }
+    return sent;
+};
+
 // Every instance ticks, but only the one that wins the shared lock scans. The scans also dedupe on their own
 // (notification lookup / per-task claim), so a missed or doubled tick can never double-send.
 const startReminders = () => {
@@ -141,6 +174,7 @@ const startReminders = () => {
             await scanDeadlines();
             await scanEscalations();
             await scanReminders();
+            await scanAckReminders();
         } catch (err) {
             console.error("Reminder scan failed:", err.message);
         }
@@ -152,4 +186,4 @@ const startReminders = () => {
     return timer;
 };
 
-module.exports = { startReminders, scanDeadlines, scanEscalations, scanReminders, dueEvent };
+module.exports = { startReminders, scanDeadlines, scanEscalations, scanReminders, scanAckReminders, dueEvent };

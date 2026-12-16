@@ -39,6 +39,7 @@ const auditRoutes = require('./routes/audit.route.js');
 const { auditTrail } = require('./utils/audit.js');
 const emailRoutes = require('./routes/email.route.js');
 const brandingRoutes = require('./routes/branding.route.js');
+const messageRoutes = require('./routes/message.route.js');
 
 const app = express();
 // Behind a local reverse proxy (nginx), take the client IP from X-Forwarded-For so the
@@ -94,6 +95,7 @@ app.use('/api/products', productRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/email', emailRoutes);
 app.use('/api/branding', brandingRoutes);
+app.use('/api/messages', messageRoutes);
 
 // Uploads are NOT served statically: /api/files/:id checks who is asking.
 

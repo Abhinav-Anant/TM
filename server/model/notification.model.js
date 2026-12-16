@@ -3,9 +3,11 @@ const mongoose = require('mongoose');
 const notificationSchema = new mongoose.Schema({
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     task: { type: mongoose.Schema.Types.ObjectId, ref: "Task" },
+    // Set instead of `task` for alerts about a lead (acknowledged messages on a lead).
+    lead: { type: mongoose.Schema.Types.ObjectId, ref: "Lead" },
     type: {
         type: String,
-        enum: ['assigned', 'reassigned', 'mention', 'updated', 'status', 'comment', 'deadline', 'overdue', 'review', 'approved', 'completed', 'blocked', 'escalation'],
+        enum: ['assigned', 'reassigned', 'mention', 'updated', 'status', 'comment', 'deadline', 'overdue', 'review', 'approved', 'completed', 'blocked', 'escalation', 'message', 'acknowledged', 'ack_reminder'],
         required: true,
     },
     // The preference key this was sent under (a 'deadline' is due_today or due_tomorrow).

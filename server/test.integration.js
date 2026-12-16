@@ -296,6 +296,7 @@ const waitForServer = async () => {
             WHATSAPP_SEND_GAP_MS: "0", // pacing is a gateway concern; keep the suite quick
             REMINDER_WINDOW_HOURS: "24",
             REMINDER_INTERVAL_MINUTES: "0.05", // 3s, so the scan is observable
+            ACK_REMIND_HOURS: "0.002", // ~7s, so a reminder is observable but the quick ack above beats it
             SMTP_HOST: "127.0.0.1",
             SMTP_PORT: String(SMTP_PORT),
             SMTP_FROM: "tm@example.test",
@@ -1697,6 +1698,97 @@ const waitForServer = async () => {
         assert.strictEqual((await call("DELETE", "/api/leads/not-an-id", { token: A })).status, 404, "a malformed id is a 404, not a 500");
         pass("Lead admin actions", "admin edits (history, 400 on bad fields), reassigns (tasks move, owner told, never to a deactivated person), deletes with follow-ups");
 
+        // ---------- ACKNOWLEDGED MESSAGES on tasks and leads ----------
+        {
+            const am_inbox = async (token) => (await call("GET", "/api/notifications?limit=100", { token })).body.notifications;
+            const am_poll = async (probe, ms = 15000) => {
+                for (let waited = 0; waited < ms; waited += 250) {
+                    const hit = await probe();
+                    if (hit) return hit;
+                    await sleep(250);
+                }
+                return null;
+            };
+            // A task the head gives the rep: rep, the head and admins can open it; the rival (same dept, plain member) cannot.
+            const amTask = (await call("POST", "/api/tasks", { token: CH, body: { title: "Router install", assignedTo: [rep._id], dueDate: day(3) } })).body.task;
+
+            const amPeople = await call("GET", `/api/messages/recipients?task=${amTask._id}`, { token: CH });
+            assert.strictEqual(amPeople.status, 200, amPeople.text);
+            const amIds = amPeople.body.people.map((p) => String(p._id));
+            assert.ok(amIds.includes(String(rep._id)) && amIds.includes(String(admin._id)), "assignee and admins can be messaged");
+            assert.ok(!amIds.includes(String(rival._id)), "someone who cannot open the task is not offered");
+            assert.ok(!amIds.includes(String(crmHead._id)), "the sender is not offered to themself");
+
+            const send = (token, body) => call("POST", "/api/messages", { token, body });
+            assert.strictEqual((await send(CH, { task: amTask._id, to: rival._id, text: "hi" })).status, 400, "cannot message someone outside the task");
+            assert.strictEqual((await send(RV, { task: amTask._id, to: rep._id, text: "hi" })).status, 403, "cannot message on a task you cannot open");
+            assert.strictEqual((await send(CH, { task: amTask._id, to: rep._id, text: "   " })).status, 400, "text required");
+            assert.strictEqual((await send(CH, { to: rep._id, text: "hi" })).status, 400, "a task or a lead is required");
+            assert.strictEqual((await send(CH, { task: amTask._id, lead: amTask._id, to: rep._id, text: "hi" })).status, 400, "not both");
+            assert.strictEqual((await send(CH, { task: amTask._id, to: crmHead._id, text: "hi" })).status, 400, "not to yourself");
+
+            const sent = await send(CH, { task: amTask._id, to: rep._id, text: "Please carry the spare SFP module" });
+            assert.strictEqual(sent.status, 201, sent.text);
+            assert.strictEqual(sent.body.message.requireAck, true, "acknowledgement is on by default");
+            const fyi = await send(CH, { task: amTask._id, to: rep._id, text: "FYI customer opens at 10", requireAck: false });
+            assert.strictEqual(fyi.status, 201);
+
+            const pending = (await call("GET", "/api/messages/pending", { token: R })).body.messages;
+            assert.deepStrictEqual(pending.map((m) => m._id), [sent.body.message._id], "only the message that needs an ack is pending");
+            assert.strictEqual(pending[0].task.title, "Router install", "pending items name their task");
+            assert.deepStrictEqual((await call("GET", "/api/messages/counts", { token: R })).body.pending, 1);
+            assert.strictEqual((await call("GET", "/api/messages/waiting", { token: CH })).body.messages.length, 1, "the sender sees it waiting");
+            assert.ok((await am_inbox(R)).some((n) => n.type === "message" && String(n.task?._id || n.task) === String(amTask._id)), "recipient notified");
+
+            // The thread is on the task for anyone who can open it, and nobody else.
+            const thread = await call("GET", `/api/messages?task=${amTask._id}`, { token: A });
+            assert.strictEqual(thread.status, 200);
+            assert.deepStrictEqual(thread.body.messages.map((m) => m.text), ["Please carry the spare SFP module", "FYI customer opens at 10"], "oldest first");
+            assert.strictEqual(thread.body.messages[0].from.name, "Hera Head");
+            assert.strictEqual((await call("GET", `/api/messages?task=${amTask._id}`, { token: RV })).status, 403, "outsiders cannot read it");
+
+            // Only the recipient acknowledges, once.
+            const msgId = sent.body.message._id;
+            assert.strictEqual((await call("POST", `/api/messages/${msgId}/ack`, { token: A, body: {} })).status, 403, "an admin cannot ack for someone");
+            assert.strictEqual((await call("POST", `/api/messages/${fyi.body.message._id}/ack`, { token: R, body: {} })).status, 400, "an FYI needs no ack");
+            const acked = await call("POST", `/api/messages/${msgId}/ack`, { token: R, body: { note: "Packed it" } });
+            assert.strictEqual(acked.status, 200, acked.text);
+            assert.ok(acked.body.message.ackAt, "ack time recorded");
+            assert.strictEqual(acked.body.message.ackNote, "Packed it");
+            assert.strictEqual((await call("POST", `/api/messages/${msgId}/ack`, { token: R, body: {} })).status, 409, "no second ack");
+            assert.strictEqual((await call("GET", "/api/messages/pending", { token: R })).body.messages.length, 0, "pending clears");
+            assert.strictEqual((await call("GET", "/api/messages/waiting", { token: CH })).body.messages.length, 0, "waiting clears");
+            const ackNotes = (await am_inbox(CH)).filter((n) => n.type === "acknowledged");
+            assert.strictEqual(ackNotes.length, 1, "sender told exactly once");
+            assert.ok(ackNotes[0].title.includes("Ravi Rep"), ackNotes[0].title);
+            const after = (await call("GET", `/api/messages?task=${amTask._id}`, { token: CH })).body.messages[0];
+            assert.ok(after.ackAt && after.ackNote === "Packed it", "the history shows the acknowledgement");
+
+            // Leads: rep messages their head about their own lead; the notification deep-links to the lead.
+            const amLead = (await mkLead(R, { company: "Msg Corp" })).body.lead;
+            const leadPeople = (await call("GET", `/api/messages/recipients?lead=${amLead._id}`, { token: R })).body.people.map((p) => String(p._id));
+            assert.ok(leadPeople.includes(String(crmHead._id)) && !leadPeople.includes(String(rival._id)), "lead recipients follow lead scope");
+            const lm = await send(R, { lead: amLead._id, to: crmHead._id, text: "Need approval for 10% discount" });
+            assert.strictEqual(lm.status, 201, lm.text);
+            assert.strictEqual((await call("GET", `/api/messages?lead=${amLead._id}`, { token: RV })).status, 404, "rival cannot read another rep's lead thread (404, like the lead itself)");
+            const leadNote = (await am_inbox(CH)).find((n) => n.type === "message" && n.lead);
+            assert.ok(leadNote && String(leadNote.lead._id || leadNote.lead) === String(amLead._id), "lead notifications carry the lead");
+            const headPending = (await call("GET", "/api/messages/pending", { token: CH })).body.messages;
+            assert.strictEqual(headPending[0].lead.company, "Msg Corp", "pending items name their lead");
+
+            // Unacknowledged for longer than ACK_REMIND_HOURS (~7s here): one reminder, never two.
+            const reminded = await am_poll(async () => (await am_inbox(CH)).filter((n) => n.type === "ack_reminder").length >= 1);
+            assert.ok(reminded, "the recipient is reminded");
+            await sleep(4000);
+            assert.strictEqual((await am_inbox(CH)).filter((n) => n.type === "ack_reminder").length, 1, "reminded only once");
+            assert.strictEqual((await am_inbox(R)).filter((n) => n.type === "ack_reminder").length, 0, "acked and FYI messages are never reminded");
+
+            // Deleting the lead takes its messages with it.
+            assert.strictEqual((await call("DELETE", `/api/leads/${amLead._id}`, { token: A })).status, 200);
+            assert.strictEqual((await call("GET", "/api/messages/pending", { token: CH })).body.messages.length, 0, "no dangling pending items");
+            pass("Acknowledged messages", "task+lead scoped recipients, ack once by recipient only, sender told, pending/waiting, reminder once, history");
+        }
+
         // ---------- 5c. SIMPLE TASK MODEL: tags, subtasks, blocked-by, watchers, activity ----------
         const badPriority = await call("POST", "/api/tasks", { token: A, body: { title: "x", assignedTo: [member._id], priority: "Critical" } });
         assert.strictEqual(badPriority.status, 400, "unknown priority rejected");
@@ -2127,7 +2219,7 @@ const waitForServer = async () => {
         // preferences: the table, its defaults and its validation
         assert.strictEqual((await call("GET", "/api/notifications/preferences")).status, 401);
         const prefs0 = (await call("GET", "/api/notifications/preferences", { token: X })).body;
-        assert.strictEqual(prefs0.events.length, 14);
+        assert.strictEqual(prefs0.events.length, 17);
         const ev = (table, key) => table.events.find((e) => e.key === key);
         assert.deepStrictEqual([ev(prefs0, "assigned").whatsapp, ev(prefs0, "assigned").email, ev(prefs0, "mention").whatsapp, ev(prefs0, "overdue").email], [true, false, false, true], "spec defaults");
         assert.deepStrictEqual(prefs0.channels, { whatsapp: true, email: true, push: true });
