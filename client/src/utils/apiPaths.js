@@ -54,6 +54,7 @@ export const API_PATHS = {
         RECIPIENTS: "/api/messages/recipients",            // ?task= | ?lead= - who can be messaged on it
         PENDING: "/api/messages/pending",                  // sent to me, waiting for my acknowledgement
         WAITING: "/api/messages/waiting",                  // sent by me, not yet acknowledged
+        MINE: "/api/messages/mine",                        // latest sent to or by me, on any record
         COUNTS: "/api/messages/counts",                    // { pending, waiting }
         ACK: (id) => `/api/messages/${id}/ack`,            // { note }
     },

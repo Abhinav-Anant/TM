@@ -1717,11 +1717,26 @@ const waitForServer = async () => {
             assert.strictEqual(amPeople.status, 200, amPeople.text);
             const amIds = amPeople.body.people.map((p) => String(p._id));
             assert.ok(amIds.includes(String(rep._id)) && amIds.includes(String(admin._id)), "assignee and admins can be messaged");
-            assert.ok(!amIds.includes(String(rival._id)), "someone who cannot open the task is not offered");
+            const amRival = amPeople.body.people.find((p) => String(p._id) === String(rival._id));
+            assert.ok(amRival && amRival.canOpen === false, "everyone active is offered, flagged when they cannot open the task");
+            assert.strictEqual(amPeople.body.people.find((p) => String(p._id) === String(rep._id)).canOpen, true);
             assert.ok(!amIds.includes(String(crmHead._id)), "the sender is not offered to themself");
 
             const send = (token, body) => call("POST", "/api/messages", { token, body });
-            assert.strictEqual((await send(CH, { task: amTask._id, to: rival._id, text: "hi" })).status, 400, "cannot message someone outside the task");
+            // Someone outside the task can be messaged: they get the message, never the task.
+            const outsideMsg = await send(CH, { task: amTask._id, to: rival._id, text: "Can you cover the site visit?" });
+            assert.strictEqual(outsideMsg.status, 201, outsideMsg.text);
+            const rivalPending = (await call("GET", "/api/messages/pending", { token: RV })).body.messages;
+            assert.strictEqual(rivalPending.length, 1);
+            assert.strictEqual(rivalPending[0].canOpen, false, "flagged so the client shows no link");
+            assert.strictEqual(rivalPending[0].task.title, "Router install", "they still see which task it is about");
+            const rivalNote = (await am_inbox(RV)).find((n) => n.type === "message");
+            assert.ok(rivalNote && !rivalNote.task && !rivalNote.lead, "their alert carries no link they could not open");
+            assert.strictEqual((await call("GET", `/api/messages?task=${amTask._id}`, { token: RV })).status, 403, "messaging them did not open the task");
+            assert.strictEqual((await call("GET", `/api/tasks/${amTask._id}`, { token: RV })).status, 403, "nor the task itself");
+            assert.strictEqual((await call("POST", `/api/messages/${outsideMsg.body.message._id}/ack`, { token: RV, body: { note: "Yes" } })).status, 200, "they can acknowledge it");
+            assert.ok((await call("GET", "/api/messages/mine", { token: RV })).body.messages.some((m) => m._id === outsideMsg.body.message._id), "and find it again later");
+            assert.strictEqual((await send(CH, { task: amTask._id, to: "64b000000000000000000000", text: "hi" })).status, 400, "unknown person");
             assert.strictEqual((await send(RV, { task: amTask._id, to: rep._id, text: "hi" })).status, 403, "cannot message on a task you cannot open");
             assert.strictEqual((await send(CH, { task: amTask._id, to: rep._id, text: "   " })).status, 400, "text required");
             assert.strictEqual((await send(CH, { to: rep._id, text: "hi" })).status, 400, "a task or a lead is required");
@@ -1744,8 +1759,8 @@ const waitForServer = async () => {
             // The thread is on the task for anyone who can open it, and nobody else.
             const thread = await call("GET", `/api/messages?task=${amTask._id}`, { token: A });
             assert.strictEqual(thread.status, 200);
-            assert.deepStrictEqual(thread.body.messages.map((m) => m.text), ["Please carry the spare SFP module", "FYI customer opens at 10"], "oldest first");
-            assert.strictEqual(thread.body.messages[0].from.name, "Hera Head");
+            assert.deepStrictEqual(thread.body.messages.map((m) => m.text), ["Can you cover the site visit?", "Please carry the spare SFP module", "FYI customer opens at 10"], "oldest first");
+            assert.strictEqual(thread.body.messages[1].from.name, "Hera Head");
             assert.strictEqual((await call("GET", `/api/messages?task=${amTask._id}`, { token: RV })).status, 403, "outsiders cannot read it");
 
             // Only the recipient acknowledges, once.
@@ -1759,16 +1774,17 @@ const waitForServer = async () => {
             assert.strictEqual((await call("POST", `/api/messages/${msgId}/ack`, { token: R, body: {} })).status, 409, "no second ack");
             assert.strictEqual((await call("GET", "/api/messages/pending", { token: R })).body.messages.length, 0, "pending clears");
             assert.strictEqual((await call("GET", "/api/messages/waiting", { token: CH })).body.messages.length, 0, "waiting clears");
-            const ackNotes = (await am_inbox(CH)).filter((n) => n.type === "acknowledged");
+            const ackNotes = (await am_inbox(CH)).filter((n) => n.type === "acknowledged" && n.title.includes("Ravi Rep"));
             assert.strictEqual(ackNotes.length, 1, "sender told exactly once");
             assert.ok(ackNotes[0].title.includes("Ravi Rep"), ackNotes[0].title);
-            const after = (await call("GET", `/api/messages?task=${amTask._id}`, { token: CH })).body.messages[0];
+            const after = (await call("GET", `/api/messages?task=${amTask._id}`, { token: CH })).body.messages.find((m) => m._id === msgId);
             assert.ok(after.ackAt && after.ackNote === "Packed it", "the history shows the acknowledgement");
 
             // Leads: rep messages their head about their own lead; the notification deep-links to the lead.
             const amLead = (await mkLead(R, { company: "Msg Corp" })).body.lead;
             const leadPeople = (await call("GET", `/api/messages/recipients?lead=${amLead._id}`, { token: R })).body.people.map((p) => String(p._id));
-            assert.ok(leadPeople.includes(String(crmHead._id)) && !leadPeople.includes(String(rival._id)), "lead recipients follow lead scope");
+            const leadList = (await call("GET", `/api/messages/recipients?lead=${amLead._id}`, { token: R })).body.people;
+            assert.ok(leadPeople.includes(String(crmHead._id)) && leadList.find((p) => String(p._id) === String(rival._id)).canOpen === false, "lead recipients: everyone, flagged by lead scope");
             const lm = await send(R, { lead: amLead._id, to: crmHead._id, text: "Need approval for 10% discount" });
             assert.strictEqual(lm.status, 201, lm.text);
             assert.strictEqual((await call("GET", `/api/messages?lead=${amLead._id}`, { token: RV })).status, 404, "rival cannot read another rep's lead thread (404, like the lead itself)");
@@ -1787,7 +1803,7 @@ const waitForServer = async () => {
             // Deleting the lead takes its messages with it.
             assert.strictEqual((await call("DELETE", `/api/leads/${amLead._id}`, { token: A })).status, 200);
             assert.strictEqual((await call("GET", "/api/messages/pending", { token: CH })).body.messages.length, 0, "no dangling pending items");
-            pass("Acknowledged messages", "task+lead scoped recipients, ack once by recipient only, sender told, pending/waiting, reminder once, history");
+            pass("Acknowledged messages", "anyone messageable (record link only with access), ack once by recipient only, sender told, pending/waiting, reminder once, history");
         }
 
         // ---------- RESOURCE BOOKING: rooms, equipment, cars ----------

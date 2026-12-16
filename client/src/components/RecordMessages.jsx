@@ -139,13 +139,22 @@ const RecordMessages = ({ kind, id, className = '' }) => {
                     <div className="flex flex-wrap items-center gap-2">
                         <select className="field w-auto" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Send to">
                             <option value="">Send to…</option>
-                            {people.map((p) => <option key={p._id} value={p._id}>{p.name} ({p.role})</option>)}
+                            {people.map((p) => (
+                                <option key={p._id} value={p._id}>
+                                    {p.name} ({p.role}){p.canOpen === false ? ` · sees the message only` : ''}
+                                </option>
+                            ))}
                         </select>
                         <label className="flex items-center gap-2 text-xs text-mist cursor-pointer">
                             <input type="checkbox" checked={requireAck} onChange={(e) => setRequireAck(e.target.checked)} />
                             Ask them to acknowledge
                         </label>
                     </div>
+                    {people.find((p) => p._id === to)?.canOpen === false && (
+                        <p className="text-[11px] text-dusk">
+                            They can't open this {kind}, so they'll see your message and its name only, not the {kind} or its other messages.
+                        </p>
+                    )}
                     <div className="flex items-end gap-2">
                         <textarea
                             rows={2} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}

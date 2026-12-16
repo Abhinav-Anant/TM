@@ -6,6 +6,8 @@ const { departmentHeadsOf } = require('./scope.js');
 const { MINUTE: MS_PER_MINUTE, formatDate, istDayKey } = require('./workTime.js');
 const { acquireLock } = require('./jobs.js');
 const Message = require('../model/message.model.js');
+const User = require('../model/user.model.js');
+const { refsFor } = require('../controller/message.controller.js');
 const Booking = require('../model/booking.model.js');
 const { envNumber } = require('./booking.js');
 const { formatDateTime } = require('./workTime.js');
@@ -153,12 +155,13 @@ const scanAckReminders = async (now = new Date()) => {
         const claim = await Message.updateOne({ _id: message._id, remindedAt: null }, { $set: { remindedAt: now } });
         if (claim.modifiedCount !== 1) continue;
         // The record may have been deleted under it; the message still stands on its own.
+        const recipient = await User.findById(message.to).select("role memberships");
         const where = message.task ? ` on task "${message.task.title}"` : message.lead ? ` on lead ${message.lead.company}` : "";
         await notify({
             userIds: [message.to],
             type: "ack_reminder",
-            ...(message.task ? { task: message.task._id } : {}),
-            ...(message.lead ? { lead: message.lead._id } : {}),
+            // Only link the record for someone who can open it; anyone else gets the message alone.
+            ...(recipient ? await refsFor(recipient, message) : {}),
             title: `Still waiting: ${message.from?.name || "a colleague"} asked you to acknowledge a message${where}`,
             message: `"${message.text.slice(0, 300)}"`,
         });
