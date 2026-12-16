@@ -10,6 +10,7 @@ import { LuArrowLeft, LuPhone, LuMail, LuMapPin, LuBuilding2, LuPencil, LuTrash2
 import Modal from '../../components/layouts/Modal';
 import DeleteAlert from '../../customcomponent/DeleteAlert';
 import LeadFields from '../../components/LeadFields';
+import RecordMessages from '../../components/RecordMessages';
 import { leadToForm, toLeadPayload, leadFormError } from '../../utils/leadForm';
 import { UserContext } from '../../context/userContext';
 
@@ -299,6 +300,8 @@ const LeadDetail = () => {
 
               <button type="submit" className="btn btn-primary self-start">Log outcome</button>
             </form>
+
+            <RecordMessages kind="lead" id={lead._id} className="panel p-5" />
           </div>
 
           <div className="flex flex-col gap-4">

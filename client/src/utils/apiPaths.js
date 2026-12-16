@@ -48,6 +48,15 @@ export const API_PATHS = {
         ADD_COMMENT: (taskId) => `/api/tasks/${taskId}/comments`, // Post a comment
         DELETE_COMMENT: (taskId, commentId) => `/api/tasks/${taskId}/comments/${commentId}`,
     },
+    MESSAGES: {
+        THREAD: "/api/messages",                           // ?task= | ?lead= - every message on the record, oldest first
+        SEND: "/api/messages",                             // { task | lead, to, text, requireAck }
+        RECIPIENTS: "/api/messages/recipients",            // ?task= | ?lead= - who can be messaged on it
+        PENDING: "/api/messages/pending",                  // sent to me, waiting for my acknowledgement
+        WAITING: "/api/messages/waiting",                  // sent by me, not yet acknowledged
+        COUNTS: "/api/messages/counts",                    // { pending, waiting }
+        ACK: (id) => `/api/messages/${id}/ack`,            // { note }
+    },
     SEARCH: "/api/search",                                 // ?q= tasks, projects, people, departments
     CALENDAR: "/api/calendar",                             // ?start=&end= tasks, project deadlines, projected repeats
     SAVED_FILTERS: {

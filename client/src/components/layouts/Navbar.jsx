@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { HiOutlineMenu, HiOutlineX } from 'react-icons/hi';
 import SideMenu from './SideMenu';
 import NotificationBell from './NotificationBell';
+import AckBadge from './AckBadge';
 import ThemeToggle from './ThemeToggle';
 import CommandPalette from '../CommandPalette';
 import { UserContext } from '../../context/userContext';
@@ -48,6 +49,7 @@ const Navbar = ({ activeMenu }) => {
             <div className="ml-auto flex items-center gap-1">
                 {user && <CommandPalette />}
                 <ThemeToggle />
+                {user && <AckBadge />}
                 {user && <NotificationBell />}
             </div>
 

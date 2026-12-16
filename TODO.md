@@ -27,6 +27,7 @@
 - [ ] Reports: per-day trend is on screen only (the file holds the five task numbers); add a second Excel sheet if people want it
 - [ ] Reports: department report reads tasks into memory (fine for thousands); switch to an aggregation if volumes grow
 - [ ] Mobile: offline mode (explicitly later in the spec)
+- [ ] Mobile: acknowledged messages (send, Acknowledgements list, thread on task/lead) - web only for now
 - [ ] Mobile: create projects, edit blocked-by, Kanban (web only for now)
 - [x] WhatsApp from each employee's own phone (QR / pairing code on Profile), member->head / head->admin / admin->anyone, admin broadcast
 - [ ] WhatsApp: live-test linking and sending against the real gateway with real phones (only the fake gateway is tested)
