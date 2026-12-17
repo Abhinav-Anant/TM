@@ -103,7 +103,8 @@ const { nextDueDate, RECURRENCES } = require("./utils/recurrence.js");
     const table = describe(mute);
     assert.strictEqual(table.channels.email, false);
     assert.strictEqual(table.events.find((e) => e.key === "assigned").email, true, "the per-event choice survives the master switch");
-    assert.strictEqual(table.events.length, Object.keys(EVENTS).length);
+    assert.strictEqual(table.events.length, Object.keys(EVENTS).length - 1, "a member's table leaves out the managers' morning briefing");
+    assert.ok(describe({ role: "head" }).events.some((e) => e.key === "briefing"), "a head can switch the morning briefing's channels");
 
     // validation
     assert.ok(mergePrefs({}, { events: { bogus: { email: true } } }).error, "unknown event");
@@ -582,4 +583,68 @@ e@x.com,Eve,short
     process.env.BOOKING_WORK_DAYS = "1, 2,3,4,5";
     assert.strictEqual(officeHours(from, to), 45, "env work days are read, spaces allowed");
     delete process.env.BOOKING_WORK_DAYS;
+}
+
+// --- AI for managers: slipping reasons are counted by the app, not guessed ----------------------------
+{
+    const { reasonsFor } = require("./utils/slipping.js");
+    const DAY = 864e5;
+    const now = new Date("2026-12-17T06:00:00Z");           // Thu 17 Dec, 11:30 IST
+    const today = new Date("2026-12-16T18:30:00Z");         // IST midnight
+    const ago = (d) => new Date(now.getTime() - d * DAY);
+    const ctx = (extra = {}) => ({ now, today, load: new Map(), openBlockers: new Map(), ...extra });
+    const base = { title: "T", status: "In Progress", priority: "Medium", assignedTo: ["u1"], progress: 0, createdAt: ago(1), activity: [{ type: "created", text: "x", at: ago(1) }] };
+
+    assert.deepStrictEqual(reasonsFor({ ...base, dueDate: new Date(now.getTime() + 20 * DAY) }, ctx()).reasons, [], "a task due later with no trouble looks fine");
+
+    const late = reasonsFor({ ...base, dueDate: new Date(today.getTime() - 3 * DAY) }, ctx());
+    assert.ok(late.reasons.includes("4 days overdue"), `overdue counts calendar days late: ${late.reasons}`);
+    assert.deepStrictEqual(reasonsFor({ ...base, dueDate: new Date(today.getTime() + 10 * 3600e3), progress: 80 }, ctx()).reasons, [], "due today is not overdue");
+
+    const blocked = reasonsFor({ ...base, status: "Blocked", activity: [{ type: "status", text: "changed status: In Progress → Blocked", at: ago(4) }] }, ctx());
+    assert.ok(blocked.reasons.includes("blocked for 4 days"), `blocked since its status change: ${blocked.reasons}`);
+
+    const waiting = reasonsFor({ ...base, blockedBy: ["b1", "b2"], dueDate: new Date(now.getTime() + 10 * DAY) }, ctx({ openBlockers: new Map([["b1", "Bank statements"]]) }));
+    assert.ok(waiting.reasons.some((r) => r.includes('"Bank statements"')), "names the unfinished task it waits on; finished ones are ignored");
+
+    const quiet = reasonsFor({ ...base, dueDate: new Date(now.getTime() + 2 * DAY), progress: 70, createdAt: ago(9), activity: [{ type: "created", text: "x", at: ago(9) }], comments: [{ createdAt: ago(6) }] }, ctx());
+    assert.ok(quiet.reasons.includes("no update for 6 days"), `the latest comment counts as an update: ${quiet.reasons}`);
+
+    const lowProgress = reasonsFor({ ...base, dueDate: new Date(today.getTime() + DAY + 3600e3), progress: 20 }, ctx());
+    assert.ok(lowProgress.reasons.includes("due in 1 day and only 20% done"), `${lowProgress.reasons}`);
+
+    const review = reasonsFor({ ...base, status: "In Review", activity: [{ type: "review", text: "submitted for review", at: ago(3) }] }, ctx());
+    assert.ok(review.reasons.includes("waiting for review for 3 days"), `${review.reasons}`);
+    assert.deepStrictEqual(reasonsFor({ ...base, status: "In Review", activity: [{ type: "review", text: "submitted", at: ago(1) }] }, ctx()).reasons, [], "a day in review is normal");
+
+    const over = reasonsFor({ ...base, estimatedMinutes: 120, actualMinutes: 300 }, ctx());
+    assert.ok(over.reasons.includes("5h spent against a 2h estimate"), `${over.reasons}`);
+
+    assert.ok(reasonsFor({ ...base, assignedTo: [], dueDate: new Date(now.getTime() + 2 * DAY), progress: 90 }, ctx()).reasons.includes("nobody is assigned"));
+
+    const load = new Map([["u1", { name: "Priya", open: 14, overdue: 4 }]]);
+    const stretched = reasonsFor({ ...base, dueDate: new Date(today.getTime() - DAY) }, ctx({ load }));
+    assert.ok(stretched.reasons.includes("Priya has 14 open tasks (4 overdue)"), `${stretched.reasons}`);
+    assert.deepStrictEqual(reasonsFor({ ...base, dueDate: new Date(now.getTime() + 20 * DAY) }, ctx({ load })).reasons, [], "a busy assignee alone is not a reason");
+
+    const urgent = reasonsFor({ ...base, priority: "Urgent", dueDate: new Date(today.getTime() - DAY) }, ctx());
+    const low = reasonsFor({ ...base, priority: "Low", dueDate: new Date(today.getTime() - DAY) }, ctx());
+    assert.ok(urgent.score > low.score, "priority breaks ties");
+    assert.ok(late.score > low.score, "later is riskier");
+}
+
+// --- AI for managers: cost, the month boundary, settings validation, the morning clock -------------------
+{
+    const { costOf, monthStart } = require("./utils/ai.js");
+    const { istClock, factsText } = require("./utils/briefing.js");
+    const { costUsd, input, output } = costOf({ input_tokens: 3000, cache_read_input_tokens: 1000, output_tokens: 400 });
+    assert.strictEqual(input, 4000);
+    assert.strictEqual(output, 400);
+    assert.ok(Math.abs(costUsd - (4000 * 0.10 + 400 * 0.50) / 1e6) < 1e-12, "priced per million tokens");
+    assert.strictEqual(monthStart(new Date("2026-12-31T19:00:00Z")).toISOString(), "2026-12-31T18:30:00.000Z", "00:30 IST on 1 Jan is already January");
+    assert.strictEqual(monthStart(new Date("2026-12-17T06:00:00Z")).toISOString(), "2026-11-30T18:30:00.000Z", "the month starts at IST midnight");
+    assert.deepStrictEqual(istClock(new Date("2026-12-17T03:30:00Z")), { time: "09:00", weekday: 4 }, "09:00 IST on a Thursday");
+    assert.strictEqual(istClock(new Date("2026-12-19T19:00:00Z")).weekday, 0, "00:30 IST Sunday");
+    const text = factsText({ counts: { overdue: 2, dueToday: 1, blocked: 1, inReview: 0 }, slipping: [{ title: "GST filing", reasons: ["blocked for 4 days"] }] });
+    assert.ok(text.includes("2 overdue") && text.includes("- GST filing: blocked for 4 days"), "the message still says something useful without AI");
 }

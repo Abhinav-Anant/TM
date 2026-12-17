@@ -2,6 +2,28 @@
 
 ## Unreleased — SOHO redesign
 
+### AI summaries for managers
+- For admins and heads only, each within their own scope (an admin sees the whole company, a head their departments).
+  Members see nothing new. The app counts every number and works out every reason itself; AI only writes the sentences,
+  so it can't invent a figure. Task titles and names are sent as data, never as instructions.
+- **Today's briefing** on the Dashboard: a few lines on what needs attention, plus **Likely to slip**, the riskiest open
+  tasks with the reasons the app found (overdue by N days, blocked for N days, waiting on an unfinished task, no update
+  for N days, due soon and barely started, waiting for review, time spent past the estimate, nobody assigned, an
+  assignee who is stretched) and who is stretched. Each task links to its page.
+- **Department health** on the Dashboard when a department tab is picked in *Who has what*, and **project health** on
+  each project page: a short written check plus the tasks at risk.
+- **Explain this report** on Reports (not Sales): what stands out, compared with the period just before. The Excel
+  download then carries the same summary on a second sheet.
+- **Morning message** (off until an admin turns it on): Monday to Saturday at a chosen time (India time), each manager
+  gets their own briefing in the app, on WhatsApp and push (email if they switch it on). Sent once a day even with
+  several servers. A new **Morning briefing** row in notification settings (managers only).
+- **AI Settings** (admin): AI on/off, each feature on/off, the morning message and its time, a monthly spending limit in
+  US dollars (AI stops for the rest of the month once reached; the counted facts still show), and this month's usage
+  by feature. The AI service and model are never named in the app.
+- Server only: `ANTHROPIC_API_KEY` in `.env` turns it on; `AI_MODEL` (default `claude-haiku-5-5`), prices for the limit,
+  and `AI_REQUESTS_PER_HOUR` (30) per person. Written summaries are cached for the day (Refresh writes a new one).
+- New endpoints under `/api/ai`.
+
 ### Resource booking (meeting rooms, equipment, vehicles)
 - Admins manage bookable things under **Resources**: name, type (Room, Equipment, Vehicle, Other), location, capacity,
   notes, open for booking on/off, and **Bookings need approval** with the approver picked from a list of people.

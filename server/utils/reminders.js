@@ -11,6 +11,7 @@ const { refsFor } = require('../controller/message.controller.js');
 const Booking = require('../model/booking.model.js');
 const { envNumber } = require('./booking.js');
 const { formatDateTime } = require('./workTime.js');
+const { scanBriefings } = require('./briefing.js');
 
 const MINUTE = 60 * 1000;
 const WINDOW_HOURS = Number(process.env.REMINDER_WINDOW_HOURS) || 24;
@@ -239,6 +240,7 @@ const startReminders = () => {
             await scanReminders();
             await scanAckReminders();
             await scanBookings();
+            await scanBriefings();
         } catch (err) {
             console.error("Reminder scan failed:", err.message);
         }

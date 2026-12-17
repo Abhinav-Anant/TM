@@ -34,6 +34,8 @@ const EVENTS = {
     booking_rejected:  { label: 'Booking rejected',            group: 'other', defaults: on(true, true, false, true) },
     booking_cancelled: { label: 'Booking cancelled',           group: 'other', defaults: on(true, true, false, true) },
     booking_reminder:  { label: 'Booking starts soon',         group: 'other', defaults: on(true, true, false, true) },
+    // Only managers get it, and only once an admin turns the morning message on in AI settings.
+    briefing:          { label: 'Morning briefing', group: 'other', managerOnly: true, defaults: on(true, true, false, true) },
 };
 
 // Notification.type -> preference event, when the caller does not name one.
@@ -43,7 +45,7 @@ const TYPE_EVENT = {
     deadline: 'due_tomorrow', updated: 'updated', status: 'status', comment: 'comment', escalation: 'escalation',
     message: 'message', acknowledged: 'acknowledged', ack_reminder: 'ack_reminder',
     booking_request: 'booking_request', booking_approved: 'booking_approved', booking_rejected: 'booking_rejected',
-    booking_cancelled: 'booking_cancelled', booking_reminder: 'booking_reminder',
+    booking_cancelled: 'booking_cancelled', booking_reminder: 'booking_reminder', briefing: 'briefing',
 };
 
 const eventFor = (type, event) => (EVENTS[event] ? event : (TYPE_EVENT[type] || null));
@@ -60,7 +62,8 @@ const wants = (user, event, channel) => {
 /** The full effective table for the settings screen. */
 const describe = (user) => ({
     channels: Object.fromEntries(SWITCHABLE.map((c) => [c, user?.notificationPrefs?.channels?.[c] !== false])),
-    events: Object.entries(EVENTS).map(([key, meta]) => ({
+    // Manager-only events (the morning briefing) are left off a member's table: they never get them.
+    events: Object.entries(EVENTS).filter(([, meta]) => !meta.managerOnly || ['admin', 'head'].includes(user?.role)).map(([key, meta]) => ({
         key, label: meta.label, group: meta.group,
         ...Object.fromEntries(CHANNELS.map((c) => [c, wants({ notificationPrefs: { ...user?.notificationPrefs, channels: {} } }, key, c)])),
     })),

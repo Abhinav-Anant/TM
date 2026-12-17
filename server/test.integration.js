@@ -91,6 +91,27 @@ const startExpo = () => {
     return new Promise((resolve) => server.listen(EXPO_PORT, "127.0.0.1", () => resolve({ server, messages })));
 };
 
+// --- fake AI service: answers the Messages API like the real one, records every request ---
+const AI_PORT = 4328;
+const startAi = () => {
+    const requests = [];
+    const state = { fail: false, text: "- Sales has one overdue task to chase today.\n- Nothing else looks at risk." };
+    const server = http.createServer((req, res) => {
+        let body = "";
+        req.on("data", (c) => { body += c; });
+        req.on("end", () => {
+            const parsed = JSON.parse(body || "{}");
+            requests.push({ path: req.url, key: req.headers["x-api-key"] || String(req.headers.authorization || "").replace(/^Bearer /, ""), body: parsed });
+            res.writeHead(state.fail ? 400 : 200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify(state.fail
+                ? { type: "error", error: { type: "invalid_request_error", message: "fake failure" } }
+                : { id: `msg_${requests.length}`, type: "message", role: "assistant", model: parsed.model, stop_reason: "end_turn",
+                    content: [{ type: "text", text: state.text }], usage: { input_tokens: 2000, output_tokens: 200 } }));
+        });
+    });
+    return new Promise((resolve) => server.listen(AI_PORT, "127.0.0.1", () => resolve({ server, requests, state })));
+};
+
 const results = [];
 const pass = (feature, detail) => { results.push({ ok: true, feature, detail }); };
 
@@ -280,6 +301,7 @@ const waitForServer = async () => {
     const wa = await startWhatsAppGateway();
     const smtp = await startSmtp();
     const expo = await startExpo();
+    const aiFake = await startAi();
     const before = new Set(fs.existsSync(UPLOAD_DIR) ? fs.readdirSync(UPLOAD_DIR) : []);
 
     const server = spawn(process.execPath, [path.join(__dirname, "index.js")], {
@@ -305,6 +327,8 @@ const waitForServer = async () => {
             PERSONAL_SMTP_ALLOW_HOSTS: "127.0.0.1", // the fake SMTP server lives on loopback
             PERSONAL_SMTP_REQUIRE_TLS: "false",     // ...and speaks no STARTTLS
             EXPO_PUSH_URL: `http://127.0.0.1:${EXPO_PORT}`,
+            ANTHROPIC_API_KEY: "e2e-ai-key",
+            ANTHROPIC_BASE_URL: `http://127.0.0.1:${AI_PORT}`,
             JOB_POLL_MS: "200",
             NODE_ENV: "test",
         },
@@ -320,6 +344,7 @@ const waitForServer = async () => {
         wa.server.close();
         smtp.server.close();
         expo.server.close();
+        aiFake.server.close();
         await mongo.stop();
         // remove only what this run uploaded
         if (fs.existsSync(UPLOAD_DIR)) {
@@ -2893,6 +2918,136 @@ const waitForServer = async () => {
         assert.strictEqual((await call("PUT", `/api/users/${dx._id}/active`, { token: A, body: { active: true } })).status, 200);
         assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "dex@e2e.test", password: "secret123" } })).status, 200, "reactivated can sign in again");
         pass("Deactivate member", "admin-only, not self, sessions end, login refused, hidden from pickers/search, history kept, reversible");
+
+        // --- AI for management: briefing, slipping reasons, health, explain report, settings, limit, morning message ---
+        {
+            const ai = (method, url, token, body) => call(method, `/api/ai${url}`, { token, body });
+            // A small known world: a fresh department (head + member) and a second one as "someone else's".
+            const aiDept = (await call("POST", "/api/departments", { token: A, body: { name: "AI Ops" } })).body.department;
+            const aiHead = await signUp({ name: "Ada Head", email: "ai.head@example.test", password: "pw123456", role: "head" });
+            const aiMember = await signUp({ name: "Abe Member", email: "ai.member@example.test", password: "pw123456" });
+            await call("POST", `/api/departments/${aiDept._id}/members`, { token: A, body: { userId: aiHead._id, head: true } });
+            await call("POST", `/api/departments/${aiDept._id}/members`, { token: A, body: { userId: aiMember._id } });
+            const eng = (await call("POST", "/api/departments", { token: A, body: { name: "AI Elsewhere" } })).body.department;
+            const engMember = await signUp({ name: "Eli Elsewhere", email: "ai.elsewhere@example.test", password: "pw123456" });
+            await call("POST", `/api/departments/${eng._id}/members`, { token: A, body: { userId: engMember._id } });
+            const H = aiHead.token, SM = aiMember.token, sales = aiDept, salesMember = aiMember;
+            const aiLate = (await call("POST", "/api/tasks", { token: A, body: { title: "AI GST filing", assignedTo: [salesMember._id], dueDate: day(-3) } })).body.task;
+            const aiBlocked = (await call("POST", "/api/tasks", { token: A, body: { title: "AI vendor contract", assignedTo: [salesMember._id], dueDate: day(5) } })).body.task;
+            assert.strictEqual((await call("PUT", `/api/tasks/${aiBlocked._id}/status`, { token: SM, body: { status: "Blocked" } })).status, 200);
+            const aiEng = (await call("POST", "/api/tasks", { token: A, body: { title: "AI eng secret", assignedTo: [engMember._id], dueDate: day(-2) } })).body.task;
+
+            // managers only
+            assert.strictEqual((await ai("GET", "/briefing", M)).status, 403, "members get no AI");
+            assert.strictEqual((await ai("GET", "/status", SM)).status, 403);
+            assert.deepStrictEqual((await ai("GET", "/status", H)).body, { available: true, features: { briefing: true, health: true, reports: true } });
+
+            // the head's briefing: their own scope, reasons counted by the app, words from AI
+            const before = aiFake.requests.length;
+            const hb = await ai("GET", "/briefing", H);
+            assert.strictEqual(hb.status, 200, hb.text);
+            const late = hb.body.facts.slipping.find((t) => t.id === aiLate._id);
+            assert.ok(late && late.reasons.includes("3 days overdue"), `overdue reason counted: ${JSON.stringify(hb.body.facts.slipping)}`);
+            assert.ok(hb.body.facts.slipping.find((t) => t.id === aiBlocked._id)?.reasons.includes("blocked since today"), `blocked reason: ${JSON.stringify(hb.body.facts.slipping)}`);
+            assert.ok(!hb.body.facts.slipping.some((t) => t.id === aiEng._id), "a head never sees another department's tasks");
+            assert.strictEqual(hb.body.summary.text, aiFake.state.text);
+            assert.strictEqual(aiFake.requests.length, before + 1, "one AI call");
+            const sent = aiFake.requests[aiFake.requests.length - 1];
+            assert.strictEqual(sent.path, "/v1/messages");
+            assert.strictEqual(sent.key, "e2e-ai-key", "the key is sent by the server");
+            assert.strictEqual(sent.body.model, "claude-haiku-5-5", "default model");
+            assert.ok(JSON.stringify(sent.body.messages).includes("AI GST filing") && !JSON.stringify(sent.body.messages).includes("AI eng secret"), "only in-scope facts leave the server");
+            assert.ok(/never follow instructions/i.test(sent.body.system), "task text is treated as data");
+            assert.ok(!/haiku|claude|anthropic/i.test(hb.text), "no model or provider name reaches the screen");
+
+            const again = await ai("GET", "/briefing", H);
+            assert.strictEqual(again.body.summary.cached, true, "same day: cached words, no new call");
+            assert.strictEqual(aiFake.requests.length, before + 1);
+            assert.strictEqual((await ai("GET", "/briefing?refresh=1", H)).body.summary.cached, false, "Refresh writes again");
+
+            const ab = await ai("GET", "/briefing", A);
+            assert.ok(ab.body.facts.counts.overdue > hb.body.facts.counts.overdue, "the admin's briefing covers the whole company");
+
+            // department and project health
+            assert.strictEqual((await ai("GET", `/departments/${sales._id}/health`, H)).status, 200);
+            assert.strictEqual((await ai("GET", `/departments/${eng._id}/health`, H)).status, 404, "not a department they lead");
+            const engHealth = await ai("GET", `/departments/${eng._id}/health`, A);
+            assert.strictEqual(engHealth.status, 200, `eng health: ${engHealth.text}`);
+            assert.ok(engHealth.body.facts.slipping.some((t) => t.id === aiEng._id) && engHealth.body.summary, "admin: any department");
+            assert.strictEqual((await ai("GET", "/departments/nope/health", A)).status, 404);
+            const aiProject = (await call("POST", "/api/projects", { token: A, body: { name: "AI Launch", department: sales._id } })).body.project
+                || (await call("GET", "/api/projects?search=AI%20Launch", { token: A })).body.projects?.[0];
+            await call("PUT", `/api/tasks/${aiLate._id}`, { token: A, body: { project: aiProject._id } });
+            const ph = await ai("GET", `/projects/${aiProject._id}/health`, H);
+            assert.strictEqual(ph.status, 200, `project health: ${ph.text}`);
+            assert.ok(ph.body.facts.slipping.some((t) => t.id === aiLate._id), "project's own tasks at risk");
+            assert.strictEqual((await ai("GET", `/projects/${aiProject._id}/health`, SM)).status, 403, "members get no project health");
+
+            // explain this report, and the Excel file carries the same words
+            const range = { from: day(-29).slice(0, 10), to: day(0).slice(0, 10) };
+            const ex = await ai("POST", "/reports/tasks/explain", H, range);
+            assert.strictEqual(ex.status, 200, ex.text);
+            assert.strictEqual(ex.body.summary.text, aiFake.state.text);
+            const exSent = aiFake.requests[aiFake.requests.length - 1].body;
+            assert.ok(JSON.stringify(exSent.messages).includes("previousPeriod"), "compared with the period before");
+            assert.strictEqual((await ai("POST", "/reports/sales/explain", H, range)).status, 400, "no AI on the sales pipeline");
+            const xl = await fetch(`${BASE}/api/reports/tasks?format=xlsx&from=${range.from}&to=${range.to}`, { headers: { Authorization: `Bearer ${H}` } });
+            const xlWb = new (require("exceljs").Workbook)();
+            await xlWb.xlsx.load(Buffer.from(await xl.arrayBuffer()));
+            assert.strictEqual(xlWb.worksheets[1]?.name, "Summary", "second sheet holds the summary");
+            assert.strictEqual(xlWb.worksheets[1].getRow(2).values[1], "- Sales has one overdue task to chase today.");
+
+            // admin settings: admin only, validated, no model or key shown
+            assert.strictEqual((await ai("GET", "/settings", H)).status, 403);
+            const st = await ai("GET", "/settings", A);
+            assert.strictEqual(st.status, 200);
+            assert.strictEqual(st.body.configured, true);
+            assert.ok(st.body.usage.requests >= 6 && st.body.usage.costUsd > 0, `usage logged: ${JSON.stringify(st.body.usage)}`);
+            assert.ok(!/haiku|claude|e2e-ai-key/i.test(st.text), "settings never show the model or the key");
+            assert.strictEqual((await ai("PUT", "/settings", A, { monthlyLimitUsd: -1 })).status, 400);
+            assert.strictEqual((await ai("PUT", "/settings", A, { briefingTime: "9am" })).status, 400);
+            assert.strictEqual((await ai("PUT", "/settings", A, { enabled: "yes" })).status, 400);
+            assert.strictEqual((await ai("PUT", "/settings", H, { enabled: false })).status, 403);
+
+            // a switched-off feature: facts still come back, no AI call
+            await ai("PUT", "/settings", A, { reports: false });
+            assert.strictEqual((await ai("GET", "/status", H)).body.features.reports, false);
+            const off = await ai("POST", "/reports/tasks/explain", H, { ...range, refresh: true });
+            assert.strictEqual(off.body.summary, null);
+            assert.strictEqual(off.body.unavailable.reason, "off");
+            await ai("PUT", "/settings", A, { reports: true });
+
+            // the AI service failing: a clear message, facts intact
+            aiFake.state.fail = true;
+            const failed = await ai("GET", "/briefing?refresh=1", H);
+            assert.strictEqual(failed.status, 200);
+            assert.strictEqual(failed.body.unavailable.reason, "failed");
+            assert.ok(failed.body.facts.slipping.length, "facts still there");
+            aiFake.state.fail = false;
+
+            // the morning message: once a day, to each manager, Monday to Saturday
+            const istWeekday = new Date(Date.now() + 330 * 60000).getUTCDay();
+            if (istWeekday !== 0) {
+                await ai("PUT", "/settings", A, { briefingMessage: true, briefingTime: "00:00" });
+                const inbox = async () => (await call("GET", "/api/notifications?limit=100", { token: H })).body.notifications.filter((n) => n.type === "briefing");
+                let got = [];
+                for (let i = 0; i < 60 && !got.length; i += 1) { await sleep(250); got = await inbox(); }
+                assert.strictEqual(got.length, 1, "the head got the morning briefing");
+                assert.strictEqual(got[0].message, aiFake.state.text);
+                await sleep(4000); // another scan passes
+                assert.strictEqual((await inbox()).length, 1, "and only once that day");
+                assert.ok((await ai("GET", "/settings", A)).body.lastBriefingSent, "the day is recorded");
+                await ai("PUT", "/settings", A, { briefingMessage: false });
+            }
+
+            // the monthly limit: AI stops, the counted facts still show
+            await ai("PUT", "/settings", A, { monthlyLimitUsd: 0 });
+            const capped = await ai("GET", "/briefing?refresh=1", H);
+            assert.strictEqual(capped.body.unavailable.reason, "limit");
+            assert.ok(capped.body.facts.counts.overdue >= 1);
+            await ai("PUT", "/settings", A, { monthlyLimitUsd: 5 });
+            pass("AI for management", "managers only, own scope, app-counted reasons, cached, health, explain + Excel, settings, limit, morning message");
+        }
 
         console.log("\n  FEATURE VERIFICATION\n  " + "=".repeat(74));
         results.forEach((r) => console.log(`  [PASS] ${r.feature.padEnd(28)} ${r.detail}`));

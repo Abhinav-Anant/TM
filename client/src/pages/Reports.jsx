@@ -9,6 +9,7 @@ import { useProducts, ProductFilter } from '../components/ProductPicker';
 import { UserContext } from '../context/userContext';
 import Drill, { DrillCount } from '../components/Drill';
 import { tasksUrl, leadsUrl, dayStart, dayEnd } from '../utils/drill';
+import { ExplainReport } from '../components/AiSummary';
 
 const KINDS = [
   ['tasks', 'Tasks'],
@@ -194,6 +195,13 @@ const Reports = () => {
         {usesRange && kind === 'tasks' && <p className="text-xs text-dusk mt-2">Created and completed follow the dates above. Open, overdue and blocked are the position right now.</p>}
 
         {error && <p role="alert" className="chip chip-alert mt-4 w-full justify-start">{error}</p>}
+
+        {/* AI is for viewing the organisation, so the sales pipeline report has no summary. */}
+        {report && !loading && kind !== 'sales' && (
+          <div className="mt-4 flex">
+            <ExplainReport kind={kind} from={range.from} to={range.to} />
+          </div>
+        )}
 
         {loading ? (
           <div className="skeleton h-64 mt-4" />

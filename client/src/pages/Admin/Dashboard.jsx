@@ -15,6 +15,7 @@ import CustomPieChart from '../../components/Charts/CustomPieChart';
 import { basePathFor, hasModule } from '../../utils/roles';
 import Drill, { DrillCount } from '../../components/Drill';
 import { tasksUrl, dayStart } from '../../utils/drill';
+import { BriefingCard, HealthCard } from '../../components/AiSummary';
 
 /** "Good morning" at 11pm is a bug people notice. */
 const greet = () => {
@@ -98,6 +99,8 @@ const Dashboard = () => {
           <p className="text-sm text-mist mt-1.5 num">{formatDate(undefined, LONG_DATE)}</p>
         </header>
 
+        <BriefingCard />
+
         {loading ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-24" />)}
@@ -163,6 +166,15 @@ const Dashboard = () => {
                   })}
                 </div>
               </div>
+              {whwDept && (
+                <div className="mt-3">
+                  <HealthCard
+                    key={whwDept}
+                    url={API_PATHS.AI.DEPARTMENT_HEALTH(whwDept)}
+                    title={`How ${(manager?.departments || []).find((dep) => dep._id === whwDept)?.name || 'this department'} is doing`}
+                  />
+                </div>
+              )}
               <div className="overflow-x-auto mt-3">
                 <table className="min-w-full text-sm">
                   <thead>

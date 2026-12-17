@@ -2,7 +2,7 @@ import {
   LuLayoutDashboard, LuClipboardCheck, LuSquarePlus, LuLogOut, LuUsers,
   LuCalendarDays, LuChartColumnBig, LuBuilding2, LuSmartphone,
   LuTrendingUp, LuContact, LuFolderKanban, LuListTodo, LuColumns3, LuFileChartColumn,
-  LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes,
+  LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes, LuSparkles,
 } from 'react-icons/lu';
 
 export const SIDE_MENU_DATA = [
@@ -111,6 +111,12 @@ export const SIDE_MENU_DATA = [
     label: "Security Log",
     icon: LuShieldCheck,
     path: "/admin/security-log",
+  },
+  {
+    id: "07a",
+    label: "AI Settings",
+    icon: LuSparkles,
+    path: "/admin/ai-settings",
   },
   {
     id: "08",
