@@ -17,6 +17,7 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { projectStatusChip, priorityChip } from '../../utils/data';
 import { basePathFor, canAssignTasks, hasModule } from '../../utils/roles';
+import { HealthCard } from '../../components/AiSummary';
 
 const PAGE_SIZE = 12;
 
@@ -126,6 +127,8 @@ const ProjectDetail = () => {
               <dd className="text-beam">{project.members.length ? project.members.map((m) => m.name).join(', ') : 'No members yet'}</dd>
             </div>
           </dl>
+
+          <HealthCard url={API_PATHS.AI.PROJECT_HEALTH(id)} title="How this project is doing" />
         </div>
 
         <div className="flex items-center justify-between pt-2">

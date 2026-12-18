@@ -471,6 +471,12 @@ const getReport = async (req, res) => {
 
         const report = await build(req.user, range, dayBounds(tzOffset), req.query);
         if (report.error) return res.status(400).json({ message: report.error });
+        if (req.query.format === "xlsx") {
+            // If the manager had "Explain this report" written for this view today, the file carries the same words.
+            const { cachedText } = require('../utils/ai.js');
+            const { reportKey } = require('./ai.controller.js');
+            report.summary = await cachedText(reportKey(req.user, req.params.kind, range));
+        }
         if (req.query.format === "csv" || req.query.format === "xlsx") return sendReport(res, report, req.query.format);
 
         res.json({
@@ -615,4 +621,4 @@ const getPerformance = async (req, res) => {
     }
 };
 
-module.exports = { exportTasksReport, exportUsersReport, getReport, getPerformance };
+module.exports = { exportTasksReport, exportUsersReport, getReport, getPerformance, REPORTS };

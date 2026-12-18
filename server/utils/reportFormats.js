@@ -35,6 +35,15 @@ const toXlsx = async (report) => {
     sheet.views = [{ state: 'frozen', ySplit: 1 }];
     report.rows.forEach((row) => sheet.addRow(row));
     if (report.totals) sheet.addRow(report.totals).font = { bold: true };
+    if (report.summary) {
+        // The written summary from "Explain this report", one line per row so it reads in Excel.
+        const notes = workbook.addWorksheet('Summary');
+        notes.columns = [{ header: 'Summary', key: 'line', width: 110 }];
+        notes.getRow(1).font = { bold: true };
+        String(report.summary).split('\n').filter((line) => line.trim()).forEach((line) => {
+            notes.addRow({ line }).alignment = { wrapText: true, vertical: 'top' };
+        });
+    }
     return workbook.xlsx.writeBuffer();
 };
 

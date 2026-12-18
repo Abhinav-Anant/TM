@@ -69,6 +69,14 @@ export const API_PATHS = {
         REJECT: (id) => `/api/bookings/${id}/reject`,      // { note }
         CANCEL: (id) => `/api/bookings/${id}/cancel`,      // { note }
     },
+    AI: {
+        STATUS: "/api/ai/status",                          // { available, features } - managers
+        BRIEFING: "/api/ai/briefing",                      // ?refresh=1 - { facts, summary, unavailable }
+        DEPARTMENT_HEALTH: (id) => `/api/ai/departments/${id}/health`,
+        PROJECT_HEALTH: (id) => `/api/ai/projects/${id}/health`,
+        EXPLAIN_REPORT: (kind) => `/api/ai/reports/${kind}/explain`, // POST { from, to, refresh }
+        SETTINGS: "/api/ai/settings",                      // GET / PUT - admin
+    },
     SEARCH: "/api/search",                                 // ?q= tasks, projects, people, departments
     CALENDAR: "/api/calendar",                             // ?start=&end= tasks, project deadlines, projected repeats
     SAVED_FILTERS: {
