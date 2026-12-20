@@ -56,6 +56,7 @@ const NotificationsScreen = ({ navigation }) => {
         }
         const taskId = item.task?._id || item.task;
         if (taskId) navigation.navigate('TaskDetail', { id: taskId, title: item.task?.title || item.title });
+        else if (item.type === 'digest') navigation.navigate('MyWork');
     };
 
     const markAll = () => {

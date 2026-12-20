@@ -9,6 +9,7 @@ Once a day, Monday to Saturday, at `DIGEST_TIME` (IST, default `08:00`), every a
 - **Title:** `Your day: 3 due today, 2 overdue, 1 waiting for you` (zero parts left out).
 - **Due today:** their open tasks (assigned to them) due on today's IST calendar day.
 - **Overdue:** their open tasks due before today, each with its due date (DD/MM/YYYY).
+- Work they submitted for review (In Review) is left off their own lists: it is waiting on the reviewer.
 - **Waiting for you:**
   - tasks *In Review* they can sign off (`canReview`: admin, task creator, head of an assignee's department, never work only they were assigned);
   - pending booking requests they can decide (resource approver, or any admin), whose start is still ahead;

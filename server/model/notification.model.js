@@ -9,7 +9,7 @@ const notificationSchema = new mongoose.Schema({
     booking: { type: mongoose.Schema.Types.ObjectId, ref: "Booking" },
     type: {
         type: String,
-        enum: ['assigned', 'reassigned', 'mention', 'updated', 'status', 'comment', 'deadline', 'overdue', 'review', 'approved', 'completed', 'blocked', 'escalation', 'message', 'acknowledged', 'ack_reminder', 'booking_request', 'booking_approved', 'booking_rejected', 'booking_cancelled', 'booking_reminder', 'briefing'],
+        enum: ['assigned', 'reassigned', 'mention', 'updated', 'status', 'comment', 'deadline', 'overdue', 'review', 'approved', 'completed', 'blocked', 'escalation', 'message', 'acknowledged', 'ack_reminder', 'booking_request', 'booking_approved', 'booking_rejected', 'booking_cancelled', 'booking_reminder', 'briefing', 'digest'],
         required: true,
     },
     // The preference key this was sent under (a 'deadline' is due_today or due_tomorrow).

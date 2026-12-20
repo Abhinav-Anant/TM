@@ -2,6 +2,16 @@
 
 ## Unreleased — SOHO redesign
 
+### Daily digest
+- Every morning, Monday to Saturday at 8:00 AM India time, each active person gets one message with their day:
+  **Due today** (their open tasks due today), **Overdue** (their open tasks past due, with the date) and
+  **Waiting for you** (tasks in review they can sign off, booking requests they can decide, messages they still have
+  to acknowledge). Up to five items per section, then "+N more". Work they submitted for review is left off their own
+  lists. Nobody gets an empty digest.
+- Goes out in the app, on WhatsApp and by email (push off by default) under a new **Daily digest** row in notification
+  settings, so each person can switch channels off. Tapping it opens My Work. Sent once a day even with several servers.
+- Company-wide: `DIGEST_ENABLED=false` turns it off, `DIGEST_TIME=HH:MM` (India time) moves it.
+
 ### AI summaries for managers
 - For admins and heads only, each within their own scope (an admin sees the whole company, a head their departments).
   Members see nothing new. The app counts every number and works out every reason itself; AI only writes the sentences,
