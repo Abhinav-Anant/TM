@@ -318,6 +318,7 @@ const waitForServer = async () => {
             WHATSAPP_SEND_GAP_MS: "0", // pacing is a gateway concern; keep the suite quick
             REMINDER_WINDOW_HOURS: "24",
             REMINDER_INTERVAL_MINUTES: "0.05", // 3s, so the scan is observable
+            DIGEST_ENABLED: "false", // the digest has its own suite (test.digest.js); here it would add alerts to every count
             ACK_REMIND_HOURS: "0.002", // ~7s, so a reminder is observable but the quick ack above beats it
             BOOKING_APPROVAL_HOURS: "0.004", // ~14s: requests decided at once beat it, an ignored one lapses
             SMTP_HOST: "127.0.0.1",
@@ -2400,8 +2401,9 @@ const waitForServer = async () => {
         // preferences: the table, its defaults and its validation
         assert.strictEqual((await call("GET", "/api/notifications/preferences")).status, 401);
         const prefs0 = (await call("GET", "/api/notifications/preferences", { token: X })).body;
-        assert.strictEqual(prefs0.events.length, 22);
+        assert.strictEqual(prefs0.events.length, 23);
         const ev = (table, key) => table.events.find((e) => e.key === key);
+        assert.deepStrictEqual(ev(prefs0, "digest"), { key: "digest", label: "Daily digest", group: "other", inApp: true, whatsapp: true, email: true, push: false }, "the daily digest is on everyone's table");
         assert.deepStrictEqual([ev(prefs0, "assigned").whatsapp, ev(prefs0, "assigned").email, ev(prefs0, "mention").whatsapp, ev(prefs0, "overdue").email], [true, false, false, true], "spec defaults");
         assert.deepStrictEqual(prefs0.channels, { whatsapp: true, email: true, push: true });
         assert.deepStrictEqual(prefs0.availability, { whatsapp: { configured: true, hasPhone: true }, email: { configured: true, personal: true }, push: { devices: 0 } });
