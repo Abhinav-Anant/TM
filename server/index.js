@@ -42,6 +42,7 @@ const brandingRoutes = require('./routes/branding.route.js');
 const messageRoutes = require('./routes/message.route.js');
 const resourceRoutes = require('./routes/resource.route.js');
 const bookingRoutes = require('./routes/booking.route.js');
+const expenseRoutes = require('./routes/expense.route.js');
 const aiRoutes = require('./routes/ai.route.js');
 
 const app = express();
@@ -101,6 +102,7 @@ app.use('/api/branding', brandingRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/resources', resourceRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/expenses', expenseRoutes);
 app.use('/api/ai', aiRoutes);
 
 // Uploads are NOT served statically: /api/files/:id checks who is asking.

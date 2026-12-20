@@ -320,6 +320,8 @@ const waitForServer = async () => {
             REMINDER_INTERVAL_MINUTES: "0.05", // 3s, so the scan is observable
             ACK_REMIND_HOURS: "0.002", // ~7s, so a reminder is observable but the quick ack above beats it
             BOOKING_APPROVAL_HOURS: "0.004", // ~14s: requests decided at once beat it, an ignored one lapses
+            EXPENSE_REMIND_HOURS: "0.002", // ~7s: one reminder to the approver
+            EXPENSE_ESCALATE_HOURS: "0.004", // ~14s: one escalation to the admins
             SMTP_HOST: "127.0.0.1",
             SMTP_PORT: String(SMTP_PORT),
             SMTP_FROM: "tm@example.test",
@@ -1970,6 +1972,124 @@ const waitForServer = async () => {
             pass("Resource booking", "default room, admin resources + approver, no double booking (incl. race), approve/reject once, 24h auto-reject, reminder, cancel, calendar, utilisation report");
         }
 
+        // ---------- EXPENSE CLAIMS: head approves, admin pays ----------
+        {
+            const ex_inbox = async (token, type) => (await call("GET", "/api/notifications?limit=100", { token })).body.notifications.filter((n) => n.type === type);
+            const ex_poll = async (probe, ms = 25000) => {
+                for (let waited = 0; waited < ms; waited += 250) {
+                    const hit = await probe();
+                    if (hit) return hit;
+                    await sleep(250);
+                }
+                return null;
+            };
+            const istToday = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+            const claim = (token, over = {}) => call("POST", "/api/expenses", { token, body: { spentOn: istToday, amount: 250, category: "Fuel", description: "Petrol for client visit", ...over } });
+            const list = async (token, query) => (await call("GET", `/api/expenses?${query}`, { token })).body.expenses;
+            const act = (token, id, verb, body = {}) => call("POST", `/api/expenses/${id}/${verb}`, { token, body });
+
+            // Receipts: images / PDF uploaded by the claimant; above Rs 500 one is required.
+            assert.strictEqual((await claim(R, { amount: 1200 })).status, 400, "a receipt is needed above Rs 500");
+            const up = await call("POST", "/api/expenses/upload", { token: R, raw: multipart("files", [{ name: "bill.png", type: "image/png", content: "PNGDATA" }]) });
+            assert.strictEqual(up.status, 200, up.text);
+            const receipt = up.body.files[0].url;
+            assert.strictEqual((await call("POST", "/api/expenses/upload", { token: R, raw: multipart("files", [{ name: "x.zip", type: "application/zip", content: "PK" }]) })).status, 400, "receipts are images or PDFs");
+            const rivalUp = (await call("POST", "/api/expenses/upload", { token: RV, raw: multipart("files", [{ name: "theirs.png", type: "image/png", content: "PNG2" }]) })).body.files[0].url;
+            assert.strictEqual((await claim(R, { amount: 1200, receipts: [rivalUp] })).status, 400, "only your own uploads");
+            assert.strictEqual((await claim(R, { amount: -5 })).status, 400);
+            assert.strictEqual((await claim(R, { category: "Holiday" })).status, 400);
+
+            // A member's claim goes to their department head.
+            const exBig = await claim(R, { amount: 1200, category: "Travel", description: "Train to Pune", receipts: [receipt] });
+            assert.strictEqual(exBig.status, 201, exBig.text);
+            assert.strictEqual(exBig.body.expense.status, "pending");
+            assert.strictEqual(exBig.body.expense.route, "head");
+            assert.strictEqual(exBig.body.expense.department.name, "CRM", "defaults to the claimant's department");
+            const bigId = exBig.body.expense._id;
+            assert.ok(await ex_poll(async () => (await ex_inbox(CH, "expense_submitted")).some((n) => n.expense === bigId)), "the head is asked");
+            assert.strictEqual((await call("GET", "/api/expenses/approval-count", { token: CH })).body.count, 1);
+            assert.ok((await list(CH, "view=approvals")).some((e) => e._id === bigId && e.canDecide));
+            assert.strictEqual((await list(RV, "view=approvals")).length, 0, "a member decides nothing");
+
+            // Receipts are visible to whoever can see the claim, nobody else.
+            const fileGet = async (token) => (await call("GET", receipt, { token })).status;
+            assert.strictEqual(await fileGet(CH), 200, "the head can open the receipt");
+            assert.strictEqual(await fileGet(RV), 404, "a colleague can't");
+
+            assert.strictEqual((await act(RV, bigId, "approve")).status, 404, "colleagues can't even see it");
+            assert.strictEqual((await act(R, bigId, "approve")).status, 403, "nor the claimant");
+            assert.strictEqual((await act(CH, bigId, "reject")).status, 400, "a rejection needs a reason");
+            const exOk = await act(CH, bigId, "approve", { note: "OK, attach the return ticket next time" });
+            assert.strictEqual(exOk.status, 200, exOk.text);
+            assert.strictEqual(exOk.body.expense.status, "approved");
+            assert.strictEqual((await act(A, bigId, "reject", { note: "late" })).status, 409, "decided once");
+            assert.ok(await ex_poll(async () => (await ex_inbox(R, "expense_approved")).some((n) => n.expense === bigId && /return ticket/.test(n.message))), "claimant told, with the note");
+
+            // Only admins pay, and only approved claims.
+            const small = (await claim(R, { amount: 80, category: "Food", description: "Tea for visitors" })).body.expense;
+            assert.strictEqual((await act(A, small._id, "pay", { method: "Cash" })).status, 409, "a pending claim can't be paid");
+            assert.strictEqual((await act(CH, bigId, "pay", { method: "UPI" })).status, 403, "heads don't pay");
+            assert.strictEqual((await act(A, bigId, "pay", { method: "Cheque" })).status, 400, "known methods only");
+            const paid = await act(A, bigId, "pay", { method: "UPI", reference: "UTR123456" });
+            assert.strictEqual(paid.status, 200, paid.text);
+            assert.strictEqual(paid.body.expense.status, "paid");
+            assert.strictEqual(paid.body.expense.payment.reference, "UTR123456");
+            assert.ok(await ex_poll(async () => (await ex_inbox(R, "expense_paid")).some((n) => n.expense === bigId)), "claimant told it's paid");
+            assert.strictEqual((await act(A, bigId, "pay", { method: "UPI" })).status, 409, "paid once");
+
+            // Reject with a reason; withdraw your own pending claim.
+            assert.strictEqual((await act(CH, small._id, "reject", { note: "Petty cash covers tea" })).status, 200);
+            assert.ok(await ex_poll(async () => (await ex_inbox(R, "expense_rejected")).some((n) => n.expense === small._id)));
+            const oops = (await claim(R, { amount: 40, description: "Typo claim" })).body.expense;
+            assert.strictEqual((await act(RV, oops._id, "withdraw")).status, 404, "only the claimant withdraws");
+            assert.strictEqual((await act(R, oops._id, "withdraw")).status, 200);
+            assert.strictEqual((await act(CH, oops._id, "approve")).status, 409, "withdrawn can't be approved");
+
+            // A head's own claim goes to the admins.
+            const headClaim = (await claim(CH, { amount: 300, category: "Client entertainment", description: "Lunch with ABC" })).body.expense;
+            assert.strictEqual(headClaim.route, "admin");
+            assert.strictEqual((await act(CH, headClaim._id, "approve")).status, 403, "a head can't approve their own");
+            assert.ok(await ex_poll(async () => (await ex_inbox(A, "expense_submitted")).some((n) => n.expense === headClaim._id)), "admins are asked");
+            assert.strictEqual((await act(A, headClaim._id, "approve")).status, 200);
+
+            // A department with no head: straight to the admins. Heads see only their departments.
+            const ops = (await call("POST", "/api/departments", { token: A, body: { name: "Ops Expenses" } })).body.department;
+            const oscar = await signUp({ name: "Oscar Ops", email: "oscar@example.test", password: "pw123456" });
+            await call("POST", `/api/departments/${ops._id}/members`, { token: A, body: { userId: oscar._id, head: false } });
+            const opsClaim = (await claim(oscar.token, { amount: 60, description: "Courier" })).body.expense;
+            assert.strictEqual(opsClaim.route, "admin", "no head -> admins");
+            assert.ok(!(await list(CH, "view=all")).some((e) => e._id === opsClaim._id), "a head doesn't see other departments' claims");
+            assert.ok((await list(CH, "view=all")).some((e) => e._id === bigId), "but sees their own department's");
+            assert.ok((await list(A, "view=all")).some((e) => e._id === opsClaim._id), "admins see everything");
+            assert.strictEqual((await call("GET", "/api/expenses?view=all", { token: RV })).status, 403, "members have no all view");
+            assert.strictEqual((await call("GET", `/api/expenses?view=all&status=paid`, { token: A })).body.expenses.every((e) => e.status === "paid"), true, "status filter");
+
+            // Left pending: one reminder to the approver (EXPENSE_REMIND_HOURS ~7s), one escalation to admins (~14s).
+            const waiting = (await claim(RV, { amount: 90, description: "Parking" })).body.expense;
+            assert.ok(await ex_poll(async () => (await ex_inbox(CH, "expense_reminder")).some((n) => n.expense === waiting._id)), "the approver is reminded");
+            assert.ok(await ex_poll(async () => (await ex_inbox(A, "expense_escalated")).some((n) => n.expense === waiting._id)), "admins get the escalation");
+            await sleep(4000);
+            assert.strictEqual((await ex_inbox(CH, "expense_reminder")).filter((n) => n.expense === waiting._id).length, 1, "reminded once");
+            assert.strictEqual((await ex_inbox(A, "expense_escalated")).filter((n) => n.expense === waiting._id).length, 1, "escalated once");
+            assert.strictEqual((await list(RV, "view=mine")).find((e) => e._id === waiting._id).status, "pending", "never auto-rejected");
+
+            // Report: per person, admin / head (own departments), CSV too.
+            const exRep = await call("GET", `/api/reports/expenses?from=${istToday}&to=${istToday}`, { token: A });
+            assert.strictEqual(exRep.status, 200, exRep.text);
+            const ravi = exRep.body.rows.find((r) => r.name === "Ravi Rep");
+            assert.ok(ravi, "a row per claimant");
+            assert.strictEqual(ravi.claimed, 1280, "withdrawn claims don't count");
+            assert.strictEqual(ravi.approved, 1200);
+            assert.strictEqual(ravi.paid, 1200);
+            assert.strictEqual(ravi.rejected, 80);
+            assert.ok(exRep.body.rows.some((r) => r.name === "Oscar Ops"));
+            const headRep = await call("GET", `/api/reports/expenses?from=${istToday}&to=${istToday}`, { token: CH });
+            assert.ok(!headRep.body.rows.some((r) => r.name === "Oscar Ops"), "heads see their departments only");
+            assert.strictEqual((await call("GET", `/api/reports/expenses?format=csv&from=${istToday}&to=${istToday}`, { token: CH })).status, 200);
+            assert.strictEqual((await call("GET", "/api/reports/expenses", { token: R })).status, 403, "members don't");
+            pass("Expense claims", "receipts over Rs 500, head approves (head's own -> admins, no head -> admins), decide once, admin pays, withdraw, receipt access, reminder + escalation once, report");
+        }
+
         // ---------- 5c. SIMPLE TASK MODEL: tags, subtasks, blocked-by, watchers, activity ----------
         const badPriority = await call("POST", "/api/tasks", { token: A, body: { title: "x", assignedTo: [member._id], priority: "Critical" } });
         assert.strictEqual(badPriority.status, 400, "unknown priority rejected");
@@ -2400,7 +2520,7 @@ const waitForServer = async () => {
         // preferences: the table, its defaults and its validation
         assert.strictEqual((await call("GET", "/api/notifications/preferences")).status, 401);
         const prefs0 = (await call("GET", "/api/notifications/preferences", { token: X })).body;
-        assert.strictEqual(prefs0.events.length, 22);
+        assert.strictEqual(prefs0.events.length, 25);
         const ev = (table, key) => table.events.find((e) => e.key === key);
         assert.deepStrictEqual([ev(prefs0, "assigned").whatsapp, ev(prefs0, "assigned").email, ev(prefs0, "mention").whatsapp, ev(prefs0, "overdue").email], [true, false, false, true], "spec defaults");
         assert.deepStrictEqual(prefs0.channels, { whatsapp: true, email: true, push: true });

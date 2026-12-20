@@ -70,7 +70,7 @@ const personalReach = async (sender) => {
  * (a "deadline" can be "due today" or "due tomorrow"). `actor` is the user whose action caused the alert;
  * omit it for system alerts like reminders.
  */
-const notify = async ({ userIds, actor, type, title, message = "", task, lead, booking, event }) => {
+const notify = async ({ userIds, actor, type, title, message = "", task, lead, booking, expense, event }) => {
     const actorId = actor && actor._id;
     const ids = [...new Set((userIds || []).filter(Boolean).map(String))]
         .filter((id) => !actorId || id !== String(actorId));
@@ -83,7 +83,7 @@ const notify = async ({ userIds, actor, type, title, message = "", task, lead, b
 
     const inAppIds = ids.filter((id) => wants(byId.get(id), ev, "inApp"));
     const docs = inAppIds.length
-        ? await Notification.insertMany(inAppIds.map((user) => ({ user, task, lead, booking, type, event: ev, title, message })))
+        ? await Notification.insertMany(inAppIds.map((user) => ({ user, task, lead, booking, expense, type, event: ev, title, message })))
         : [];
 
     // Carry the authoritative unread count on the frame - a client that derives it
@@ -100,6 +100,7 @@ const notify = async ({ userIds, actor, type, title, message = "", task, lead, b
             task: doc.task,
             lead: doc.lead,
             booking: doc.booking,
+            expense: doc.expense,
             read: false,
             createdAt: doc.createdAt,
             unreadCount,
@@ -108,7 +109,7 @@ const notify = async ({ userIds, actor, type, title, message = "", task, lead, b
 
     // Everything below is best-effort and off the request path: a missing phone, an unset SMTP host or a
     // dead gateway degrades reach, never delivery of the in-app alert that already landed.
-    const link = task ? `${CLIENT_URL}/user/task-details/${task}` : lead ? `${CLIENT_URL}/sales/leads/${lead}` : booking ? `${CLIENT_URL}/bookings` : CLIENT_URL;
+    const link = task ? `${CLIENT_URL}/user/task-details/${task}` : lead ? `${CLIENT_URL}/sales/leads/${lead}` : booking ? `${CLIENT_URL}/bookings` : expense ? `${CLIENT_URL}/expenses` : CLIENT_URL;
     // WhatsApp and email go from the actor's own phone / mailbox where personalReach allows, else the company's.
     const sender = actorId ? await User.findById(actorId).select("role memberships waPhone mailbox").lean() : null;
     const phoneOn = Boolean(whatsappEnabled && sender?.waPhone);
@@ -131,13 +132,13 @@ const notify = async ({ userIds, actor, type, title, message = "", task, lead, b
                 from: mailFrom,
                 to: user.email,
                 subject: title,
-                text: `Hi ${user.name},\n\n${message}` + (link ? `\n\nOpen the ${booking ? "booking" : lead && !task ? "lead" : "task"}: ${link}` : ""),
+                text: `Hi ${user.name},\n\n${message}` + (link ? `\n\nOpen the ${booking ? "booking" : expense ? "claim" : lead && !task ? "lead" : "task"}: ${link}` : ""),
             }));
         }
         if (user.pushTokens?.length && wants(user, ev, "push")) {
             jobs.push(enqueue("push", {
                 userId: String(user._id), tokens: user.pushTokens, title, body: message,
-                data: task ? { taskId: String(task) } : lead ? { leadId: String(lead) } : booking ? { bookingId: String(booking) } : {},
+                data: task ? { taskId: String(task) } : lead ? { leadId: String(lead) } : booking ? { bookingId: String(booking) } : expense ? { expenseId: String(expense) } : {},
             }));
         }
     }

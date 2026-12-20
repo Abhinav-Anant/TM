@@ -15,6 +15,8 @@ const { statsFor } = require('./project.controller.js');
 const Resource = require('../model/resource.model.js');
 const Booking = require('../model/booking.model.js');
 const { officeHours, clippedMs, HOUR } = require('../utils/booking.js');
+const Expense = require('../model/expense.model.js');
+const { istDayKey } = require('../utils/workTime.js');
 
 // Export Task Report as an Excel file
 const exportTasksReport = async (req, res) => {
@@ -456,7 +458,54 @@ const resourceReport = async (user, range) => {
     };
 };
 
-const REPORTS = { tasks: taskReport, employees: employeeReport, departments: departmentReport, projects: projectReport, sales: salesReport, resources: resourceReport };
+/**
+ * Expense claims by person over the range of days the money was spent. Amounts in rupees; withdrawn claims
+ * are left out. "Approved" includes claims since paid. Admins see everyone, heads their own departments' claims.
+ */
+const expenseReport = async (user, range) => {
+    const filter = { spentOn: { $gte: istDayKey(range.from), $lte: istDayKey(range.to) }, status: { $ne: "withdrawn" } };
+    if (user.role !== "admin") filter.department = { $in: headedDepartmentIds(user) };
+    const claims = await Expense.find(filter).populate("claimant", "name").populate("department", "name").lean();
+    const money = (n) => Math.round(n * 100) / 100;
+    const byPerson = new Map();
+    for (const c of claims) {
+        const key = String(c.claimant?._id || c.claimant);
+        const row = byPerson.get(key) || { id: key, name: c.claimant?.name || "Unknown", departments: new Set(), claims: 0, claimed: 0, pending: 0, approved: 0, paid: 0, rejected: 0, owed: 0 };
+        row.claims += 1;
+        row.claimed += c.amount;
+        if (c.department?.name) row.departments.add(c.department.name);
+        if (c.status === "pending") row.pending += c.amount;
+        if (c.status === "rejected") row.rejected += c.amount;
+        if (c.status === "approved" || c.status === "paid") row.approved += c.amount;
+        if (c.status === "paid") row.paid += c.amount;
+        if (c.status === "approved") row.owed += c.amount;
+        byPerson.set(key, row);
+    }
+    const KEYS = ["claimed", "pending", "approved", "paid", "owed", "rejected"];
+    const rows = [...byPerson.values()]
+        .map((r) => ({ ...r, departments: [...r.departments].join(", "), ...Object.fromEntries(KEYS.map((k) => [k, money(r[k])])) }))
+        .sort((a, b) => b.claimed - a.claimed || a.name.localeCompare(b.name));
+    const sum = (key) => money(rows.reduce((n, r) => n + r[key], 0));
+    return {
+        title: "Expense claims",
+        note: "By the day the money was spent. Approved includes paid; Owed = approved but not yet paid. Withdrawn claims are left out.",
+        columns: [
+            { key: "name", header: "Person", width: 24 },
+            { key: "departments", header: "Department", width: 20 },
+            { key: "claims", header: "Claims", width: 8 },
+            { key: "claimed", header: "Claimed (₹)", width: 13 },
+            { key: "pending", header: "Pending (₹)", width: 13 },
+            { key: "approved", header: "Approved (₹)", width: 13 },
+            { key: "paid", header: "Paid (₹)", width: 12 },
+            { key: "owed", header: "Owed (₹)", width: 12 },
+            { key: "rejected", header: "Rejected (₹)", width: 13 },
+        ],
+        rows,
+        totals: { name: "Total", departments: "", claims: rows.reduce((n, r) => n + r.claims, 0), ...Object.fromEntries(KEYS.map((k) => [k, sum(k)])) },
+    };
+};
+
+const REPORTS = { tasks: taskReport, employees: employeeReport, departments: departmentReport, projects: projectReport, sales: salesReport, resources: resourceReport, expenses: expenseReport };
 
 // GET /api/reports/:kind?from=&to=&tzOffset=&format=csv|xlsx   (admin / head; route-gated)
 const getReport = async (req, res) => {

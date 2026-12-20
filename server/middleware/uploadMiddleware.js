@@ -53,6 +53,13 @@ const proposalUpload = multer({
     limits: { fileSize: 15 * 1024 * 1024, files: 5 },
 });
 
+// Expense receipts: photos of bills and PDF invoices only.
+const receiptUpload = multer({
+    storage,
+    fileFilter: makeFilter([...IMAGE_TYPES, 'application/pdf']),
+    limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+});
+
 // CSV import is parsed in-process and thrown away - never write it to the uploads folder.
 // Extension, not mimetype: browsers label .csv as text/csv, application/vnd.ms-excel or octet-stream.
 const csvUpload = multer({
@@ -69,3 +76,4 @@ module.exports.upload = upload;
 module.exports.fileUpload = fileUpload;
 module.exports.csvUpload = csvUpload;
 module.exports.proposalUpload = proposalUpload;
+module.exports.receiptUpload = receiptUpload;

@@ -4,6 +4,7 @@ const File = require('../model/file.model.js');
 const User = require('../model/user.model.js');
 const Task = require('../model/task.model.js');
 const Lead = require('../model/lead.model.js');
+const Expense = require('../model/expense.model.js');
 const storage = require('../storage/index.js');
 const { canAccessTask, scopeFor } = require('../utils/scope.js');
 const { logActivity } = require('../utils/activity.js');
@@ -118,6 +119,10 @@ const canReadFile = async (user, file) => {
 
     // A lead's proposal: readable by whoever can see the lead.
     if (await Lead.exists({ 'proposals.url': fileUrl(file), ...await scopeFor(user, 'owner') })) return true;
+
+    // An expense receipt: readable by the heads of the claim's department (the claimant uploaded it; admins pass above).
+    const headed = (user.memberships || []).filter((m) => m.head).map((m) => m.department);
+    if (headed.length && await Expense.exists({ receipts: fileUrl(file), department: { $in: headed } })) return true;
 
     const tasks = await Task.find({ attachments: fileUrl(file) }).select('assignedTo');
     for (const task of tasks) {
