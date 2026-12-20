@@ -566,9 +566,15 @@ const getTaskById = async (req, res) => {
 
         // The client shows Approve / Send back from this; the /review route re-checks.
         const doc = task.toObject();
+        // Who the assignee is waiting on, so the page can name them while it sits in review.
+        const reviewerNames = task.status === "In Review"
+            ? (await User.find({ _id: { $in: await reviewersOf(task) }, active: { $ne: false } }).select("name").lean())
+                .map((user) => user.name)
+            : [];
         res.json({
             ...doc,
             canReview: await canReview(req.user, task),
+            reviewerNames,
             isWatching: (doc.watchers || []).some((id) => String(id) === String(req.user._id)),
             waitingFor: (doc.blockedBy || []).filter((t) => !["Completed", "Cancelled"].includes(t.status)).map((t) => t.title),
         });

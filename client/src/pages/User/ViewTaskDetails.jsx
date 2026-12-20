@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { API_PATHS } from '../../utils/apiPaths';
 import axiosInstance from '../../utils/axiosInstance';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
@@ -14,11 +14,66 @@ import { reminderLabel } from '../../utils/helper';
 import { describeRecurrence } from '../../utils/recurrence';
 import { LuPaperclip } from 'react-icons/lu';
 import { UserContext } from '../../context/userContext';
-import { LuSquareArrowUpRight, LuTriangleAlert, LuCheck, LuRepeat } from 'react-icons/lu';
+import { LuSquareArrowUpRight, LuTriangleAlert, LuCheck, LuRepeat, LuArrowLeft } from 'react-icons/lu';
 import toast from 'react-hot-toast';
+
+// The one next step for this task, picked from its status, so there is never a
+// "Mark as done" that looks ready when the task is not. The server still
+// enforces blockers and review sign-off; this only decides what to offer.
+const NextStep = ({ task, busy, onStart, onFinish, onReopen }) => {
+  const finishLabel = task.requiresReview && !task.canReview ? "Submit for review" : "Mark as done";
+  const waitingFor = task.waitingFor || [];
+
+  if (["Completed", "Cancelled"].includes(task.status)) {
+    return (
+      <p className="text-sm text-mist">
+        This task is {task.status.toLowerCase()}.{" "}
+        <button type="button" className="text-signal hover:underline disabled:opacity-50" disabled={busy} onClick={onReopen}>
+          Reopen
+        </button>
+      </p>
+    );
+  }
+
+  if (task.status === "In Review") {
+    // The reviewer gets Approve / Send back above instead.
+    if (task.canReview) return null;
+    const names = task.reviewerNames || [];
+    return (
+      <div className="space-y-2">
+        <button type="button" className="btn btn-primary w-full" disabled>Waiting for approval</button>
+        <p className="text-sm text-dusk">
+          {names.length ? `Submitted. Waiting for ${names.join(" or ")} to approve.` : "Submitted. Waiting for approval."}
+        </p>
+      </div>
+    );
+  }
+
+  const label = task.status === "To Do" ? "Start work" : finishLabel;
+  const reason = waitingFor.length
+    ? `Blocked: waiting for ${waitingFor.join(", ")}.`
+    : task.status === "Blocked"
+      ? "Blocked. Set the status to In Progress when you can carry on."
+      : null;
+
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        className="btn btn-primary w-full"
+        disabled={busy || Boolean(reason)}
+        onClick={task.status === "To Do" ? onStart : onFinish}
+      >
+        {label}
+      </button>
+      {reason && <p className="text-sm text-alert">{reason}</p>}
+    </div>
+  );
+};
 
 const ViewTaskDetails = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user } = useContext(UserContext);
   const [task, setTask] = useState(null);
   const [reviewNote, setReviewNote] = useState("");
@@ -54,6 +109,18 @@ const ViewTaskDetails = () => {
     } finally {
       setReviewing(false);
     }
+  };
+
+  const startWork = async () => {
+    setReviewing(true);
+    await setStatus("In Progress");
+    setReviewing(false);
+  };
+
+  const reopen = async () => {
+    setReviewing(true);
+    await setStatus("To Do");
+    setReviewing(false);
   };
 
   // Hand-set statuses (not Completed / In Review - those have their own buttons).
@@ -136,7 +203,12 @@ const ViewTaskDetails = () => {
 
   return (
     <DashboardLayout activeMenu="My Tasks">
-      <div className="py-6 grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+      <div className="pt-6">
+        <button type="button" className="btn btn-sm" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/my-work"))}>
+          <LuArrowLeft /> Back
+        </button>
+      </div>
+      <div className="py-4 grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
         <div className="lg:col-span-2 space-y-4">
           <div className="panel p-6 md:p-8">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -243,21 +315,14 @@ const ViewTaskDetails = () => {
               </div>
             </div>
           )}
-          {task.status === "In Review" && !task.canReview && (
-            <p className="text-sm text-signal">Submitted. Waiting for approval.</p>
-          )}
           <WatchButton
             taskId={id}
             isWatching={task.isWatching}
             onChange={(isWatching) => setTask((prev) => ({ ...prev, isWatching }))}
           />
-          {!["In Review", "Completed", "Cancelled"].includes(task.status) && (
-            <button className="btn btn-primary w-full" disabled={reviewing} onClick={finish}>
-              {task.requiresReview && !task.canReview ? "Submit for review" : "Mark as done"}
-            </button>
-          )}
+          <NextStep task={task} busy={reviewing} onStart={startWork} onFinish={finish} onReopen={reopen} />
 
-          {["To Do", "In Progress", "Blocked", "Cancelled"].includes(task.status) && (
+          {["To Do", "In Progress", "Blocked"].includes(task.status) && (
             <div>
               <label className="field-label mb-2 block" htmlFor="task-status">Status</label>
               <select id="task-status" className="field py-2" value={task.status} onChange={(e) => setStatus(e.target.value)}>
