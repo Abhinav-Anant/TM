@@ -56,8 +56,22 @@ const wants = (user, event, channel) => {
     if (SWITCHABLE.includes(channel) && prefs.channels?.[channel] === false) return false;
     const override = prefs.events?.[event]?.[channel];
     if (typeof override === 'boolean') return override;
+    return companyDefault(event, channel);
+};
+
+/** The default before anyone chooses: the admin's company-wide table (Settings), else the built-in one. */
+const companyDefault = (event, channel) => {
+    const chosen = require('./appSettings.js').current().notificationDefaults?.[event]?.[channel];
+    if (typeof chosen === 'boolean') return chosen;
     return EVENTS[event]?.defaults[channel] ?? true;
 };
+
+/** The company-wide table for the Settings page: every event, with its built-in and current default. */
+const companyTable = () => Object.entries(EVENTS).map(([key, meta]) => ({
+    key, label: meta.label, group: meta.group, managerOnly: Boolean(meta.managerOnly),
+    builtIn: meta.defaults,
+    ...Object.fromEntries(CHANNELS.map((c) => [c, companyDefault(key, c)])),
+}));
 
 /** The full effective table for the settings screen. */
 const describe = (user) => ({
@@ -100,4 +114,4 @@ const mergePrefs = (current = {}, body = {}) => {
     return { prefs: next };
 };
 
-module.exports = { EVENTS, CHANNELS, eventFor, wants, describe, mergePrefs };
+module.exports = { EVENTS, CHANNELS, eventFor, wants, describe, mergePrefs, companyTable };

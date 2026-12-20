@@ -9,7 +9,7 @@ const status = (mailbox) => (mailbox ? (mailbox.broken ? "broken" : "connected")
 const view = (mailbox) => (mailbox
     ? { address: mailbox.address, host: mailbox.host, port: mailbox.port, secure: mailbox.secure, status: status(mailbox) }
     : null);
-const reply = (mailbox) => ({ companyMailbox: emailEnabled, defaults: PERSONAL_DEFAULTS, mailbox: view(mailbox) });
+const reply = (mailbox) => ({ companyMailbox: emailEnabled(), defaults: PERSONAL_DEFAULTS, mailbox: view(mailbox) });
 
 // GET /api/email/me
 const getMyMailbox = async (req, res) => {
