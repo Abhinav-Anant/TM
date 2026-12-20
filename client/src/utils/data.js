@@ -264,6 +264,7 @@ export const RECURRENCE_DATA = [
   { label: "Daily", value: "daily" },
   { label: "Weekly", value: "weekly" },
   { label: "Monthly", value: "monthly" },
+  { label: "Custom…", value: "custom" },
 ];
 
 // Starting points only - the category field is a free string, and the
