@@ -36,6 +36,8 @@ const EVENTS = {
     booking_reminder:  { label: 'Booking starts soon',         group: 'other', defaults: on(true, true, false, true) },
     // Only managers get it, and only once an admin turns the morning message on in AI settings.
     briefing:          { label: 'Morning briefing', group: 'other', managerOnly: true, defaults: on(true, true, false, true) },
+    // Everyone's own morning summary: due today, overdue, waiting for them (utils/digest.js).
+    digest:            { label: 'Daily digest', group: 'other', defaults: on(true, true, true, false) },
 };
 
 // Notification.type -> preference event, when the caller does not name one.
@@ -45,7 +47,7 @@ const TYPE_EVENT = {
     deadline: 'due_tomorrow', updated: 'updated', status: 'status', comment: 'comment', escalation: 'escalation',
     message: 'message', acknowledged: 'acknowledged', ack_reminder: 'ack_reminder',
     booking_request: 'booking_request', booking_approved: 'booking_approved', booking_rejected: 'booking_rejected',
-    booking_cancelled: 'booking_cancelled', booking_reminder: 'booking_reminder', briefing: 'briefing',
+    booking_cancelled: 'booking_cancelled', booking_reminder: 'booking_reminder', briefing: 'briefing', digest: 'digest',
 };
 
 const eventFor = (type, event) => (EVENTS[event] ? event : (TYPE_EVENT[type] || null));

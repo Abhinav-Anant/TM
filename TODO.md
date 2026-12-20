@@ -39,4 +39,6 @@
 - [ ] Resource booking, later: recurring bookings, buffer time between bookings, backup approver, link a booking to a task/project, booking rules (hours, max length, how far ahead), mobile app screens and notification tap
 - [x] AI for managers: briefing with slipping reasons, department/project health, explain report, AI Settings, morning message
 - [ ] AI, later (proposed, not picked yet): team load on Team Performance, weekly Monday summary, quiet spots, catch me up / review helper, plain-English questions about the organisation; AI cards in the mobile app
+- [x] Daily digest (due today, overdue, waiting for you) for everyone, Monday to Saturday
+- [ ] Daily digest: move DIGEST_ENABLED / DIGEST_TIME onto the admin Settings screen once it exists
 - [ ] AI: live-test against the real AI service with a real key (only the fake service is tested)

@@ -12,6 +12,7 @@ const Booking = require('../model/booking.model.js');
 const { envNumber } = require('./booking.js');
 const { formatDateTime } = require('./workTime.js');
 const { scanBriefings } = require('./briefing.js');
+const { scanDigests } = require('./digest.js');
 
 const MINUTE = 60 * 1000;
 const appSettings = require('./appSettings.js');
@@ -234,6 +235,7 @@ const startReminders = () => {
             await scanAckReminders();
             await scanBookings();
             await scanBriefings();
+            await scanDigests();
         } catch (err) {
             console.error("Reminder scan failed:", err.message);
         }
