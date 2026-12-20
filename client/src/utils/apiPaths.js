@@ -156,6 +156,11 @@ export const API_PATHS = {
         UPLOAD_IMAGE: '/api/auth/upload-image'
     },
     BRANDING: {
+        INFO: '/api/branding',      // GET public: { companyName }
         LOGO: '/api/branding/logo', // GET public; PUT multipart "image" / DELETE admin-only
+    },
+    SETTINGS: {
+        ALL: '/api/settings',                 // GET / PUT (admin): company name, mailbox, WhatsApp sender, reminders, alert defaults
+        TEST_EMAIL: '/api/settings/test-email', // POST (admin): sends a test to the admin, straight away
     },
 };

@@ -11,7 +11,7 @@
 - [ ] Mobile: Projects tab (Phase 8)
 - [x] Phase 4: My Work, dashboards, time tracking, reminders, Quick Add
 - [x] Phase 5: Kanban, calendar, search, saved filters
-- [ ] Custom recurrence (spec item 21 lists Daily/Weekly/Monthly/Custom; only the first three exist)
+- [x] Custom recurrence: every N days, every N weeks on chosen weekdays, every N months on a day or the nth/last weekday (no end date yet; no picker in the mobile app)
 - [ ] Calendar: drag a task to a new day to reschedule (not in spec, skipped)
 - [ ] Mobile: Board and calendar views (Phase 8)
 - [x] Phase 6: notification engine + preferences (email via SMTP, Expo push, DB-backed job queue)
@@ -20,8 +20,9 @@
 - [ ] Background jobs: replace `setInterval` reminders with a lock/queue (multi-instance safe)
 - [ ] S3 driver is untested against a real bucket
 - [ ] Push: add `expo.extra.eas.projectId` (run `eas init`) and test on a real device; registration is written but only tested up to the server
-- [ ] Comment attachments (spec item 9); comments have text, mentions, author and time today
-- [ ] Admin Settings area (spec item 31) should also host notification defaults; per-user settings live on the Profile page for now
+- [x] Comment attachments (spec item 9): up to 5 files per comment, web and mobile
+- [x] Admin Settings area (spec item 31): company name + logo, company mailbox, WhatsApp company sender, reminder timing, company-wide alert defaults, AI
+- [ ] Settings, later: brand colour, and the mobile app reading the company name
 - [ ] Email is plain text; add an HTML template if you want branded mail
 - [ ] Live-test email against the real SMTP provider and push on a real device; both are only tested against fakes
 - [ ] Reports: per-day trend is on screen only (the file holds the five task numbers); add a second Excel sheet if people want it
@@ -32,12 +33,13 @@
 - [x] WhatsApp from each employee's own phone (QR / pairing code on Profile), member->head / head->admin / admin->anyone, admin broadcast
 - [ ] WhatsApp: live-test linking and sending against the real gateway with real phones (only the fake gateway is tested)
 - [ ] WhatsApp: each linked phone costs ~50-100 MB on the server; resize before linking more than ~10 people on 2 GB
-- [ ] Mobile: camera / photo / file pickers are written but were only tested in the browser build; try them on a phone
+- [ ] Mobile: camera / photo / file pickers (task and comment attachments) are written but were only tested in the browser build; try them on a phone
 - [ ] Attaching: PUT /api/tasks/:id (admin/head) still accepts any file URL; the new member endpoint checks ownership, the old path does not
-- [ ] Comment attachments (spec item 9), custom recurrence (spec item 21), admin Settings area (spec item 31)
 - [x] Expense claims: head approves (head's own -> admins), admin pays, receipts over ₹500, reminder 24h / escalation 72h, report
 - [ ] Expenses, later: per-person spending limits, petty-cash float, mileage rates, mobile app screens and notification tap, editing a pending claim
 - [ ] Resource booking, later: recurring bookings, buffer time between bookings, backup approver, link a booking to a task/project, booking rules (hours, max length, how far ahead), mobile app screens and notification tap
 - [x] AI for managers: briefing with slipping reasons, department/project health, explain report, AI Settings, morning message
 - [ ] AI, later (proposed, not picked yet): team load on Team Performance, weekly Monday summary, quiet spots, catch me up / review helper, plain-English questions about the organisation; AI cards in the mobile app
+- [x] Daily digest (due today, overdue, waiting for you) for everyone, Monday to Saturday
+- [ ] Daily digest: move DIGEST_ENABLED / DIGEST_TIME onto the admin Settings screen once it exists
 - [ ] AI: live-test against the real AI service with a real key (only the fake service is tested)

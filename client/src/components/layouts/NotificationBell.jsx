@@ -52,6 +52,7 @@ const NotificationBell = () => {
         else if (leadId) navigate(`/sales/leads/${leadId}`, { viewTransition: true });
         else if (notification.booking) navigate('/bookings', { viewTransition: true });
         else if (notification.expense) navigate('/expenses', { viewTransition: true });
+        else if (notification.type === 'digest') navigate('/my-work', { viewTransition: true });
     };
 
     return (

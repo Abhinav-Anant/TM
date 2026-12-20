@@ -124,7 +124,8 @@ const canReadFile = async (user, file) => {
     const headed = (user.memberships || []).filter((m) => m.head).map((m) => m.department);
     if (headed.length && await Expense.exists({ receipts: fileUrl(file), department: { $in: headed } })) return true;
 
-    const tasks = await Task.find({ attachments: fileUrl(file) }).select('assignedTo');
+    const url = fileUrl(file);
+    const tasks = await Task.find({ $or: [{ attachments: url }, { 'comments.attachments.url': url }] }).select('assignedTo');
     for (const task of tasks) {
         if (await canAccessTask(user, task)) return true;
     }
@@ -159,6 +160,32 @@ const getFile = async (req, res) => {
 const MAX_ATTACHMENTS = 20;
 const FILE_URL_RE = /^\/api\/files\/([0-9a-f]{24})(\/[^/]*)?$/;
 
+/**
+ * Turns attachment urls into the File rows behind them, in the same order, or { error } when any url
+ * is not one of our attachment files uploaded by `user` (admins may use anyone's).
+ */
+const resolveOwnUploads = async (user, urls) => {
+    const ids = urls.map((u) => FILE_URL_RE.exec(String(u))?.[1]);
+    if (ids.some((id) => !id)) return { error: "Only uploaded files can be attached" };
+    const files = await File.find({ _id: { $in: ids }, kind: "attachment" });
+    const mine = files.filter((f) => user.role === "admin" || String(f.uploadedBy) === String(user._id));
+    if (mine.length !== new Set(ids).size) return { error: "You can only attach files you uploaded" };
+    const byId = new Map(mine.map((f) => [String(f._id), f]));
+    return { files: ids.map((id) => byId.get(id)) };
+};
+
+/** Deletes these comment files unless a task or another comment still points at them. */
+const dropUnreferenced = async (urls) => {
+    const ids = urls.map((u) => FILE_URL_RE.exec(String(u))?.[1]).filter(Boolean);
+    const files = await File.find({ _id: { $in: ids }, kind: "attachment" });
+    const orphans = [];
+    for (const f of files) {
+        const url = fileUrl(f);
+        if (!await Task.exists({ $or: [{ attachments: url }, { 'comments.attachments.url': url }] })) orphans.push(f);
+    }
+    await dropFiles(orphans);
+};
+
 // POST /api/tasks/:id/attachments { urls: [...] }
 // Anyone who can open the task may attach files, but only files THEY uploaded: attaching someone
 // else's upload would hand it to everyone who can see the task.
@@ -170,12 +197,8 @@ const attachFiles = async (req, res) => {
 
         const urls = [...new Set(Array.isArray(req.body.urls) ? req.body.urls : [])];
         if (urls.length === 0) return res.status(400).json({ message: "Nothing to attach" });
-        const ids = urls.map((u) => FILE_URL_RE.exec(String(u))?.[1]);
-        if (ids.some((id) => !id)) return res.status(400).json({ message: "Only uploaded files can be attached" });
-
-        const files = await File.find({ _id: { $in: ids }, kind: "attachment" });
-        const mine = files.filter((f) => req.user.role === "admin" || String(f.uploadedBy) === String(req.user._id));
-        if (mine.length !== ids.length) return res.status(400).json({ message: "You can only attach files you uploaded" });
+        const { error } = await resolveOwnUploads(req.user, urls);
+        if (error) return res.status(400).json({ message: error });
 
         const fresh = urls.filter((u) => !task.attachments.includes(u));
         if (task.attachments.length + fresh.length > MAX_ATTACHMENTS) {
@@ -221,4 +244,4 @@ const fileLinkAuth = async (req, res, next) => {
     }
 };
 
-module.exports = { saveFiles, uploadAttachments, uploadProfileImage, setAvatar, getLogo, setLogo, getFile, fileUrl, attachFiles, getFileLink, fileLinkAuth };
+module.exports = { resolveOwnUploads, dropUnreferenced, saveFiles, uploadAttachments, uploadProfileImage, setAvatar, getLogo, setLogo, getFile, fileUrl, attachFiles, getFileLink, fileLinkAuth };

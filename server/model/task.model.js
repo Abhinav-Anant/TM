@@ -26,8 +26,17 @@ const activitySchema = new mongoose.Schema({
 
 const commentSchema = new mongoose.Schema({
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    text: { type: String, required: true, trim: true, maxlength: 2000 },
+    // Empty when the comment is only files; addComment insists on text or files.
+    text: { type: String, default: "", trim: true, maxlength: 2000 },
     mentions: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    // Copied from the File row when posted, so the client never decides a file's name or type.
+    attachments: [{
+        _id: false,
+        url: { type: String, required: true },
+        name: { type: String, required: true },
+        mimeType: { type: String, required: true },
+        size: { type: Number, required: true },
+    }],
 },
 {
     timestamps: true
@@ -81,6 +90,8 @@ const taskSchema = new mongoose.Schema({
     // the web form opts new tasks in.
     requiresReview: { type: Boolean, default: false },
     recurrence: { type: String, enum: RECURRENCES, default: 'none' },
+    // Only for recurrence "custom"; see normalizeRule in utils/recurrence.js for the shape.
+    recurrenceRule: { type: mongoose.Schema.Types.Mixed, default: null },
     // The copy spawned when this one completed. Doubles as the "already spawned"
     // guard, so reopening and re-completing never creates a second copy.
     nextTask: { type: mongoose.Schema.Types.ObjectId, ref: "Task", default: null },

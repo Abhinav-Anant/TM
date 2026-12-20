@@ -25,7 +25,7 @@ registerJob("whatsapp", async ({ to, text, from }) => {
     let result = await sendWhatsApp({ to, text, from });
     // The sender's phone dropped off since this was queued: the company number carries it if there is
     // one; otherwise the in-app alert already covered it and there is nothing to retry.
-    if (result === "not-linked" && from && companyNumber) result = await sendWhatsApp({ to, text });
+    if (result === "not-linked" && from && companyNumber()) result = await sendWhatsApp({ to, text });
     if (result === "failed") throw new Error("WhatsApp gateway unreachable or rejected the message");
 });
 registerJob("email", async (payload, job) => {
@@ -36,7 +36,7 @@ registerJob("email", async (payload, job) => {
         // A personal mailbox that refuses for good (any 5xx, a private host) or has used up its retries: hand the
         // email to the company mailbox rather than lose it. Anything else (a blip) retries from the same mailbox.
         const permanent = error.responseCode >= 500 || error.code === "EPRIVATE" || job.attempts >= MAX_ATTEMPTS;
-        if (!payload.from || !permanent || !emailEnabled) throw error;
+        if (!payload.from || !permanent || !emailEnabled()) throw error;
         result = "failed";
     }
     // The sender's mailbox is gone, refused the login, or failed for good: the company mailbox carries it, if any.
@@ -68,9 +68,9 @@ const personalReach = async (sender) => {
  *
  * `type` is the stored kind; `event` (optional) is the preference key when one type covers several
  * (a "deadline" can be "due today" or "due tomorrow"). `actor` is the user whose action caused the alert;
- * omit it for system alerts like reminders.
+ * omit it for system alerts like reminders. `link` (optional) overrides where WhatsApp and email point.
  */
-const notify = async ({ userIds, actor, type, title, message = "", task, lead, booking, expense, event }) => {
+const notify = async ({ userIds, actor, type, title, message = "", task, lead, booking, expense, event, link: linkTo }) => {
     const actorId = actor && actor._id;
     const ids = [...new Set((userIds || []).filter(Boolean).map(String))]
         .filter((id) => !actorId || id !== String(actorId));
@@ -109,7 +109,7 @@ const notify = async ({ userIds, actor, type, title, message = "", task, lead, b
 
     // Everything below is best-effort and off the request path: a missing phone, an unset SMTP host or a
     // dead gateway degrades reach, never delivery of the in-app alert that already landed.
-    const link = task ? `${CLIENT_URL}/user/task-details/${task}` : lead ? `${CLIENT_URL}/sales/leads/${lead}` : booking ? `${CLIENT_URL}/bookings` : expense ? `${CLIENT_URL}/expenses` : CLIENT_URL;
+    const link = linkTo || (task ? `${CLIENT_URL}/user/task-details/${task}` : lead ? `${CLIENT_URL}/sales/leads/${lead}` : booking ? `${CLIENT_URL}/bookings` : expense ? `${CLIENT_URL}/expenses` : CLIENT_URL);
     // WhatsApp and email go from the actor's own phone / mailbox where personalReach allows, else the company's.
     const sender = actorId ? await User.findById(actorId).select("role memberships waPhone mailbox").lean() : null;
     const phoneOn = Boolean(whatsappEnabled && sender?.waPhone);
@@ -120,19 +120,19 @@ const notify = async ({ userIds, actor, type, title, message = "", task, lead, b
     for (const user of users) {
         const from = phoneOn && reaches(user) ? String(sender._id) : null;
         const mailFrom = mailboxOn && reaches(user) ? String(sender._id) : null;
-        if (whatsappEnabled && (from || companyNumber) && user.phone && wants(user, ev, "whatsapp")) {
+        if (whatsappEnabled && (from || companyNumber()) && user.phone && wants(user, ev, "whatsapp")) {
             jobs.push(enqueue("whatsapp", {
                 to: user.phone,
                 from,
                 text: `*${title}*\n\nHi ${user.name},\n${message}` + (link ? `\n\n${link}` : ""),
             }));
         }
-        if ((mailFrom || emailEnabled) && user.email && wants(user, ev, "email")) {
+        if ((mailFrom || emailEnabled()) && user.email && wants(user, ev, "email")) {
             jobs.push(enqueue("email", {
                 from: mailFrom,
                 to: user.email,
                 subject: title,
-                text: `Hi ${user.name},\n\n${message}` + (link ? `\n\nOpen the ${booking ? "booking" : expense ? "claim" : lead && !task ? "lead" : "task"}: ${link}` : ""),
+                text: `Hi ${user.name},\n\n${message}` + (link ? `\n\n${linkTo ? "Open the app" : `Open the ${booking ? "booking" : expense ? "claim" : lead && !task ? "lead" : "task"}`}: ${link}` : ""),
             }));
         }
         if (user.pushTokens?.length && wants(user, ev, "push")) {

@@ -16,6 +16,8 @@ import DeleteAlert from '../../customcomponent/DeleteAlert';
 import { UserContext } from '../../context/userContext';
 import { basePathFor } from '../../utils/roles';
 import { REMINDER_DATA, formatMinutes, parseDuration } from '../../utils/helper';
+import RecurrencePicker from '../../components/RecurrencePicker';
+import { defaultRule, describeRecurrence } from '../../utils/recurrence';
 
 const CreateTask = () => {
   const { user } = useContext(UserContext);
@@ -42,6 +44,7 @@ const CreateTask = () => {
     attachments: [],
     requiresReview: true,
     recurrence: "none",
+    recurrenceRule: null,
   });
   const [projects, setProjects] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -61,6 +64,16 @@ const CreateTask = () => {
   const handleValueChange = (key, value) => {
     setTaskData((prevData) => ({ ...prevData, [key]: value }));
   };
+
+  // Picking Custom starts from a rule shaped by the due date (its weekday, its day of the month).
+  const handleRecurrenceChange = (value) => {
+    setTaskData((prev) => ({
+      ...prev,
+      recurrence: value,
+      recurrenceRule: value === "custom" ? (prev.recurrenceRule || defaultRule(prev.dueDate)) : prev.recurrenceRule,
+    }));
+  };
+  const ruleOf = () => (taskData.recurrence === "custom" ? taskData.recurrenceRule : null);
 
   const clearData = () => {
     setTaskData({
@@ -82,6 +95,7 @@ const CreateTask = () => {
       attachments: [],
       requiresReview: true,
       recurrence: "none",
+      recurrenceRule: null,
     });
   };
 
@@ -109,6 +123,7 @@ const CreateTask = () => {
         estimatedMinutes: parseDuration(taskData.estimateText),
         startDate: dateOf(taskData.startDate),
         dueDate: dateOf(taskData.dueDate),
+        recurrenceRule: ruleOf(),
         todoChecklist: todolist,
       });
 
@@ -143,6 +158,7 @@ const CreateTask = () => {
         reminder: reminderOf(),
         startDate: dateOf(taskData.startDate),
         dueDate: dateOf(taskData.dueDate),
+        recurrenceRule: ruleOf(),
         todoChecklist: todolist,
       });
       if (!Number.isNaN(parseDuration(taskData.estimateText))) {
@@ -171,6 +187,10 @@ const CreateTask = () => {
     }
     if (taskData.recurrence !== "none" && !taskData.dueDate) {
       setError("A repeating task needs a due date.");
+      return;
+    }
+    if (taskData.recurrence === "custom" && !describeRecurrence("custom", taskData.recurrenceRule)) {
+      setError("Finish the custom repeat: a number from 1 to 99, and at least one day for weekly repeats.");
       return;
     }
     if (taskData.reminderType !== "none" && !taskData.dueDate) {
@@ -214,6 +234,10 @@ const CreateTask = () => {
           attachments: response.data?.attachments || [],
           requiresReview: Boolean(response.data.requiresReview),
           recurrence: response.data.recurrence || "none",
+          // Fill the fields this rule's unit doesn't use, so switching units in the picker has values.
+          recurrenceRule: response.data.recurrenceRule
+            ? { ...defaultRule(response.data.dueDate ? dayKey(response.data.dueDate) : null), ...response.data.recurrenceRule }
+            : null,
         });
       }
     } catch (error) {
@@ -363,11 +387,21 @@ const CreateTask = () => {
                 <SelectDropdown
                   options={RECURRENCE_DATA}
                   value={taskData.recurrence}
-                  onChange={(value) => handleValueChange("recurrence", value)}
+                  onChange={handleRecurrenceChange}
                   placeholder="Does not repeat"
                   labelledBy="task-recurrence-label"
                 />
               </div>
+
+              {taskData.recurrence === "custom" && taskData.recurrenceRule && (
+                <div className="sm:col-span-2 xl:col-span-4">
+                  <RecurrencePicker
+                    rule={taskData.recurrenceRule}
+                    onChange={(rule) => handleValueChange("recurrenceRule", rule)}
+                    dueDate={taskData.dueDate}
+                  />
+                </div>
+              )}
 
               <label className="flex items-center gap-2 text-sm text-beam cursor-pointer self-end pb-2">
                 <input

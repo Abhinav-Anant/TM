@@ -2,8 +2,9 @@
 import assert from 'node:assert';
 import {
     toDayText, parseDay, quickDays, tabParams, formatMinutes, parseDuration, monthGrid, itemsByDay,
-    mentionSuggestions, applyMention, mentionIds, fileLabel, fileId, isImageName,
+    mentionSuggestions, applyMention, mentionIds, fileLabel, fileId, isImageName, formatSize, addCommentFiles, MAX_COMMENT_FILES,
     REPORT_KINDS, RANGE_PRESETS, reportRange, cellText, reportFileName, exportBlockedReason,
+    recurrenceText,
 } from '../src/lib/logic.js';
 
 // --- dates ------------------------------------------------------------------
@@ -86,6 +87,17 @@ assert.strictEqual(fileId('https://example.com/x.png'), null, 'an outside link i
 assert.strictEqual(isImageName('a.JPG'), true);
 assert.strictEqual(isImageName('a.pdf'), false);
 
+// --- comment files ----------------------------------------------------------
+assert.strictEqual(formatSize(512), '512 B');
+assert.strictEqual(formatSize(2048), '2 KB');
+assert.strictEqual(formatSize(1.5 * 1024 * 1024), '1.5 MB');
+assert.strictEqual(formatSize(undefined), '');
+assert.strictEqual(MAX_COMMENT_FILES, 5);
+const four = [1, 2, 3, 4].map((n) => ({ uri: `u${n}` }));
+assert.deepStrictEqual(addCommentFiles(four, { uri: 'u5' }), { files: [...four, { uri: 'u5' }], full: false });
+assert.deepStrictEqual(addCommentFiles([...four, { uri: 'u5' }], { uri: 'u6' }), { files: [...four, { uri: 'u5' }], full: true }, 'a sixth file is refused');
+assert.deepStrictEqual(addCommentFiles([], null), { files: [], full: false }, 'a cancelled pick adds nothing');
+
 // --- reports ----------------------------------------------------------------
 const reportNow = new Date(2026, 11, 1); // 1 Dec 2026
 assert.deepStrictEqual(reportRange('7', reportNow), { from: '2026-11-25', to: '2026-12-01' });
@@ -104,5 +116,17 @@ assert.strictEqual(RANGE_PRESETS[1][0], '30');
 assert.strictEqual(exportBlockedReason('web', true), 'Sharing is not available on this device.', 'browsers with Web Share still cannot download files');
 assert.strictEqual(exportBlockedReason('android', false), 'Sharing is not available on this device.');
 assert.strictEqual(exportBlockedReason('android', true), null);
+
+// --- repeat badge (same wording as the web) ------------------------------
+assert.strictEqual(recurrenceText('none'), '');
+assert.strictEqual(recurrenceText('weekly'), 'Repeats weekly');
+assert.strictEqual(recurrenceText('custom', { every: 3, unit: 'day' }), 'Repeats every 3 days');
+assert.strictEqual(recurrenceText('custom', { every: 1, unit: 'week', weekdays: [4, 1] }), 'Repeats every week on Mon, Thu');
+assert.strictEqual(recurrenceText('custom', { every: 1, unit: 'week', weekdays: [1, 2, 3, 4, 5] }), 'Repeats every weekday (Mon to Fri)');
+assert.strictEqual(recurrenceText('custom', { every: 2, unit: 'week', weekdays: [0, 6] }), 'Repeats every 2 weeks on Sat, Sun');
+assert.strictEqual(recurrenceText('custom', { every: 1, unit: 'month', monthMode: 'day', monthDay: 15 }), 'Repeats every month on day 15');
+assert.strictEqual(recurrenceText('custom', { every: 1, unit: 'month', monthMode: 'weekday', nth: 2, weekday: 1 }), 'Repeats on the 2nd Monday of every month');
+assert.strictEqual(recurrenceText('custom', { every: 3, unit: 'month', monthMode: 'weekday', nth: -1, weekday: 5 }), 'Repeats on the last Friday of every 3 months');
+assert.strictEqual(recurrenceText('custom', null), 'Repeats on a custom schedule');
 
 console.log('Mobile logic checks passed.');

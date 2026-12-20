@@ -40,16 +40,16 @@ const getCalendar = async (req, res) => {
             Project.find({ ...projectScope, dueDate: { $gte: start, $lte: end }, status: { $ne: "Cancelled" } })
                 .sort({ dueDate: 1 }).limit(200).select("name status dueDate").lean(),
             Task.find({ ...scope, status: OPEN, recurrence: { $ne: "none" }, dueDate: { $ne: null, $lte: end } })
-                .limit(300).select("title priority category dueDate recurrence").lean(),
+                .limit(300).select("title priority category dueDate recurrence recurrenceRule").lean(),
             Booking.find({ status: { $in: Booking.HOLDS_SLOT }, start: { $lte: end }, end: { $gte: start } })
                 .sort({ start: 1 }).limit(1000).select("resource bookedBy start end purpose status")
                 .populate("resource", "name type location").populate("bookedBy", "name").lean(),
         ]);
 
         const projected = recurring.flatMap((task) =>
-            occurrencesBetween(task.dueDate, task.recurrence, start, end).map((dueDate) => ({
+            occurrencesBetween(task.dueDate, task.recurrence, start, end, 60, task.recurrenceRule).map((dueDate) => ({
                 taskId: task._id, title: task.title, priority: task.priority, category: task.category,
-                recurrence: task.recurrence, dueDate,
+                recurrence: task.recurrence, recurrenceRule: task.recurrenceRule, dueDate,
             })));
 
         res.json({ tasks, projects, recurring: projected, bookings });

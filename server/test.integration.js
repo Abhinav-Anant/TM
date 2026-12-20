@@ -318,6 +318,7 @@ const waitForServer = async () => {
             WHATSAPP_SEND_GAP_MS: "0", // pacing is a gateway concern; keep the suite quick
             REMINDER_WINDOW_HOURS: "24",
             REMINDER_INTERVAL_MINUTES: "0.05", // 3s, so the scan is observable
+            DIGEST_ENABLED: "false", // the digest has its own suite (test.digest.js); here it would add alerts to every count
             ACK_REMIND_HOURS: "0.002", // ~7s, so a reminder is observable but the quick ack above beats it
             BOOKING_APPROVAL_HOURS: "0.004", // ~14s: requests decided at once beat it, an ignored one lapses
             EXPENSE_REMIND_HOURS: "0.002", // ~7s: one reminder to the approver
@@ -1066,6 +1067,38 @@ const waitForServer = async () => {
         const summary = (await call("GET", "/api/tasks", { token: A })).body.statusSummary;
         assert.strictEqual(typeof summary.inReviewTasks, "number", "In Review has its own tab count");
         pass("Review step & recurrence", "submit->review->send back->resubmit->approve; one next copy; reviewer completes directly");
+
+        // ---------- CUSTOM RECURRENCE ----------
+        const secondMonday = { every: 1, unit: "month", monthMode: "weekday", nth: 2, weekday: 1 };
+        const customBody = (over) => ({ title: "Board pack", dueDate: "2027-03-01T00:00:00.000Z", assignedTo: [salesMember._id], recurrence: "custom", ...over });
+        assert.strictEqual((await call("POST", "/api/tasks", { token: A, body: customBody({ recurrenceRule: undefined }) })).status, 400, "custom needs a rule");
+        assert.strictEqual((await call("POST", "/api/tasks", { token: A, body: customBody({ recurrenceRule: { every: 0, unit: "day" } }) })).status, 400, "bad rule rejected");
+        const board = (await call("POST", "/api/tasks", { token: A, body: customBody({ recurrenceRule: { ...secondMonday, monthDay: 9, weekdays: [3] } }) })).body.task;
+        assert.strictEqual(board.recurrence, "custom");
+        assert.deepStrictEqual(board.recurrenceRule, secondMonday, "rule stored without fields its unit does not use");
+        const plain = (await call("POST", "/api/tasks", { token: A, body: customBody({ title: "Plain weekly", recurrence: "weekly", recurrenceRule: secondMonday }) })).body.task;
+        assert.strictEqual(plain.recurrenceRule, null, "a non-custom repeat keeps no rule");
+
+        r = await call("PUT", `/api/tasks/${board._id}/status`, { token: A, body: { status: "Completed" } });
+        const boardNext = (await call("GET", `/api/tasks/${r.body.updatedTask.nextTask}`, { token: A })).body;
+        assert.strictEqual(boardNext.dueDate, "2027-03-08T00:00:00.000Z", "next copy lands on the 2nd Monday");
+        assert.deepStrictEqual(boardNext.recurrenceRule, secondMonday, "the copy carries the rule");
+
+        const calCustom = (await call("GET", "/api/calendar?start=2027-03-01&end=2027-04-30T23:59:59Z", { token: A })).body;
+        assert.deepStrictEqual(calCustom.recurring.filter((x) => x.taskId === boardNext._id).map((x) => x.dueDate.slice(0, 10)), ["2027-04-12"],
+            "calendar projects custom repeats");
+        assert.ok(calCustom.recurring.find((x) => x.taskId === boardNext._id).recurrenceRule, "projection carries the rule for its label");
+
+        assert.strictEqual((await call("PUT", `/api/tasks/${boardNext._id}`, { token: A, body: { recurrenceRule: { every: 1, unit: "week", weekdays: [] } } })).status, 400,
+            "editing to a bad rule is rejected");
+        r = await call("PUT", `/api/tasks/${boardNext._id}`, { token: A, body: { recurrenceRule: { every: 3, unit: "day" } } });
+        assert.deepStrictEqual(r.body.updatedTask.recurrenceRule, { every: 3, unit: "day" }, "the rule can be edited on its own");
+        r = await call("PUT", `/api/tasks/${boardNext._id}`, { token: A, body: { recurrence: "weekly" } });
+        assert.strictEqual(r.body.updatedTask.recurrence, "weekly");
+        assert.strictEqual(r.body.updatedTask.recurrenceRule, null, "switching back to weekly clears the rule");
+        assert.strictEqual((await call("PUT", `/api/tasks/${boardNext._id}`, { token: A, body: { recurrence: "custom" } })).status, 400,
+            "switching to custom needs a rule");
+        pass("Custom recurrence", "2nd Monday rule validated, stored, carried to the next copy, projected on the calendar, edited and cleared");
 
         // ---------- OVERDUE ESCALATION ----------
         const stuck = (await call("POST", "/api/tasks", {
@@ -2525,8 +2558,9 @@ const waitForServer = async () => {
         // preferences: the table, its defaults and its validation
         assert.strictEqual((await call("GET", "/api/notifications/preferences")).status, 401);
         const prefs0 = (await call("GET", "/api/notifications/preferences", { token: X })).body;
-        assert.strictEqual(prefs0.events.length, 25);
+        assert.strictEqual(prefs0.events.length, 26);
         const ev = (table, key) => table.events.find((e) => e.key === key);
+        assert.deepStrictEqual(ev(prefs0, "digest"), { key: "digest", label: "Daily digest", group: "other", inApp: true, whatsapp: true, email: true, push: false }, "the daily digest is on everyone's table");
         assert.deepStrictEqual([ev(prefs0, "assigned").whatsapp, ev(prefs0, "assigned").email, ev(prefs0, "mention").whatsapp, ev(prefs0, "overdue").email], [true, false, false, true], "spec defaults");
         assert.deepStrictEqual(prefs0.channels, { whatsapp: true, email: true, push: true });
         assert.deepStrictEqual(prefs0.availability, { whatsapp: { configured: true, hasPhone: true }, email: { configured: true, personal: true }, push: { devices: 0 } });
@@ -2835,6 +2869,59 @@ const waitForServer = async () => {
         assert.strictEqual((await call("GET", `/api/files/${p8_id}/link`, { token: O })).status, 404, "you cannot mint a link to a file you cannot read");
         assert.strictEqual((await call("GET", `/api/files/${p8_id}/link`)).status, 401);
         pass("Mobile support", "company dashboard (admin only), members attach their own uploads, 5-minute single-file links");
+
+        // ---------- 8b. COMMENT ATTACHMENTS: photos and PDFs on task comments ----------
+        const ca_task = await mk({ title: "Fix the gate", assignedTo: [member._id], dueDate: day(4) });
+        const ca_comment = (token, body) => call("POST", `/api/tasks/${ca_task._id}/comments`, { token, body });
+        const ca_up = await uploadFiles(M, [
+            { name: "gate.png", type: "image/png", content: "GATEPNG" },
+            { name: "quote.pdf", type: "application/pdf", content: "%PDF-1.4 quote" },
+        ]);
+        assert.strictEqual(ca_up.status, 200);
+
+        // a files-only comment
+        const ca_posted = await ca_comment(M, { text: "", attachments: ca_up.body.urls });
+        assert.strictEqual(ca_posted.status, 201, `files-only comment: ${JSON.stringify(ca_posted.body)}`);
+        const ca_c = ca_posted.body.comments.at(-1);
+        assert.strictEqual(ca_c.text, "");
+        assert.deepStrictEqual(ca_c.attachments.map((f) => [f.url, f.name, f.mimeType, f.size]), [
+            [ca_up.body.urls[0], "gate.png", "image/png", 7],
+            [ca_up.body.urls[1], "quote.pdf", "application/pdf", 14],
+        ], "details come from the stored file, in order");
+        const ca_fetched = await call("GET", `/api/tasks/${ca_task._id}`, { token: A });
+        assert.strictEqual(ca_fetched.body.comments.at(-1).attachments.length, 2, "attachments come back with the task");
+
+        // the creator (a watcher) hears about it and can open the files; a stranger cannot
+        const ca_inbox = (await call("GET", "/api/notifications?limit=100", { token: A })).body.notifications;
+        assert.ok(ca_inbox.some((n) => n.type === "comment" && /shared 2 files/.test(n.message)), "watchers are told files were shared");
+        assert.strictEqual((await call("GET", ca_up.body.urls[1], { token: A })).status, 200, "people on the task can open a comment file");
+        assert.strictEqual((await call("GET", ca_up.body.urls[1], { token: O })).status, 404, "a stranger cannot");
+
+        // with text and one file; the notice keeps the text
+        const ca_one = await uploadFiles(M, [{ name: "after.jpg", type: "image/jpeg", content: "JPG" }]);
+        const ca_withText = await ca_comment(M, { text: "Done, photo attached", attachments: ca_one.body.urls });
+        assert.strictEqual(ca_withText.status, 201);
+        assert.strictEqual(ca_withText.body.comments.at(-1).attachments.length, 1);
+
+        // the rules
+        assert.strictEqual((await ca_comment(M, { text: "  " })).status, 400, "no text and no files");
+        const ca_other = await uploadFiles(A, [{ name: "admin.pdf", type: "application/pdf", content: "%PDF" }]);
+        const ca_steal = await ca_comment(M, { text: "mine?", attachments: ca_other.body.urls });
+        assert.strictEqual(ca_steal.status, 400, "cannot attach someone else's upload");
+        assert.strictEqual(ca_steal.body.message, "You can only attach files you uploaded");
+        assert.strictEqual((await ca_comment(M, { text: "x", attachments: ["https://evil.example/a.png"] })).status, 400, "only our own file urls");
+        const ca_six = await uploadFiles(M, [1, 2, 3, 4, 5].map((i) => ({ name: `p${i}.png`, type: "image/png", content: "P" })));
+        const ca_tooMany = await ca_comment(M, { text: "lots", attachments: [...ca_six.body.urls, ...ca_one.body.urls] });
+        assert.strictEqual(ca_tooMany.status, 400);
+        assert.strictEqual(ca_tooMany.body.message, "A comment can hold up to 5 files");
+        assert.strictEqual((await ca_comment(O, { text: "hi", attachments: [] })).status, 403, "a stranger cannot comment at all");
+
+        // deleting the comment removes its files
+        const ca_del = await call("DELETE", `/api/tasks/${ca_task._id}/comments/${ca_c._id}`, { token: M });
+        assert.strictEqual(ca_del.status, 200);
+        assert.strictEqual((await call("GET", ca_up.body.urls[0], { token: M })).status, 404, "the comment's file is gone, even for its uploader");
+        assert.strictEqual((await call("GET", ca_one.body.urls[0], { token: A })).status, 200, "other comments' files stay");
+        pass("Comment attachments", "files-only or with text, details from the stored file, task access rule, own uploads only, max 5, deleted with the comment");
 
         // ---------- 9. WHATSAPP FROM EVERYONE'S OWN PHONE ----------
         const p9_field = (await call("POST", "/api/departments", { token: A, body: { name: "Field" } })).body.department;
@@ -3172,6 +3259,84 @@ const waitForServer = async () => {
             assert.ok(capped.body.facts.counts.overdue >= 1);
             await ai("PUT", "/settings", A, { monthlyLimitUsd: 5 });
             pass("AI for management", "managers only, own scope, app-counted reasons, cached, health, explain + Excel, settings, limit, morning message");
+        }
+
+        // ---------- ADMIN SETTINGS (spec item 31) ----------
+        {
+            const settings = (method, token, body) => call(method, "/api/settings", { token, body });
+            assert.strictEqual((await settings("GET", M)).status, 403, "members cannot open Settings");
+            assert.strictEqual((await settings("PUT", M, { companyName: "Nope" })).status, 403);
+
+            const first = await settings("GET", A);
+            assert.strictEqual(first.status, 200);
+            assert.strictEqual(first.body.settings.companyName, "Task Manager", "nothing saved: the default name");
+            assert.strictEqual(first.body.settings.smtp.host, "127.0.0.1", "nothing saved: the .env mailbox shows");
+            assert.strictEqual(first.body.settings.sources.smtp, "env");
+            assert.strictEqual(first.body.ai.configured, true, "says whether the server has an AI key");
+            assert.ok(!/e2e-ai-key/.test(first.text), "never the AI key itself");
+            assert.ok(first.body.alerts.some((a) => a.key === "comment"), "the company-wide alert table");
+
+            // branding: public name for the header and sign-in page
+            assert.strictEqual((await call("GET", "/api/branding")).body.companyName, "Task Manager");
+            const named = await settings("PUT", A, { companyName: "  Leo Prime  " });
+            assert.strictEqual(named.status, 200, named.text);
+            assert.strictEqual((await call("GET", "/api/branding")).body.companyName, "Leo Prime", "no sign-in needed, no restart");
+            assert.strictEqual((await settings("PUT", A, { companyName: "x".repeat(61) })).status, 400);
+
+            // the AI key can never be set here
+            assert.strictEqual((await settings("PUT", A, { ai: { key: "sk-ant-x" } })).status, 400);
+
+            // company mailbox: write-only password, used straight away
+            const mail = await settings("PUT", A, { smtp: { host: "127.0.0.1", port: SMTP_PORT, secure: false, user: "company-box", from: "Leo Prime <office@example.test>", pass: "box-secret" } });
+            assert.strictEqual(mail.status, 200, mail.text);
+            assert.strictEqual(mail.body.settings.smtp.passwordSet, true);
+            assert.ok(!/box-secret/.test(mail.text), "the password is never sent back");
+            const again = await settings("GET", A);
+            assert.ok(!/box-secret/.test(again.text));
+            assert.strictEqual(again.body.settings.sources.smtp, "app");
+            assert.strictEqual((await settings("PUT", A, { smtp: { from: "nobody" } })).status, 400);
+
+            const sentBefore = smtp.mails.length;
+            const test = await call("POST", "/api/settings/test-email", { token: A });
+            assert.strictEqual(test.status, 200, test.text);
+            const testMail = smtp.mails.slice(sentBefore).find((m) => m.to.includes("admin@example.test"));
+            assert.ok(testMail, "the test email reached the admin");
+            assert.strictEqual(testMail.authUser, "company-box", "sent with the login saved in the app");
+            assert.strictEqual(testMail.from, "office@example.test", "from the saved address");
+            assert.ok(/Leo Prime/.test(testMail.subject), "subject carries the company name");
+
+            // a refused login shows up as a clear failure, not a silent pass
+            await settings("PUT", A, { smtp: { pass: "wrong" } });
+            const refused = await call("POST", "/api/settings/test-email", { token: A });
+            assert.strictEqual(refused.status, 400);
+            assert.ok(refused.body.message, "says why");
+            assert.strictEqual((await call("POST", "/api/settings/test-email", { token: M })).status, 403);
+
+            // reminders: validated, saved
+            assert.strictEqual((await settings("PUT", A, { reminders: { windowHours: 0 } })).status, 400);
+            const rem = await settings("PUT", A, { reminders: { escalateAfterDays: 3 } });
+            assert.strictEqual(rem.body.settings.reminders.escalateAfterDays, 3);
+
+            // WhatsApp company sender: a real person only
+            assert.strictEqual((await settings("PUT", A, { whatsapp: { companyUser: "64b000000000000000000001" } })).status, 400, "must be an active person");
+            const sender = await settings("PUT", A, { whatsapp: { companyUser: member._id } });
+            assert.strictEqual(sender.status, 200, sender.text);
+            assert.strictEqual(sender.body.settings.whatsapp.companyUser, member._id);
+
+            // company-wide alert defaults reach people who have not chosen
+            const outsiderRow = async () => (await call("GET", "/api/notifications/preferences", { token: O })).body.events.find((e) => e.key === "comment");
+            const beforeRow = await outsiderRow();
+            const flipped = !beforeRow.email;
+            assert.strictEqual((await settings("PUT", A, { notificationDefaults: { comment: { email: flipped } } })).status, 200);
+            assert.strictEqual((await outsiderRow()).email, flipped, "My Profile shows the new company default");
+            assert.strictEqual((await settings("PUT", A, { notificationDefaults: { nope: { email: true } } })).status, 400);
+
+            // back to the .env for everything, so nothing leaks into later runs
+            const reset = await settings("PUT", A, { companyName: "", smtp: { reset: true }, whatsapp: { companyUser: null }, reminders: { escalateAfterDays: null }, notificationDefaults: {} });
+            assert.strictEqual(reset.status, 200, reset.text);
+            assert.strictEqual(reset.body.settings.sources.smtp, "env");
+            assert.strictEqual(reset.body.settings.companyName, "Task Manager");
+            pass("Admin settings", "admin only, branding name, write-only mailbox password + test email, reminders, company sender, alert defaults, .env fallback");
         }
 
         console.log("\n  FEATURE VERIFICATION\n  " + "=".repeat(74));

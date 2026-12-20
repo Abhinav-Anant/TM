@@ -35,7 +35,7 @@ const getMyLink = async (req, res) => {
     try {
         const key = await existingKey(req.user._id);
         const state = key ? await linkState(req.user._id, key) : { status: "disconnected", phone: null, qr: null };
-        res.json({ enabled: true, companyNumber, ...state });
+        res.json({ enabled: true, companyNumber: companyNumber(), ...state });
     } catch (error) {
         fail(res, error);
     }
@@ -98,7 +98,7 @@ const listAccounts = async (req, res) => {
     }
     res.json({
         enabled: whatsappEnabled,
-        companyNumber,
+        companyNumber: companyNumber(),
         users: users.map(({ _id, name, email, role, phone, waPhone }) => ({ _id, name, email, role, phone, linkedAs: waPhone })),
     });
 };
@@ -120,7 +120,7 @@ const sendMessage = async (req, res) => {
 
     const me = await User.findById(req.user._id).select("name waPhone").lean();
     const from = me.waPhone ? String(me._id) : null;
-    if (!from && !companyNumber) {
+    if (!from && !companyNumber()) {
         return res.status(409).json({ message: "Link your WhatsApp on your profile first." });
     }
 

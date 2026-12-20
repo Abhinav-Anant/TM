@@ -9,6 +9,7 @@ import axiosInstance from '../utils/axiosInstance';
 import { API_PATHS } from '../utils/apiPaths';
 import { UserContext } from '../context/userContext';
 import { basePathFor, canAssignTasks } from '../utils/roles';
+import { describeRecurrence } from '../utils/recurrence';
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const VIEWS = [["month", "Month"], ["week", "Week"], ["day", "Day"]];
@@ -84,7 +85,7 @@ const CalendarView = () => {
         const add = (date, item) => { (map[KEY(date)] = map[KEY(date)] || []).push(item); };
         data.projects.forEach((p) => add(p.dueDate, { key: `p${p._id}`, kind: "project", title: p.name, onOpen: () => navigate(`/projects/${p._id}`) }));
         data.tasks.forEach((t) => add(t.dueDate, { key: `t${t._id}`, kind: "task", title: t.title, priority: t.priority, status: t.status, repeats: t.recurrence !== "none", onOpen: () => openTask(t._id) }));
-        data.recurring.forEach((r) => add(r.dueDate, { key: `r${r.taskId}${r.dueDate}`, kind: "repeat", title: r.title, priority: r.priority, onOpen: () => openTask(r.taskId) }));
+        data.recurring.forEach((r) => add(r.dueDate, { key: `r${r.taskId}${r.dueDate}`, kind: "repeat", title: r.title, priority: r.priority, detail: describeRecurrence(r.recurrence, r.recurrenceRule) || "Repeats", onOpen: () => openTask(r.taskId) }));
         // A booking shows on every day it spans (a car out for two days is on both).
         if (showBookings) (data.bookings || []).forEach((b) => {
             const first = startOfDay(b.start);
@@ -248,7 +249,7 @@ const DayList = ({ items, loading, compact }) => {
                             <div className="min-w-0">
                                 <p className="text-[13px] font-medium text-beam truncate">{item.title}</p>
                                 <p className="text-[11px] text-dusk mt-0.5">
-                                    {item.kind === "project" ? "Project deadline" : item.kind === "booking" ? item.detail : item.kind === "repeat" ? "Repeats" : item.status}
+                                    {item.kind === "project" ? "Project deadline" : item.kind === "booking" || item.kind === "repeat" ? item.detail : item.status}
                                 </p>
                             </div>
                         </div>
