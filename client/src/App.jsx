@@ -15,7 +15,7 @@ const CreateTask = lazy(() => import('./pages/Admin/CreateTask'));
 const ManageUsers = lazy(() => import('./pages/Admin/ManageUsers'));
 const ManageDepartments = lazy(() => import('./pages/Admin/ManageDepartments'));
 const ManageResources = lazy(() => import('./pages/Admin/ManageResources'));
-const AiSettings = lazy(() => import('./pages/Admin/AiSettings'));
+const Settings = lazy(() => import('./pages/Admin/Settings'));
 const Bookings = lazy(() => import('./pages/Bookings'));
 const UserDashboard = lazy(() => import('./pages/User/UserDashboard'));
 const MyTasks = lazy(() => import('./pages/User/MyTasks'));
@@ -56,7 +56,8 @@ const App = () => {
                   <Route path="/admin/performance" element={<TeamPerformance />} />
                   <Route path="/admin/security-log" element={<SecurityLog />} />
                   <Route path="/admin/resources" element={<ManageResources />} />
-                  <Route path="/admin/ai-settings" element={<AiSettings />} />
+                  <Route path="/admin/settings" element={<Settings />} />
+                  <Route path="/admin/ai-settings" element={<Navigate to="/admin/settings?tab=ai" replace />} />
                 </Route>
 
                 {/* Reports: admin = company, head = their department. The API refuses members. */}

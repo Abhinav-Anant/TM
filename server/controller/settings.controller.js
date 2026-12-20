@@ -15,18 +15,22 @@ const fail = (res, error) => {
     res.status(500).json({ message: 'Server error', error: error.message });
 };
 
-const reply = (settings = appSettings.view()) => ({
+// Everyone who could be the company WhatsApp sender, and whether their phone is linked yet.
+const people = async () => (await User.find({ active: { $ne: false } }).select('name email role waPhone').sort({ name: 1 }).lean())
+    .map((u) => ({ _id: u._id, name: u.name, email: u.email, role: u.role, linked: Boolean(u.waPhone) }));
+
+const reply = async (settings = appSettings.view()) => ({
     settings,
     alerts: companyTable(),
     ai: { configured: ai.configured() },
-    whatsapp: { gateway: whatsappEnabled },
+    whatsapp: { gateway: whatsappEnabled, people: await people() },
 });
 
 // GET /api/settings (admin)
 const getSettings = async (req, res) => {
     try {
         await appSettings.load();
-        res.json(reply());
+        res.json(await reply());
     } catch (error) { fail(res, error); }
 };
 
@@ -40,7 +44,7 @@ const putSettings = async (req, res) => {
         }
         const { settings, error } = await appSettings.save(req.body);
         if (error) return res.status(400).json({ message: error });
-        res.json(reply(settings));
+        res.json(await reply(settings));
     } catch (error) { fail(res, error); }
 };
 

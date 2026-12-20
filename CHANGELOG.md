@@ -2,6 +2,21 @@
 
 ## Unreleased — SOHO redesign
 
+### Admin Settings
+- One **Settings** page for admins (replaces *AI Settings* in the menu; the old link opens its AI tab), with three tabs.
+  Anything saved there works straight away, no restart. Anything left alone keeps using the server's `.env`, so an
+  existing install behaves exactly as before until an admin saves something.
+- **Company & branding**: the company name, shown in the header, sign-in page, browser tab and test emails instead of
+  "Task Manager". The logo upload moved here from My Profile.
+- **Notifications**: the company mailbox (server, port, encryption, login, send-as) with a **Send me a test email**
+  button; its password is write-only, stored encrypted like personal mailboxes and never sent back to the browser.
+  **Use the server's settings file** goes back to the `.env`. The company WhatsApp sender is picked from a list of
+  people (shows who has not linked a phone). Reminder timing: when "due soon" starts, days overdue before escalation,
+  hours before an acknowledgement reminder. **Company-wide alert defaults**: which alerts go to which channel for
+  everyone who has not chosen for themselves; each person's own choices on My Profile still win.
+- **AI**: the AI settings, unchanged. The AI key and model stay in the server `.env` only.
+- New endpoints: `GET/PUT /api/settings`, `POST /api/settings/test-email` (admin), `GET /api/branding` (public name).
+
 ### AI summaries for managers
 - For admins and heads only, each within their own scope (an admin sees the whole company, a head their departments).
   Members see nothing new. The app counts every number and works out every reason itself; AI only writes the sentences,

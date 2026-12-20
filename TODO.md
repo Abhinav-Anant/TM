@@ -21,7 +21,8 @@
 - [ ] S3 driver is untested against a real bucket
 - [ ] Push: add `expo.extra.eas.projectId` (run `eas init`) and test on a real device; registration is written but only tested up to the server
 - [ ] Comment attachments (spec item 9); comments have text, mentions, author and time today
-- [ ] Admin Settings area (spec item 31) should also host notification defaults; per-user settings live on the Profile page for now
+- [x] Admin Settings area (spec item 31): company name + logo, company mailbox, WhatsApp company sender, reminder timing, company-wide alert defaults, AI
+- [ ] Settings, later: brand colour, and the mobile app reading the company name
 - [ ] Email is plain text; add an HTML template if you want branded mail
 - [ ] Live-test email against the real SMTP provider and push on a real device; both are only tested against fakes
 - [ ] Reports: per-day trend is on screen only (the file holds the five task numbers); add a second Excel sheet if people want it
