@@ -27,6 +27,15 @@
 - **AI**: the AI settings, unchanged. The AI key and model stay in the server `.env` only.
 - New endpoints: `GET/PUT /api/settings`, `POST /api/settings/test-email` (admin), `GET /api/branding` (public name).
 
+### Custom repeats
+- **Repeat → Custom…** on the task form: every N days (e.g. every 3 days), every N weeks on chosen days (e.g. every 2
+  weeks on Mon and Thu, or Mon to Fri for weekdays only), or every N months on a day (e.g. the 15th) or on the
+  1st/2nd/3rd/4th/last weekday (e.g. the 2nd Monday). A live line shows the wording and the next date.
+- Works like the other repeats: the next copy is created when one is completed, never already overdue, and the calendar
+  shows upcoming repeats. A rule on the 31st falls on the last day of shorter months and goes back to the 31st after.
+- The task page, calendar, notifications and the mobile badge say the repeat in words ("Repeats on the 2nd Monday of
+  every month"). Daily, weekly and monthly tasks are unchanged.
+
 ### AI summaries for managers
 - For admins and heads only, each within their own scope (an admin sees the whole company, a head their departments).
   Members see nothing new. The app counts every number and works out every reason itself; AI only writes the sentences,

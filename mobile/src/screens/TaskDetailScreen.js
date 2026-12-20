@@ -10,6 +10,7 @@ import { useAuth, canManage } from '../auth';
 import { Badge, StatusBadge, PriorityBadge, Button, Chip, ChipRow, Card, Section, ProgressBar, Loading, Empty, notify } from '../ui';
 import {
     formatMinutes, parseDuration, mentionSuggestions, applyMention, mentionIds, fileLabel, fileId, isImageName,
+    recurrenceText,
 } from '../lib/logic';
 import { colors, formatDate, isOverdue } from '../theme';
 
@@ -192,7 +193,7 @@ const TaskDetailScreen = ({ route, navigation }) => {
                     <StatusBadge status={task.status} />
                     <PriorityBadge priority={task.priority} />
                     <Badge label={task.category || 'General'} />
-                    {task.recurrence && task.recurrence !== 'none' && <Badge label={`Repeats ${task.recurrence}`} />}
+                    {task.recurrence && task.recurrence !== 'none' && <Badge label={recurrenceText(task.recurrence, task.recurrenceRule)} />}
                 </View>
 
                 {(task.project || task.department) && (

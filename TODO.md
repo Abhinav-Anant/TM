@@ -11,7 +11,7 @@
 - [ ] Mobile: Projects tab (Phase 8)
 - [x] Phase 4: My Work, dashboards, time tracking, reminders, Quick Add
 - [x] Phase 5: Kanban, calendar, search, saved filters
-- [ ] Custom recurrence (spec item 21 lists Daily/Weekly/Monthly/Custom; only the first three exist)
+- [x] Custom recurrence: every N days, every N weeks on chosen weekdays, every N months on a day or the nth/last weekday (no end date yet; no picker in the mobile app)
 - [ ] Calendar: drag a task to a new day to reschedule (not in spec, skipped)
 - [ ] Mobile: Board and calendar views (Phase 8)
 - [x] Phase 6: notification engine + preferences (email via SMTP, Expo push, DB-backed job queue)

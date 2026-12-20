@@ -1066,6 +1066,38 @@ const waitForServer = async () => {
         assert.strictEqual(typeof summary.inReviewTasks, "number", "In Review has its own tab count");
         pass("Review step & recurrence", "submit->review->send back->resubmit->approve; one next copy; reviewer completes directly");
 
+        // ---------- CUSTOM RECURRENCE ----------
+        const secondMonday = { every: 1, unit: "month", monthMode: "weekday", nth: 2, weekday: 1 };
+        const customBody = (over) => ({ title: "Board pack", dueDate: "2027-03-01T00:00:00.000Z", assignedTo: [salesMember._id], recurrence: "custom", ...over });
+        assert.strictEqual((await call("POST", "/api/tasks", { token: A, body: customBody({ recurrenceRule: undefined }) })).status, 400, "custom needs a rule");
+        assert.strictEqual((await call("POST", "/api/tasks", { token: A, body: customBody({ recurrenceRule: { every: 0, unit: "day" } }) })).status, 400, "bad rule rejected");
+        const board = (await call("POST", "/api/tasks", { token: A, body: customBody({ recurrenceRule: { ...secondMonday, monthDay: 9, weekdays: [3] } }) })).body.task;
+        assert.strictEqual(board.recurrence, "custom");
+        assert.deepStrictEqual(board.recurrenceRule, secondMonday, "rule stored without fields its unit does not use");
+        const plain = (await call("POST", "/api/tasks", { token: A, body: customBody({ title: "Plain weekly", recurrence: "weekly", recurrenceRule: secondMonday }) })).body.task;
+        assert.strictEqual(plain.recurrenceRule, null, "a non-custom repeat keeps no rule");
+
+        r = await call("PUT", `/api/tasks/${board._id}/status`, { token: A, body: { status: "Completed" } });
+        const boardNext = (await call("GET", `/api/tasks/${r.body.updatedTask.nextTask}`, { token: A })).body;
+        assert.strictEqual(boardNext.dueDate, "2027-03-08T00:00:00.000Z", "next copy lands on the 2nd Monday");
+        assert.deepStrictEqual(boardNext.recurrenceRule, secondMonday, "the copy carries the rule");
+
+        const calCustom = (await call("GET", "/api/calendar?start=2027-03-01&end=2027-04-30T23:59:59Z", { token: A })).body;
+        assert.deepStrictEqual(calCustom.recurring.filter((x) => x.taskId === boardNext._id).map((x) => x.dueDate.slice(0, 10)), ["2027-04-12"],
+            "calendar projects custom repeats");
+        assert.ok(calCustom.recurring.find((x) => x.taskId === boardNext._id).recurrenceRule, "projection carries the rule for its label");
+
+        assert.strictEqual((await call("PUT", `/api/tasks/${boardNext._id}`, { token: A, body: { recurrenceRule: { every: 1, unit: "week", weekdays: [] } } })).status, 400,
+            "editing to a bad rule is rejected");
+        r = await call("PUT", `/api/tasks/${boardNext._id}`, { token: A, body: { recurrenceRule: { every: 3, unit: "day" } } });
+        assert.deepStrictEqual(r.body.updatedTask.recurrenceRule, { every: 3, unit: "day" }, "the rule can be edited on its own");
+        r = await call("PUT", `/api/tasks/${boardNext._id}`, { token: A, body: { recurrence: "weekly" } });
+        assert.strictEqual(r.body.updatedTask.recurrence, "weekly");
+        assert.strictEqual(r.body.updatedTask.recurrenceRule, null, "switching back to weekly clears the rule");
+        assert.strictEqual((await call("PUT", `/api/tasks/${boardNext._id}`, { token: A, body: { recurrence: "custom" } })).status, 400,
+            "switching to custom needs a rule");
+        pass("Custom recurrence", "2nd Monday rule validated, stored, carried to the next copy, projected on the calendar, edited and cleared");
+
         // ---------- OVERDUE ESCALATION ----------
         const stuck = (await call("POST", "/api/tasks", {
             token: A, body: { title: "Stuck vendor payment", dueDate: day(-5), assignedTo: [salesMember._id] },

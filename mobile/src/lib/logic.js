@@ -125,3 +125,22 @@ export const reportFileName = (kind, format, range) => `${kind}-report-${range.f
 /** Why an export cannot run here, or null. The browser build has no file system even when it has Web Share. */
 export const exportBlockedReason = (os, sharingAvailable) =>
     (os === 'web' || !sharingAvailable ? 'Sharing is not available on this device.' : null);
+
+// "Repeats every 2 weeks on Mon, Thu" - same wording as the web (client/src/utils/recurrence.js).
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ORDINALS = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', '-1': 'last' };
+const everyText = (n, unit) => (n === 1 ? unit : `${n} ${unit}s`);
+export const recurrenceText = (recurrence, rule) => {
+    if (!recurrence || recurrence === 'none') return '';
+    if (recurrence !== 'custom') return `Repeats ${recurrence}`;
+    if (!rule) return 'Repeats on a custom schedule';
+    if (rule.unit === 'day') return `Repeats every ${everyText(rule.every, 'day')}`;
+    if (rule.unit === 'week') {
+        const days = rule.weekdays || [];
+        if (rule.every === 1 && [...days].sort().join() === '1,2,3,4,5') return 'Repeats every weekday (Mon to Fri)';
+        const names = [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => WEEKDAY_NAMES[d].slice(0, 3));
+        return `Repeats every ${everyText(rule.every, 'week')} on ${names.join(', ')}`;
+    }
+    if (rule.monthMode === 'day') return `Repeats every ${everyText(rule.every, 'month')} on day ${rule.monthDay}`;
+    return `Repeats on the ${ORDINALS[rule.nth]} ${WEEKDAY_NAMES[rule.weekday]} of every ${everyText(rule.every, 'month')}`;
+};

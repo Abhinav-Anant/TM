@@ -11,6 +11,7 @@ import RecordMessages from '../../components/RecordMessages';
 import { categoryColor, statusChip, priorityChip, SETTABLE_STATUS_DATA } from '../../utils/data';
 import { TagChips, WaitingBanner, WatchButton, Subtasks, BlockedBy, ActivityTimeline, TimeTracker } from '../../components/TaskExtras';
 import { reminderLabel } from '../../utils/helper';
+import { describeRecurrence } from '../../utils/recurrence';
 import { LuPaperclip } from 'react-icons/lu';
 import { UserContext } from '../../context/userContext';
 import { LuSquareArrowUpRight, LuTriangleAlert, LuCheck, LuRepeat } from 'react-icons/lu';
@@ -146,7 +147,7 @@ const ViewTaskDetails = () => {
                 </span>
                 <span className={`chip ${statusChip(task.status)}`}>{task.status}</span>
                 {task.recurrence && task.recurrence !== "none" && (
-                  <span className="chip chip-mist flex items-center gap-1"><LuRepeat /> Repeats {task.recurrence}</span>
+                  <span className="chip chip-mist flex items-center gap-1"><LuRepeat /> {describeRecurrence(task.recurrence, task.recurrenceRule)}</span>
                 )}
               </div>
             </div>
