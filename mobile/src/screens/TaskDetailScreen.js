@@ -5,11 +5,12 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import api, { API_PATHS, BASE_URL, uploadAndAttach } from '../api';
+import api, { API_PATHS, BASE_URL, uploadAndAttach, uploadFiles } from '../api';
 import { useAuth, canManage } from '../auth';
 import { Badge, StatusBadge, PriorityBadge, Button, Chip, ChipRow, Card, Section, ProgressBar, Loading, Empty, notify } from '../ui';
 import {
     formatMinutes, parseDuration, mentionSuggestions, applyMention, mentionIds, fileLabel, fileId, isImageName,
+    formatSize, addCommentFiles, MAX_COMMENT_FILES,
 } from '../lib/logic';
 import { colors, formatDate, isOverdue } from '../theme';
 
@@ -18,7 +19,7 @@ const NEXT_SUBTASK = { 'To Do': 'In Progress', 'In Progress': 'Completed', Compl
 const SUBTASK_MARK = { 'To Do': '○', 'In Progress': '◐', Completed: '●' };
 const REMINDERS = { none: 'None', at_due: 'At due time', '1h': '1 hour before', '1d': '1 day before' };
 
-const Attachment = ({ link }) => {
+const Attachment = ({ link, name, size }) => {
     const id = fileId(link);
     const open = async () => {
         try {
@@ -31,7 +32,10 @@ const Attachment = ({ link }) => {
     };
     return (
         <TouchableOpacity style={styles.attachment} onPress={open} accessibilityRole="link">
-            <Text style={styles.attachmentText} numberOfLines={1}>{isImageName(fileLabel(link)) ? '🖼  ' : '📎  '}{fileLabel(link)}</Text>
+            <Text style={styles.attachmentText} numberOfLines={1}>
+                {isImageName(name || fileLabel(link)) ? '🖼  ' : '📎  '}{name || fileLabel(link)}
+                {size ? <Text style={styles.meta}>  {formatSize(size)}</Text> : null}
+            </Text>
         </TouchableOpacity>
     );
 };
@@ -48,6 +52,7 @@ const TaskDetailScreen = ({ route, navigation }) => {
     const [timeEdit, setTimeEdit] = useState(null); // { estimate, actual } while editing
     const [reviewNote, setReviewNote] = useState('');
     const [uploading, setUploading] = useState(false);
+    const [commentFiles, setCommentFiles] = useState([]); // picked, not yet uploaded
 
     const load = useCallback(async () => {
         try {
@@ -134,12 +139,14 @@ const TaskDetailScreen = ({ route, navigation }) => {
 
     const postComment = async () => {
         const text = comment.trim();
-        if (!text || posting) return;
+        if ((!text && !commentFiles.length) || posting) return;
         setPosting(true);
         try {
-            const { data } = await api.post(API_PATHS.COMMENTS(id), { text, mentions: mentionIds(text, task.assignedTo || []) });
+            const attachments = commentFiles.length ? await uploadFiles(commentFiles) : [];
+            const { data } = await api.post(API_PATHS.COMMENTS(id), { text, mentions: mentionIds(text, task.assignedTo || []), attachments });
             setTask((prev) => ({ ...prev, comments: data.comments }));
             setComment('');
+            setCommentFiles([]);
         } catch (e) {
             notify('Could not post the comment', e.response?.data?.message);
         } finally {
@@ -161,20 +168,26 @@ const TaskDetailScreen = ({ route, navigation }) => {
             setUploading(false);
         }
     };
-    const takePhoto = async () => {
+    // Each picker hands its file to `use`: attach it to the task, or hold it for the next comment.
+    const takePhoto = async (use = attach) => {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) return notify('Camera access is off', 'Allow the camera in your phone settings to take a photo.');
         const res = await ImagePicker.launchCameraAsync({ quality: 0.7 });
-        if (!res.canceled) attach(res.assets[0]);
+        if (!res.canceled) use(res.assets[0]);
     };
-    const pickPhoto = async () => {
+    const pickPhoto = async (use = attach) => {
         const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-        if (!res.canceled) attach(res.assets[0]);
+        if (!res.canceled) use(res.assets[0]);
     };
-    const pickFile = async () => {
+    const pickFile = async (use = attach) => {
         const res = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
-        if (!res.canceled) attach(res.assets[0]);
+        if (!res.canceled) use(res.assets[0]);
     };
+    const holdForComment = (asset) => setCommentFiles((prev) => {
+        const { files, full } = addCommentFiles(prev, asset);
+        if (full) notify(`A comment can hold up to ${MAX_COMMENT_FILES} files`);
+        return files;
+    });
 
     if (!task) return error ? <Empty text={error} /> : <Loading />;
 
@@ -303,9 +316,9 @@ const TaskDetailScreen = ({ route, navigation }) => {
                     {(task.attachments || []).map((link, index) => <Attachment key={`${link}${index}`} link={link} />)}
                     {!task.attachments?.length && <Text style={styles.meta}>No files yet.</Text>}
                     <View style={[styles.row, { marginTop: 8 }]}>
-                        <Chip label={uploading ? 'Uploading…' : '📷 Camera'} onPress={takePhoto} disabled={uploading} />
-                        <Chip label="🖼 Photos" onPress={pickPhoto} disabled={uploading} />
-                        <Chip label="📎 File" onPress={pickFile} disabled={uploading} />
+                        <Chip label={uploading ? 'Uploading…' : '📷 Camera'} onPress={() => takePhoto()} disabled={uploading} />
+                        <Chip label="🖼 Photos" onPress={() => pickPhoto()} disabled={uploading} />
+                        <Chip label="📎 File" onPress={() => pickFile()} disabled={uploading} />
                     </View>
                 </Section>
 
@@ -314,7 +327,8 @@ const TaskDetailScreen = ({ route, navigation }) => {
                     {(task.comments || []).map((c) => (
                         <View key={c._id} style={styles.comment}>
                             <Text style={styles.commentAuthor}>{c.user?.name || 'Unknown'}</Text>
-                            <Text style={styles.commentText}>{c.text}</Text>
+                            {!!c.text && <Text style={styles.commentText}>{c.text}</Text>}
+                            {(c.attachments || []).map((f) => <Attachment key={f.url} link={f.url} name={f.name} size={f.size} />)}
                             <Text style={styles.commentDate}>{formatDate(c.createdAt)}</Text>
                         </View>
                     ))}
@@ -323,12 +337,25 @@ const TaskDetailScreen = ({ route, navigation }) => {
                     {suggestions.length > 0 && (
                         <View style={styles.row}>{suggestions.map((p) => <Chip key={p._id} label={`@${p.name}`} onPress={() => setComment(applyMention(comment, p))} />)}</View>
                     )}
+                    {commentFiles.length > 0 && (
+                        <View style={[styles.row, { marginTop: 8 }]}>
+                            {commentFiles.map((f, i) => (
+                                <Chip key={`${f.uri}${i}`} label={`✕ ${f.name || f.fileName || 'Photo'}`}
+                                    onPress={() => setCommentFiles(commentFiles.filter((_, j) => j !== i))} />
+                            ))}
+                        </View>
+                    )}
+                    <View style={[styles.row, { marginTop: 8 }]}>
+                        <Chip label="📷 Camera" onPress={() => takePhoto(holdForComment)} disabled={posting} />
+                        <Chip label="🖼 Photos" onPress={() => pickPhoto(holdForComment)} disabled={posting} />
+                        <Chip label="📎 File" onPress={() => pickFile(holdForComment)} disabled={posting} />
+                    </View>
                     <View style={styles.commentBox}>
                         <TextInput
                             style={styles.commentInput} placeholder="Write a comment… type @ to mention" value={comment}
                             onChangeText={setComment} multiline maxLength={2000} accessibilityLabel="Write a comment"
                         />
-                        <Button title={posting ? '…' : 'Post'} onPress={postComment} disabled={!comment.trim() || posting} />
+                        <Button title={posting ? '…' : 'Post'} onPress={postComment} disabled={(!comment.trim() && !commentFiles.length) || posting} />
                     </View>
                 </Section>
 

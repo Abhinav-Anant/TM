@@ -2,6 +2,16 @@
 
 ## Unreleased — SOHO redesign
 
+### Comment attachments
+- Task comments can carry up to 5 files: photos, PDF, Word, Excel, PowerPoint, CSV, text and zip, 15 MB each (the
+  same types and limit as task attachments). A comment can be files only.
+- Web: a paperclip beside the comment box; photos show as thumbnails that open full size, other files as a chip with
+  the name and size that downloads. Phone app: Camera, Photos and File buttons by the comment box.
+- Anyone who can open the task can open its comment files; you can only attach files you uploaded yourself. Name,
+  type and size come from the stored file, never from the browser.
+- Deleting a comment deletes its files. A files-only comment notifies watchers as "shared 2 files".
+- Comment files stay with the comment and are not added to the task's Attachments list.
+
 ### AI summaries for managers
 - For admins and heads only, each within their own scope (an admin sees the whole company, a head their departments).
   Members see nothing new. The app counts every number and works out every reason itself; AI only writes the sentences,

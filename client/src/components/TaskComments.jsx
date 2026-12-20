@@ -1,17 +1,64 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useRef, useState } from 'react';
 import { timeAgo } from '../utils/dates';
 import toast from 'react-hot-toast';
-import { LuSend, LuTrash2, LuMessageSquare } from 'react-icons/lu';
+import { LuSend, LuTrash2, LuMessageSquare, LuPaperclip, LuX, LuFileText } from 'react-icons/lu';
 import axiosInstance from '../utils/axiosInstance';
 import { API_PATHS } from '../utils/apiPaths';
 import { UserContext } from '../context/userContext';
 
 const initials = (name = "?") => name.trim().charAt(0).toUpperCase();
 
+// Same limits and types as task attachments (server/middleware/uploadMiddleware.js).
+const MAX_FILES = 5;
+const MAX_SIZE_MB = 15;
+const ACCEPT = "image/jpeg,image/png,image/gif,image/webp,application/pdf,.txt,.csv,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
+// Only these are shown inline by the file route; anything else downloads.
+const INLINE_IMAGES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+const formatSize = (bytes = 0) =>
+    bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+const CommentFiles = ({ files }) => {
+    const images = files.filter((f) => INLINE_IMAGES.includes(f.mimeType));
+    const others = files.filter((f) => !INLINE_IMAGES.includes(f.mimeType));
+    return (
+        <div className="mt-2 space-y-2">
+            {images.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                    {images.map((f) => (
+                        <a key={f.url} href={f.url} target="_blank" rel="noopener noreferrer" title={f.name} className="block">
+                            <img src={f.url} alt={f.name} loading="lazy" className="w-24 h-24 object-cover rounded-md border border-white/10 bg-deck hover:opacity-90" />
+                        </a>
+                    ))}
+                </div>
+            )}
+            {others.map((f) => (
+                <a key={f.url} href={f.url} download={f.name} className="flex items-center gap-2 max-w-full w-fit rounded-md border border-white/10 bg-deck px-2.5 py-1.5 text-[12px] text-beam hover:text-signal">
+                    <LuFileText className="shrink-0 text-dusk" />
+                    <span className="truncate">{f.name}</span>
+                    <span className="shrink-0 text-dusk">{formatSize(f.size)}</span>
+                </a>
+            ))}
+        </div>
+    );
+};
+
 const TaskComments = ({ taskId, comments = [], people = [], onChange }) => {
     const { user } = useContext(UserContext);
     const [text, setText] = useState("");
     const [posting, setPosting] = useState(false);
+    const [files, setFiles] = useState([]);
+    const fileInputRef = useRef(null);
+
+    const addFiles = (event) => {
+        const picked = Array.from(event.target.files || []);
+        event.target.value = ""; // let the same file be picked again
+        const oversized = picked.find((f) => f.size > MAX_SIZE_MB * 1024 * 1024);
+        if (oversized) return toast.error(`${oversized.name} is larger than ${MAX_SIZE_MB} MB`);
+        const next = [...files, ...picked];
+        if (next.length > MAX_FILES) toast.error(`A comment can hold up to ${MAX_FILES} files`);
+        setFiles(next.slice(0, MAX_FILES));
+    };
 
     // "@Xe" at the end of the box offers the people on the task whose names start that way.
     const partial = /(?:^|\s)@([\w-]*)$/.exec(text);
@@ -23,15 +70,26 @@ const TaskComments = ({ taskId, comments = [], people = [], onChange }) => {
     const submit = async (e) => {
         e.preventDefault();
         const trimmed = text.trim();
-        if (!trimmed || posting) return;
+        if ((!trimmed && files.length === 0) || posting) return;
 
         setPosting(true);
         try {
+            let attachments = [];
+            if (files.length) {
+                const form = new FormData();
+                files.forEach((f) => form.append("files", f));
+                const { data } = await axiosInstance.post(API_PATHS.TASKS.UPLOAD_ATTACHMENTS, form, {
+                    headers: { "Content-Type": "multipart/form-data" },
+                    timeout: 120000, // the instance default (10s) is far too short for a 15 MB upload
+                });
+                attachments = data.urls || [];
+            }
             // Only names actually written in the comment count as mentions.
             const mentions = people.filter((p) => trimmed.includes(`@${p.name}`)).map((p) => p._id);
-            const { data } = await axiosInstance.post(API_PATHS.TASKS.ADD_COMMENT(taskId), { text: trimmed, mentions });
+            const { data } = await axiosInstance.post(API_PATHS.TASKS.ADD_COMMENT(taskId), { text: trimmed, mentions, attachments });
             onChange(data.comments || []);
             setText("");
+            setFiles([]);
         } catch (error) {
             toast.error(error.response?.data?.message || "Failed to post comment");
         } finally {
@@ -94,15 +152,33 @@ const TaskComments = ({ taskId, comments = [], people = [], onChange }) => {
                                     </button>
                                 )}
                             </div>
-                            <p className="text-[13px] text-mist mt-1 whitespace-pre-wrap break-words leading-relaxed">
-                                {comment.text}
-                            </p>
+                            {comment.text && (
+                                <p className="text-[13px] text-mist mt-1 whitespace-pre-wrap break-words leading-relaxed">
+                                    {comment.text}
+                                </p>
+                            )}
+                            {comment.attachments?.length > 0 && <CommentFiles files={comment.attachments} />}
                         </div>
                     </div>
                 ))}
             </div>
 
-            <form className="flex items-end gap-2 mt-4 relative" onSubmit={submit}>
+            {files.length > 0 && (
+                <ul className="flex flex-wrap gap-2 mt-4" aria-label="Files to attach">
+                    {files.map((f, i) => (
+                        <li key={`${f.name}-${i}`} className="flex items-center gap-1.5 rounded-md border border-white/10 bg-deck pl-2.5 pr-1 py-1 text-[12px] text-beam max-w-64">
+                            <LuPaperclip className="shrink-0 text-dusk" />
+                            <span className="truncate">{f.name}</span>
+                            <span className="shrink-0 text-dusk">{formatSize(f.size)}</span>
+                            <button type="button" aria-label={`Remove ${f.name}`} className="p-0.5 text-dusk hover:text-alert cursor-pointer" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
+                                <LuX />
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+
+            <form className={`flex items-end gap-2 relative ${files.length ? "mt-2" : "mt-4"}`} onSubmit={submit}>
                 {suggestions.length > 0 && (
                     <ul role="listbox" aria-label="Mention someone" className="absolute bottom-full left-0 mb-1 bg-deck border border-white/12 shadow-xl rounded-lg py-1 min-w-48 z-10">
                         {suggestions.map((p) => (
@@ -123,9 +199,20 @@ const TaskComments = ({ taskId, comments = [], people = [], onChange }) => {
                     aria-label="Write a comment"
                     className="field flex-1 resize-y"
                 />
+                <input ref={fileInputRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={addFiles} aria-label="Files for this comment" />
+                <button
+                    type="button"
+                    className="btn shrink-0"
+                    aria-label="Attach photos or files"
+                    title={`Attach photos or files (up to ${MAX_FILES}, ${MAX_SIZE_MB} MB each)`}
+                    disabled={posting || files.length >= MAX_FILES}
+                    onClick={() => fileInputRef.current?.click()}
+                >
+                    <LuPaperclip />
+                </button>
                 <button
                     type="submit"
-                    disabled={posting || !text.trim()}
+                    disabled={posting || (!text.trim() && files.length === 0)}
                     className="btn btn-primary shrink-0"
                 >
                     <LuSend /> {posting ? "Posting" : "Post"}
