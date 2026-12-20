@@ -15,16 +15,12 @@ const { scanBriefings } = require('./briefing.js');
 const { scanDigests } = require('./digest.js');
 
 const MINUTE = 60 * 1000;
-const WINDOW_HOURS = Number(process.env.REMINDER_WINDOW_HOURS) || 24;
+const appSettings = require('./appSettings.js');
+// Reminder timing is set on the admin Settings page, falling back to the .env (see appSettings.js).
+const reminderSettings = () => appSettings.current().reminders;
 const INTERVAL_MINUTES = Number(process.env.REMINDER_INTERVAL_MINUTES) || 15;
 const DAY = 24 * 60 * MINUTE;
 
-const parseEscalateAfterDays = (raw) => {
-    const trimmed = String(raw ?? "").trim();
-    const parsed = Number(trimmed);
-    return trimmed !== "" && Number.isFinite(parsed) && parsed >= 0 ? parsed : 2;
-};
-const ESCALATE_AFTER_DAYS = parseEscalateAfterDays(process.env.ESCALATE_AFTER_DAYS);
 // Bounds each scan to a window rather than "overdue by at least N days forever":
 // stops the first scan after deploy from alerting on every long-abandoned task,
 // and keeps each scan bounded.
@@ -39,7 +35,7 @@ const dueEvent = (due, now = new Date()) => {
 /** Finds open tasks that are due soon or already overdue and alerts their assignees once each. */
 const scanDeadlines = async () => {
     const now = new Date();
-    const soon = new Date(now.getTime() + WINDOW_HOURS * 60 * MINUTE);
+    const soon = new Date(now.getTime() + reminderSettings().windowHours * 60 * MINUTE);
 
     const tasks = await Task.find({
         status: OPEN,
@@ -76,13 +72,14 @@ const scanDeadlines = async () => {
 };
 
 /**
- * Tasks still open ESCALATE_AFTER_DAYS past their due date go over the
+ * Tasks still open the escalation days (Settings) past their due date go over the
  * assignees' heads: the department heads and the task's creator hear about it,
  * once each per task. The assignees already had their own overdue alert.
  */
 const scanEscalations = async (now = new Date()) => {
-    const cutoff = new Date(now.getTime() - ESCALATE_AFTER_DAYS * DAY);
-    const windowStart = new Date(now.getTime() - (ESCALATE_AFTER_DAYS + ESCALATION_WINDOW_DAYS) * DAY);
+    const escalateAfterDays = reminderSettings().escalateAfterDays;
+    const cutoff = new Date(now.getTime() - escalateAfterDays * DAY);
+    const windowStart = new Date(now.getTime() - (escalateAfterDays + ESCALATION_WINDOW_DAYS) * DAY);
     const tasks = await Task.find({ status: OPEN, dueDate: { $lt: cutoff, $gte: windowStart } })
         .select("title dueDate assignedTo createdBy");
 
@@ -140,14 +137,10 @@ const scanReminders = async (now = new Date()) => {
 };
 
 // How long a message may wait for its acknowledgement before the recipient is nudged, once.
-const ACK_REMIND_HOURS = (() => {
-    const parsed = Number(process.env.ACK_REMIND_HOURS);
-    return Number.isFinite(parsed) && parsed >= 0 && String(process.env.ACK_REMIND_HOURS ?? "").trim() !== "" ? parsed : 24;
-})();
 
-/** Nudge recipients of messages still unacknowledged after ACK_REMIND_HOURS. One reminder per message. */
+/** Nudge recipients of messages still unacknowledged after the acknowledgement reminder hours (Settings). One reminder per message. */
 const scanAckReminders = async (now = new Date()) => {
-    const cutoff = new Date(now.getTime() - ACK_REMIND_HOURS * 60 * MINUTE);
+    const cutoff = new Date(now.getTime() - reminderSettings().ackRemindHours * 60 * MINUTE);
     const due = await Message.find({ requireAck: true, ackAt: null, remindedAt: null, createdAt: { $lte: cutoff } })
         .populate("from", "name").populate("task", "title").populate("lead", "company")
         .limit(500);
@@ -250,7 +243,7 @@ const startReminders = () => {
     run();
     const timer = setInterval(run, INTERVAL_MINUTES * MINUTE);
     timer.unref?.();
-    console.log(`Deadline reminders active (every ${INTERVAL_MINUTES}m, ${WINDOW_HOURS}h window)`);
+    console.log(`Deadline reminders active (every ${INTERVAL_MINUTES}m, ${reminderSettings().windowHours}h window)`);
     return timer;
 };
 

@@ -1,6 +1,7 @@
 import React from 'react';
 import ThemeToggle from './ThemeToggle';
 import Logo from '../Logo';
+import useCompanyName from '../../hooks/useCompanyName';
 
 /**
  * The hero is the product, not a picture of one: a slice of work suspended in
@@ -14,12 +15,13 @@ const DECK = [
 ];
 
 const AuthLayout = ({ children }) => {
+  const companyName = useCompanyName();
   return (
     <div className="min-h-dvh flex">
       <div className="w-full md:w-[55%] lg:w-[50%] flex flex-col px-6 sm:px-12 lg:px-20 py-8">
         <div className="flex items-center gap-2.5">
           <Logo className="h-10" />
-          <span className="font-display text-base font-semibold text-beam">Task Manager</span>
+          <span className="font-display text-base font-semibold text-beam">{companyName}</span>
           <div className="ml-auto"><ThemeToggle /></div>
         </div>
 

@@ -86,7 +86,7 @@ const prefsReply = (user) => ({
         // "configured" is the server's side, the rest is theirs: a switch with nothing behind it should say so.
         whatsapp: { configured: whatsappEnabled, hasPhone: Boolean(user.phone) },
         // configured = a company mailbox exists; personal = people's own mailboxes can carry alerts between teammates.
-        email: { configured: emailEnabled, personal: true },
+        email: { configured: emailEnabled(), personal: true },
         push: { devices: (user.pushTokens || []).length },
     },
 });

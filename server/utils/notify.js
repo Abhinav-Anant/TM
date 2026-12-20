@@ -25,7 +25,7 @@ registerJob("whatsapp", async ({ to, text, from }) => {
     let result = await sendWhatsApp({ to, text, from });
     // The sender's phone dropped off since this was queued: the company number carries it if there is
     // one; otherwise the in-app alert already covered it and there is nothing to retry.
-    if (result === "not-linked" && from && companyNumber) result = await sendWhatsApp({ to, text });
+    if (result === "not-linked" && from && companyNumber()) result = await sendWhatsApp({ to, text });
     if (result === "failed") throw new Error("WhatsApp gateway unreachable or rejected the message");
 });
 registerJob("email", async (payload, job) => {
@@ -36,7 +36,7 @@ registerJob("email", async (payload, job) => {
         // A personal mailbox that refuses for good (any 5xx, a private host) or has used up its retries: hand the
         // email to the company mailbox rather than lose it. Anything else (a blip) retries from the same mailbox.
         const permanent = error.responseCode >= 500 || error.code === "EPRIVATE" || job.attempts >= MAX_ATTEMPTS;
-        if (!payload.from || !permanent || !emailEnabled) throw error;
+        if (!payload.from || !permanent || !emailEnabled()) throw error;
         result = "failed";
     }
     // The sender's mailbox is gone, refused the login, or failed for good: the company mailbox carries it, if any.
@@ -119,14 +119,14 @@ const notify = async ({ userIds, actor, type, title, message = "", task, lead, b
     for (const user of users) {
         const from = phoneOn && reaches(user) ? String(sender._id) : null;
         const mailFrom = mailboxOn && reaches(user) ? String(sender._id) : null;
-        if (whatsappEnabled && (from || companyNumber) && user.phone && wants(user, ev, "whatsapp")) {
+        if (whatsappEnabled && (from || companyNumber()) && user.phone && wants(user, ev, "whatsapp")) {
             jobs.push(enqueue("whatsapp", {
                 to: user.phone,
                 from,
                 text: `*${title}*\n\nHi ${user.name},\n${message}` + (link ? `\n\n${link}` : ""),
             }));
         }
-        if ((mailFrom || emailEnabled) && user.email && wants(user, ev, "email")) {
+        if ((mailFrom || emailEnabled()) && user.email && wants(user, ev, "email")) {
             jobs.push(enqueue("email", {
                 from: mailFrom,
                 to: user.email,

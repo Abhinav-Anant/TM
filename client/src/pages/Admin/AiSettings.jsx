@@ -30,7 +30,7 @@ const Toggle = ({ id, checked, onChange, label, hint, disabled }) => (
  * Admin: switch AI summaries for managers on or off, choose the morning message, cap the month's spend,
  * and see what has been used. The AI service, model and key are set on the server and never shown here.
  */
-const AiSettings = () => {
+const AiSettings = ({ embedded = false }) => {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -69,9 +69,8 @@ const AiSettings = () => {
   const usage = data?.usage;
   const spentShare = usage && form ? Math.min(100, Math.round((usage.costUsd / Math.max(Number(form.monthlyLimitUsd) || 0, 0.0001)) * 100)) : 0;
 
-  return (
-    <DashboardLayout activeMenu="AI Settings">
-      <div className="py-6 space-y-5 max-w-3xl">
+  const body = (
+      <div className={embedded ? 'space-y-5' : 'py-6 space-y-5 max-w-3xl'}>
         <header className="panel p-6">
           <h2 className="font-display text-2xl text-beam">AI settings</h2>
           <p className="text-sm text-mist mt-1.5">
@@ -158,8 +157,9 @@ const AiSettings = () => {
           </>
         )}
       </div>
-    </DashboardLayout>
   );
+  // On its own (old link) or as the AI tab of the Settings page.
+  return embedded ? body : <DashboardLayout activeMenu="Settings">{body}</DashboardLayout>;
 };
 
 export default AiSettings;
