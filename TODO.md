@@ -21,7 +21,8 @@
 - [ ] S3 driver is untested against a real bucket
 - [ ] Push: add `expo.extra.eas.projectId` (run `eas init`) and test on a real device; registration is written but only tested up to the server
 - [ ] Comment attachments (spec item 9); comments have text, mentions, author and time today
-- [ ] Admin Settings area (spec item 31) should also host notification defaults; per-user settings live on the Profile page for now
+- [x] Admin Settings area (spec item 31): company name + logo, company mailbox, WhatsApp company sender, reminder timing, company-wide alert defaults, AI
+- [ ] Settings, later: brand colour, and the mobile app reading the company name
 - [ ] Email is plain text; add an HTML template if you want branded mail
 - [ ] Live-test email against the real SMTP provider and push on a real device; both are only tested against fakes
 - [ ] Reports: per-day trend is on screen only (the file holds the five task numbers); add a second Excel sheet if people want it
@@ -38,4 +39,6 @@
 - [ ] Resource booking, later: recurring bookings, buffer time between bookings, backup approver, link a booking to a task/project, booking rules (hours, max length, how far ahead), mobile app screens and notification tap
 - [x] AI for managers: briefing with slipping reasons, department/project health, explain report, AI Settings, morning message
 - [ ] AI, later (proposed, not picked yet): team load on Team Performance, weekly Monday summary, quiet spots, catch me up / review helper, plain-English questions about the organisation; AI cards in the mobile app
+- [x] Daily digest (due today, overdue, waiting for you) for everyone, Monday to Saturday
+- [ ] Daily digest: move DIGEST_ENABLED / DIGEST_TIME onto the admin Settings screen once it exists
 - [ ] AI: live-test against the real AI service with a real key (only the fake service is tested)

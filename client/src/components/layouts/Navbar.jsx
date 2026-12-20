@@ -7,10 +7,12 @@ import ThemeToggle from './ThemeToggle';
 import CommandPalette from '../CommandPalette';
 import { UserContext } from '../../context/userContext';
 import Logo from '../Logo';
+import useCompanyName from '../../hooks/useCompanyName';
 
 const Navbar = ({ activeMenu }) => {
     const [openSideMenu, setOpenSideMenu] = useState(false);
     const { user } = useContext(UserContext);
+    const companyName = useCompanyName();
     const drawerRef = useRef(null);
 
     // A modal <dialog>: focus stays in the menu, the page behind is inert and
@@ -43,7 +45,7 @@ const Navbar = ({ activeMenu }) => {
 
             <div className="flex items-center gap-2.5">
                 <Logo />
-                <h1 className="font-display text-base font-semibold text-beam tracking-tight">Task Manager</h1>
+                <h1 className="font-display text-base font-semibold text-beam tracking-tight">{companyName}</h1>
             </div>
 
             <div className="ml-auto flex items-center gap-1">

@@ -36,6 +36,8 @@ const EVENTS = {
     booking_reminder:  { label: 'Booking starts soon',         group: 'other', defaults: on(true, true, false, true) },
     // Only managers get it, and only once an admin turns the morning message on in AI settings.
     briefing:          { label: 'Morning briefing', group: 'other', managerOnly: true, defaults: on(true, true, false, true) },
+    // Everyone's own morning summary: due today, overdue, waiting for them (utils/digest.js).
+    digest:            { label: 'Daily digest', group: 'other', defaults: on(true, true, true, false) },
 };
 
 // Notification.type -> preference event, when the caller does not name one.
@@ -45,7 +47,7 @@ const TYPE_EVENT = {
     deadline: 'due_tomorrow', updated: 'updated', status: 'status', comment: 'comment', escalation: 'escalation',
     message: 'message', acknowledged: 'acknowledged', ack_reminder: 'ack_reminder',
     booking_request: 'booking_request', booking_approved: 'booking_approved', booking_rejected: 'booking_rejected',
-    booking_cancelled: 'booking_cancelled', booking_reminder: 'booking_reminder', briefing: 'briefing',
+    booking_cancelled: 'booking_cancelled', booking_reminder: 'booking_reminder', briefing: 'briefing', digest: 'digest',
 };
 
 const eventFor = (type, event) => (EVENTS[event] ? event : (TYPE_EVENT[type] || null));
@@ -56,8 +58,22 @@ const wants = (user, event, channel) => {
     if (SWITCHABLE.includes(channel) && prefs.channels?.[channel] === false) return false;
     const override = prefs.events?.[event]?.[channel];
     if (typeof override === 'boolean') return override;
+    return companyDefault(event, channel);
+};
+
+/** The default before anyone chooses: the admin's company-wide table (Settings), else the built-in one. */
+const companyDefault = (event, channel) => {
+    const chosen = require('./appSettings.js').current().notificationDefaults?.[event]?.[channel];
+    if (typeof chosen === 'boolean') return chosen;
     return EVENTS[event]?.defaults[channel] ?? true;
 };
+
+/** The company-wide table for the Settings page: every event, with its built-in and current default. */
+const companyTable = () => Object.entries(EVENTS).map(([key, meta]) => ({
+    key, label: meta.label, group: meta.group, managerOnly: Boolean(meta.managerOnly),
+    builtIn: meta.defaults,
+    ...Object.fromEntries(CHANNELS.map((c) => [c, companyDefault(key, c)])),
+}));
 
 /** The full effective table for the settings screen. */
 const describe = (user) => ({
@@ -100,4 +116,4 @@ const mergePrefs = (current = {}, body = {}) => {
     return { prefs: next };
 };
 
-module.exports = { EVENTS, CHANNELS, eventFor, wants, describe, mergePrefs };
+module.exports = { EVENTS, CHANNELS, eventFor, wants, describe, mergePrefs, companyTable };

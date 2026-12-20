@@ -3,14 +3,14 @@
 // Every employee links their OWN phone. The gateway holds one account per TaskManager user (created on
 // demand, never seen by anyone), and an alert goes out from the phone of whoever caused it.
 // The company number is optional, for alerts that have no linked sender (reminders, or an actor who has
-// not linked yet): WHATSAPP_COMPANY_EMAIL names a TaskManager user whose linked phone plays that part, or
-// BLASTUP_API_KEY is a raw gateway key. Without BLASTUP_URL every send is a silent no-op.
+// not linked yet): the person an admin picks on the Settings page (else WHATSAPP_COMPANY_EMAIL in the .env)
+// plays that part with their linked phone, or BLASTUP_API_KEY is a raw gateway key. Without BLASTUP_URL every send is a silent no-op.
 const crypto = require("crypto");
 const User = require("../model/user.model.js");
+const appSettings = require("./appSettings.js");
 
 const BASE = (process.env.BLASTUP_URL || "").replace(/\/$/, "");
 const COMPANY_KEY = process.env.BLASTUP_API_KEY || "";
-const COMPANY_EMAIL = (process.env.WHATSAPP_COMPANY_EMAIL || "").trim().toLowerCase();
 const whatsappEnabled = Boolean(BASE);
 
 // Blastup rejects the whole request past 4096 characters, so truncate rather than lose the alert.
@@ -73,7 +73,9 @@ const existingKey = async (userId) => {
 
 const companyKey = async () => {
     if (COMPANY_KEY) return COMPANY_KEY;
-    const company = COMPANY_EMAIL && await User.findOne({ email: COMPANY_EMAIL }).select("_id").lean();
+    const { companyUser, companyEmail } = appSettings.current().whatsapp;
+    if (companyUser) return existingKey(companyUser);
+    const company = companyEmail && await User.findOne({ email: companyEmail }).select("_id").lean();
     return company ? existingKey(company._id) : null;
 };
 
@@ -102,6 +104,10 @@ const sendWhatsApp = async ({ to, text, from }) => {
     }
 };
 
-const companyNumber = Boolean(COMPANY_KEY || COMPANY_EMAIL);
+/** A company number is set up, for alerts with no linked sender. */
+const companyNumber = () => {
+    const { companyUser, companyEmail } = appSettings.current().whatsapp;
+    return Boolean(COMPANY_KEY || companyUser || companyEmail);
+};
 
 module.exports = { whatsappEnabled, companyNumber, gateway, accountKey, existingKey, sendWhatsApp };
