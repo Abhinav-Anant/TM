@@ -2,6 +2,40 @@
 
 ## Unreleased — SOHO redesign
 
+### Daily digest
+- Every morning, Monday to Saturday at 8:00 AM India time, each active person gets one message with their day:
+  **Due today** (their open tasks due today), **Overdue** (their open tasks past due, with the date) and
+  **Waiting for you** (tasks in review they can sign off, booking requests they can decide, messages they still have
+  to acknowledge). Up to five items per section, then "+N more". Work they submitted for review is left off their own
+  lists. Nobody gets an empty digest.
+- Goes out in the app, on WhatsApp and by email (push off by default) under a new **Daily digest** row in notification
+  settings, so each person can switch channels off. Tapping it opens My Work. Sent once a day even with several servers.
+- Company-wide: `DIGEST_ENABLED=false` turns it off, `DIGEST_TIME=HH:MM` (India time) moves it.
+
+### Admin Settings
+- One **Settings** page for admins (replaces *AI Settings* in the menu; the old link opens its AI tab), with three tabs.
+  Anything saved there works straight away, no restart. Anything left alone keeps using the server's `.env`, so an
+  existing install behaves exactly as before until an admin saves something.
+- **Company & branding**: the company name, shown in the header, sign-in page, browser tab and test emails instead of
+  "Task Manager". The logo upload moved here from My Profile.
+- **Notifications**: the company mailbox (server, port, encryption, login, send-as) with a **Send me a test email**
+  button; its password is write-only, stored encrypted like personal mailboxes and never sent back to the browser.
+  **Use the server's settings file** goes back to the `.env`. The company WhatsApp sender is picked from a list of
+  people (shows who has not linked a phone). Reminder timing: when "due soon" starts, days overdue before escalation,
+  hours before an acknowledgement reminder. **Company-wide alert defaults**: which alerts go to which channel for
+  everyone who has not chosen for themselves; each person's own choices on My Profile still win.
+- **AI**: the AI settings, unchanged. The AI key and model stay in the server `.env` only.
+- New endpoints: `GET/PUT /api/settings`, `POST /api/settings/test-email` (admin), `GET /api/branding` (public name).
+
+### Custom repeats
+- **Repeat → Custom…** on the task form: every N days (e.g. every 3 days), every N weeks on chosen days (e.g. every 2
+  weeks on Mon and Thu, or Mon to Fri for weekdays only), or every N months on a day (e.g. the 15th) or on the
+  1st/2nd/3rd/4th/last weekday (e.g. the 2nd Monday). A live line shows the wording and the next date.
+- Works like the other repeats: the next copy is created when one is completed, never already overdue, and the calendar
+  shows upcoming repeats. A rule on the 31st falls on the last day of shorter months and goes back to the 31st after.
+- The task page, calendar, notifications and the mobile badge say the repeat in words ("Repeats on the 2nd Monday of
+  every month"). Daily, weekly and monthly tasks are unchanged.
+
 ### Comment attachments
 - Task comments can carry up to 5 files: photos, PDF, Word, Excel, PowerPoint, CSV, text and zip, 15 MB each (the
   same types and limit as task attachments). A comment can be files only.

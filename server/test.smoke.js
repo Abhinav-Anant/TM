@@ -315,13 +315,90 @@ assert.deepStrictEqual(buildSort({}), { createdAt: -1 });
     assert.strictEqual(task.completedAt, null);
 }
 
+// --- custom recurrence ----------------------------------------------------
+{
+    const { normalizeRule, describeRecurrence, occurrencesBetween: between } = require("./utils/recurrence.js");
+    const at = (s) => new Date(s);
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const early = at("2025-12-01T00:00:00Z");
+    const next = (due, rule, now = early) => nextDueDate(at(due), "custom", now, rule);
+    const MON = 1, THU = 4, FRI = 5;
+
+    // every N days
+    assert.strictEqual(iso(next("2026-01-10T00:00:00Z", { every: 3, unit: "day" })), "2026-01-13");
+
+    // weekly on several weekdays: from Wed 7 Jan, Mon+Thu -> Thu 8, then Mon 12
+    const monThu = { every: 1, unit: "week", weekdays: [MON, THU] };
+    assert.strictEqual(iso(next("2026-01-07T00:00:00Z", monThu)), "2026-01-08", "due date off-rule -> first match after it");
+    assert.strictEqual(iso(next("2026-01-08T00:00:00Z", monThu)), "2026-01-12");
+    // every 2 weeks on Monday counts week blocks from the due date's week
+    assert.strictEqual(iso(next("2026-01-05T00:00:00Z", { every: 2, unit: "week", weekdays: [MON] })), "2026-01-19");
+    // every 2 weeks Mon+Thu: Thu in the same block, then Mon two weeks on
+    const fortnight = { every: 2, unit: "week", weekdays: [MON, THU] };
+    assert.strictEqual(iso(next("2026-01-05T00:00:00Z", fortnight)), "2026-01-08");
+    assert.strictEqual(iso(next("2026-01-08T00:00:00Z", fortnight)), "2026-01-19");
+
+    // An IST-midnight due date (18:30Z the day before) is reasoned about as its IST day
+    // and keeps its time of day: Wed 7 Jan IST -> Thu 8 Jan IST.
+    assert.strictEqual(nextDueDate(at("2026-01-06T18:30:00Z"), "custom", early, monThu).toISOString(), "2026-01-07T18:30:00.000Z");
+
+    // monthly on a day: clamps in short months, then returns to the 31st
+    const on31 = { every: 1, unit: "month", monthMode: "day", monthDay: 31 };
+    assert.strictEqual(iso(next("2026-01-31T00:00:00Z", on31)), "2026-02-28");
+    assert.strictEqual(iso(next("2026-02-28T00:00:00Z", on31)), "2026-03-31");
+    assert.strictEqual(iso(next("2026-01-15T00:00:00Z", { every: 3, unit: "month", monthMode: "day", monthDay: 15 })), "2026-04-15");
+    // day later in the same month than the due date -> this month
+    assert.strictEqual(iso(next("2026-01-05T00:00:00Z", { every: 1, unit: "month", monthMode: "day", monthDay: 20 })), "2026-01-20");
+
+    // nth weekday
+    const secondMon = { every: 1, unit: "month", monthMode: "weekday", nth: 2, weekday: MON };
+    assert.strictEqual(iso(next("2026-01-01T00:00:00Z", secondMon)), "2026-01-12");
+    assert.strictEqual(iso(next("2026-01-12T00:00:00Z", secondMon)), "2026-02-09");
+    assert.strictEqual(iso(next("2026-01-01T00:00:00Z", { every: 1, unit: "month", monthMode: "weekday", nth: -1, weekday: FRI })), "2026-01-30", "last Friday");
+
+    // completed very late: skips ahead to the first match after now, and terminates
+    assert.strictEqual(iso(next("2026-01-12T00:00:00Z", secondMon, at("2026-06-20T00:00:00Z"))), "2026-07-13");
+    assert.strictEqual(iso(next("2020-01-01T00:00:00Z", { every: 1, unit: "day" }, at("2026-06-20T10:00:00Z"))), "2026-06-21");
+
+    // calendar projection
+    assert.deepStrictEqual(
+        between(at("2026-01-07T00:00:00Z"), "custom", at("2026-01-01T00:00:00Z"), at("2026-01-20T00:00:00Z"), 60, monThu).map(iso),
+        ["2026-01-08", "2026-01-12", "2026-01-15", "2026-01-19"]);
+    assert.deepStrictEqual(between(at("2026-01-07T00:00:00Z"), "custom", early, at("2026-03-01T00:00:00Z"), 60, null), [], "custom without a rule projects nothing");
+    assert.strictEqual(nextDueDate(at("2026-01-07T00:00:00Z"), "custom", early, null), null);
+
+    // validation / normalisation
+    assert.deepStrictEqual(normalizeRule({ every: "3", unit: "day", weekdays: [1] }).rule, { every: 3, unit: "day" });
+    assert.deepStrictEqual(normalizeRule({ every: 1, unit: "week", weekdays: [4, 1, 1] }).rule, { every: 1, unit: "week", weekdays: [1, 4] });
+    assert.deepStrictEqual(normalizeRule({ every: 1, unit: "month", monthMode: "weekday", nth: -1, weekday: 5 }).rule,
+        { every: 1, unit: "month", monthMode: "weekday", nth: -1, weekday: 5 });
+    for (const bad of [null, {}, { every: 0, unit: "day" }, { every: 100, unit: "day" }, { every: 1.5, unit: "day" },
+        { every: 1, unit: "year" }, { every: 1, unit: "week", weekdays: [] }, { every: 1, unit: "week", weekdays: [7] },
+        { every: 1, unit: "month", monthMode: "day", monthDay: 32 }, { every: 1, unit: "month", monthMode: "weekday", nth: 5, weekday: 1 },
+        { every: 1, unit: "month", monthMode: "weekday", nth: 1, weekday: 9 }, { every: 1, unit: "month" }]) {
+        assert.ok(normalizeRule(bad).error, `rejects ${JSON.stringify(bad)}`);
+    }
+
+    // wording
+    assert.strictEqual(describeRecurrence("weekly"), "Repeats weekly");
+    assert.strictEqual(describeRecurrence("none"), "");
+    assert.strictEqual(describeRecurrence("custom", { every: 1, unit: "day" }), "Repeats every day");
+    assert.strictEqual(describeRecurrence("custom", { every: 3, unit: "day" }), "Repeats every 3 days");
+    assert.strictEqual(describeRecurrence("custom", monThu), "Repeats every week on Mon, Thu");
+    assert.strictEqual(describeRecurrence("custom", { every: 1, unit: "week", weekdays: [1, 2, 3, 4, 5] }), "Repeats every weekday (Mon to Fri)");
+    assert.strictEqual(describeRecurrence("custom", fortnight), "Repeats every 2 weeks on Mon, Thu");
+    assert.strictEqual(describeRecurrence("custom", on31), "Repeats every month on day 31");
+    assert.strictEqual(describeRecurrence("custom", secondMon), "Repeats on the 2nd Monday of every month");
+    assert.strictEqual(describeRecurrence("custom", { every: 3, unit: "month", monthMode: "weekday", nth: -1, weekday: FRI }), "Repeats on the last Friday of every 3 months");
+}
+
 // --- recurrence -----------------------------------------------------------
 {
     const at = (s) => new Date(s);
     const before = at("2026-01-05T00:00:00Z");
     const iso = (d) => d.toISOString().slice(0, 10);
 
-    assert.deepStrictEqual(RECURRENCES, ["none", "daily", "weekly", "monthly"]);
+    assert.deepStrictEqual(RECURRENCES, ["none", "daily", "weekly", "monthly", "custom"]);
     assert.strictEqual(nextDueDate(at("2026-01-10T00:00:00Z"), "none", before), null);
     assert.strictEqual(nextDueDate(at("2026-01-10T00:00:00Z"), "bogus", before), null);
 

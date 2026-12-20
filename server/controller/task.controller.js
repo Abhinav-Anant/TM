@@ -4,7 +4,7 @@ const Message = require('../model/message.model.js');
 const User = require('../model/user.model.js');
 const { notify } = require('../utils/notify.js');
 const { scopeFor, canAccessTask, canAssignTo, canReview, departmentHeadsOf, departmentMemberIds, headedDepartmentIds } = require('../utils/scope.js');
-const { RECURRENCES, nextDueDate } = require('../utils/recurrence.js');
+const { RECURRENCES, nextDueDate, normalizeRule, describeRecurrence } = require('../utils/recurrence.js');
 const { OPEN, STATUSES, PRIORITIES, PRIORITY_ORDER } = require('../utils/taskStatus.js');
 const { logActivity, logStatusChange } = require('../utils/activity.js');
 const { normalizeTags, openBlockers, waitingForByTask } = require('../utils/taskLinks.js');
@@ -151,6 +151,8 @@ const markCompleted = (task) => {
  */
 const spawnNext = async (task) => {
     if (!task.recurrence || task.recurrence === "none" || task.nextTask || !task.dueDate) return null;
+    const dueDate = nextDueDate(task.dueDate, task.recurrence, new Date(), task.recurrenceRule);
+    if (!dueDate) return null;
 
     const nextId = new mongoose.Types.ObjectId();
     const claim = await Task.updateOne({ _id: task._id, nextTask: null }, { $set: { nextTask: nextId } });
@@ -167,9 +169,9 @@ const spawnNext = async (task) => {
             priority: task.priority,
             tags: task.tags,
             watchers: task.watchers,
-            dueDate: nextDueDate(task.dueDate, task.recurrence),
+            dueDate,
             reminder: task.reminder,
-            remindAt: computeRemindAt(nextDueDate(task.dueDate, task.recurrence), task.reminder),
+            remindAt: computeRemindAt(dueDate, task.reminder),
             estimatedMinutes: task.estimatedMinutes,
             assignedTo: task.assignedTo,
             createdBy: task.createdBy,
@@ -177,6 +179,7 @@ const spawnNext = async (task) => {
             todoChecklist: task.todoChecklist.map((item) => ({ text: item.text, completed: false })),
             requiresReview: task.requiresReview,
             recurrence: task.recurrence,
+            recurrenceRule: task.recurrenceRule,
         });
     } catch (error) {
         // The claim above already marked this task as spawned - release it so a
@@ -192,7 +195,7 @@ const spawnNext = async (task) => {
         type: "assigned",
         task: next._id,
         title: `New task: ${next.title}`,
-        message: `"${next.title}" repeats ${next.recurrence}; the next one is due ${formatDate(next.dueDate)}.`,
+        message: `"${next.title}" ${describeRecurrence(next.recurrence, next.recurrenceRule).replace(/^Repeats/, "repeats")}; the next one is due ${formatDate(next.dueDate)}.`,
     });
     return next;
 };
@@ -604,6 +607,12 @@ const createTask = async (req, res) => {
         if (recurrence !== undefined && !RECURRENCES.includes(recurrence)) {
             return res.status(400).json({ message: `recurrence must be one of ${RECURRENCES.join(", ")}` });
         }
+        let recurrenceRule = null;
+        if (recurrence === "custom") {
+            const checked = normalizeRule(body.recurrenceRule);
+            if (checked.error) return res.status(400).json({ message: checked.error });
+            recurrenceRule = checked.rule;
+        }
 
         // Admins assign to anyone; a head only to their own department; a member only to themselves.
         const selfOnly = req.user.role === "member"
@@ -641,6 +650,7 @@ const createTask = async (req, res) => {
             todoChecklist,
             requiresReview: Boolean(requiresReview),
             recurrence: recurrence || "none",
+            recurrenceRule,
         });
 
         await notify({
@@ -713,6 +723,14 @@ const updateTask = async (req, res) => {
                 return res.status(400).json({ message: `recurrence must be one of ${RECURRENCES.join(", ")}` });
             }
             task.recurrence = body.recurrence;
+        }
+        // A rule can change on its own (still custom) or arrive with the switch to custom.
+        if (task.recurrence === "custom" && (body.recurrence !== undefined || body.recurrenceRule !== undefined)) {
+            const checked = normalizeRule(body.recurrenceRule === undefined ? task.recurrenceRule : body.recurrenceRule);
+            if (checked.error) return res.status(400).json({ message: checked.error });
+            task.recurrenceRule = checked.rule;
+        } else if (task.recurrence !== "custom") {
+            task.recurrenceRule = null;
         }
         if (task.recurrence !== "none" && !task.dueDate) {
             return res.status(400).json({ message: "A recurring task needs a due date" });

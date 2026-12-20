@@ -1,13 +1,16 @@
-// Email over plain SMTP (nodemailer). Opt-in like WhatsApp: without SMTP_HOST and SMTP_FROM nothing is
+// Email over plain SMTP (nodemailer). Opt-in like WhatsApp: without a mail server and a from-address nothing is
 // sent and nothing breaks. Works with any provider that speaks SMTP (Mailgun, SES, Resend's SMTP, a mail server).
+// The company mailbox is set on the admin Settings page, falling back to the .env:
 //   SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS, SMTP_SECURE=true (port 465), SMTP_FROM
 const dns = require('dns').promises;
 const net = require('net');
 const nodemailer = require('nodemailer');
 const User = require('../model/user.model.js');
 const { open } = require('./secretBox.js');
+const appSettings = require('./appSettings.js');
 
-const emailEnabled = Boolean(process.env.SMTP_HOST && process.env.SMTP_FROM);
+/** The company mailbox is set up (Settings page or .env). */
+const emailEnabled = () => appSettings.emailReady();
 
 // Personal mailboxes: each person can connect their own (My Profile) and the alerts they trigger go from it.
 // Defaults suit Stackmail, where the company's mail lives. Only mail ports may be saved, so nobody can point
@@ -62,16 +65,15 @@ const personalTransport = async ({ host, port, secure, address }, pass) => {
 /** The mailbox refused the address / password (as opposed to being unreachable). */
 const isAuthError = (error) => error?.code === 'EAUTH' || error?.responseCode === 535;
 
+// One transport per company-mailbox setup: rebuilt when an admin changes it on the Settings page.
 let transport = null;
+let transportFor_ = '';
 const getTransport = () => {
-    if (!transport) {
-        transport = transportFor({
-            host: process.env.SMTP_HOST,
-            port: Number(process.env.SMTP_PORT) || 587,
-            secure: process.env.SMTP_SECURE === 'true',
-            user: process.env.SMTP_USER,
-            pass: process.env.SMTP_PASS,
-        });
+    const { host, port, secure, user, pass } = appSettings.current().smtp;
+    const key = JSON.stringify([host, port, secure, user, pass]);
+    if (!transport || key !== transportFor_) {
+        transport = transportFor({ host, port, secure, user, pass });
+        transportFor_ = key;
     }
     return transport;
 };
@@ -83,8 +85,8 @@ const getTransport = () => {
 const sendEmail = async ({ to, subject, text, from }) => {
     if (!to || !subject) return false;
     if (from) return sendFromMailbox({ to, subject, text, from });
-    if (!emailEnabled) return false;
-    await getTransport().sendMail({ from: process.env.SMTP_FROM, to, subject, text });
+    if (!emailEnabled()) return false;
+    await getTransport().sendMail({ from: appSettings.current().smtp.from, to, subject, text });
     return true;
 };
 

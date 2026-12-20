@@ -90,6 +90,8 @@ const taskSchema = new mongoose.Schema({
     // the web form opts new tasks in.
     requiresReview: { type: Boolean, default: false },
     recurrence: { type: String, enum: RECURRENCES, default: 'none' },
+    // Only for recurrence "custom"; see normalizeRule in utils/recurrence.js for the shape.
+    recurrenceRule: { type: mongoose.Schema.Types.Mixed, default: null },
     // The copy spawned when this one completed. Doubles as the "already spawned"
     // guard, so reopening and re-completing never creates a second copy.
     nextTask: { type: mongoose.Schema.Types.ObjectId, ref: "Task", default: null },

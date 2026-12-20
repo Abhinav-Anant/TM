@@ -2,7 +2,7 @@ import {
   LuLayoutDashboard, LuClipboardCheck, LuSquarePlus, LuLogOut, LuUsers,
   LuCalendarDays, LuChartColumnBig, LuBuilding2, LuSmartphone,
   LuTrendingUp, LuContact, LuFolderKanban, LuListTodo, LuColumns3, LuFileChartColumn,
-  LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes, LuSparkles,
+  LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes, LuSettings,
 } from 'react-icons/lu';
 
 export const SIDE_MENU_DATA = [
@@ -114,9 +114,9 @@ export const SIDE_MENU_DATA = [
   },
   {
     id: "07a",
-    label: "AI Settings",
-    icon: LuSparkles,
-    path: "/admin/ai-settings",
+    label: "Settings",
+    icon: LuSettings,
+    path: "/admin/settings",
   },
   {
     id: "08",
@@ -264,6 +264,7 @@ export const RECURRENCE_DATA = [
   { label: "Daily", value: "daily" },
   { label: "Weekly", value: "weekly" },
   { label: "Monthly", value: "monthly" },
+  { label: "Custom…", value: "custom" },
 ];
 
 // Starting points only - the category field is a free string, and the

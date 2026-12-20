@@ -10,7 +10,6 @@ import NotificationSettings from '../components/NotificationSettings';
 import WhatsAppLink from '../components/WhatsAppLink';
 import EmailLink from '../components/EmailLink';
 import AvatarEditor from '../components/AvatarEditor';
-import LogoSettings from '../components/LogoSettings';
 
 /**
  * Where a member puts the number their task alerts go to. Deliberately the only
@@ -123,8 +122,6 @@ const Profile = () => {
             </button>
           </div>
         </form>
-
-        {user?.role === 'admin' && <LogoSettings />}
 
         <WhatsAppLink defaultPhone={user?.phone} />
         <EmailLink defaultAddress={user?.email} />

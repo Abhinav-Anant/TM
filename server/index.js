@@ -43,6 +43,8 @@ const messageRoutes = require('./routes/message.route.js');
 const resourceRoutes = require('./routes/resource.route.js');
 const bookingRoutes = require('./routes/booking.route.js');
 const aiRoutes = require('./routes/ai.route.js');
+const settingsRoutes = require('./routes/settings.route.js');
+const appSettings = require('./utils/appSettings.js');
 
 const app = express();
 // Behind a local reverse proxy (nginx), take the client IP from X-Forwarded-For so the
@@ -102,6 +104,7 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/resources', resourceRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/settings', settingsRoutes);
 
 // Uploads are NOT served statically: /api/files/:id checks who is asking.
 
@@ -142,6 +145,9 @@ const PORT = process.env.PORT || 8000; // matches .env.example, the Vite proxy a
 app.listen(PORT, async () => {
     try {
         await connection;
+        // The admin's Settings (else the .env) before anything sends: email, WhatsApp, reminders.
+        await appSettings.load();
+        appSettings.startRefresh();
         // Task status "Pending" was renamed "To Do"; idempotent, so safe on every boot.
         await require("./model/task.model.js").collection.updateMany({ status: "Pending" }, { $set: { status: "To Do" } });
         // Create only if missing, so a password changed later in the app is kept.
@@ -154,7 +160,7 @@ app.listen(PORT, async () => {
         await require("./controller/product.controller.js").ensureCatalogue();
         await require("./controller/resource.controller.js").ensureResources();
         console.log(`Server is running on port ${PORT}`);
-        console.log(`Email notifications: personal mailboxes on; company mailbox ${emailEnabled ? "set" : "not set (SMTP_HOST / SMTP_FROM)"}`);
+        console.log(`Email notifications: personal mailboxes on; company mailbox ${emailEnabled() ? "set" : "not set (Settings page or SMTP_HOST / SMTP_FROM)"}`);
         console.log(`WhatsApp notifications: ${whatsappEnabled ? "enabled" : "disabled (set BLASTUP_URL to enable)"}`);
         console.log(`AI summaries for managers: ${process.env.ANTHROPIC_API_KEY ? "key set" : "off (set ANTHROPIC_API_KEY to enable)"}`);
         startWorker();
