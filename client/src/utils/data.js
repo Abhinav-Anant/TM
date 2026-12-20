@@ -2,7 +2,7 @@ import {
   LuLayoutDashboard, LuClipboardCheck, LuSquarePlus, LuLogOut, LuUsers,
   LuCalendarDays, LuChartColumnBig, LuBuilding2, LuSmartphone,
   LuTrendingUp, LuContact, LuFolderKanban, LuListTodo, LuColumns3, LuFileChartColumn,
-  LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes, LuSettings,
+  LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes, LuSettings, LuReceiptIndianRupee,
 } from 'react-icons/lu';
 
 export const SIDE_MENU_DATA = [
@@ -55,6 +55,13 @@ export const SIDE_MENU_DATA = [
     label: "Bookings",
     icon: LuCalendarCheck,
     path: "/bookings",
+  },
+  {
+    id: "04x",
+    label: "Expenses",
+    icon: LuReceiptIndianRupee,
+    path: "/expenses",
+    badge: "expenses",
   },
   {
     id: "05r",
@@ -143,6 +150,7 @@ export const SIDE_MENU_HEAD_DATA = [
   { id: "03c", label: "Board", icon: LuColumns3, path: "/board" },
   { id: "04", label: "Calendar", icon: LuCalendarDays, path: "/calendar" },
   { id: "04k", label: "Bookings", icon: LuCalendarCheck, path: "/bookings" },
+  { id: "04x", label: "Expenses", icon: LuReceiptIndianRupee, path: "/expenses", badge: "expenses" },
   { id: "05r", label: "Reports", icon: LuFileChartColumn, path: "/reports" },
   { id: "05", label: "Analytics", icon: LuChartColumnBig, path: "/analytics" },
   { id: "05a", label: "Sales", icon: LuTrendingUp, path: "/sales", module: "sales" },
@@ -195,6 +203,13 @@ export const SIDE_MENU_USER_DATA = [
     label: "Bookings",
     icon: LuCalendarCheck,
     path: "/bookings",
+  },
+  {
+    id: "03x",
+    label: "Expenses",
+    icon: LuReceiptIndianRupee,
+    path: "/expenses",
+    badge: "expenses",
   },
   {
     id: "04",

@@ -69,6 +69,16 @@ export const API_PATHS = {
         REJECT: (id) => `/api/bookings/${id}/reject`,      // { note }
         CANCEL: (id) => `/api/bookings/${id}/cancel`,      // { note }
     },
+    EXPENSES: {
+        BASE: "/api/expenses",                             // GET ?view=mine|approvals|all&status=&month=YYYY-MM; POST a claim
+        OPTIONS: "/api/expenses/options",                  // { departments, categories, payMethods, receiptAbove, today }
+        APPROVAL_COUNT: "/api/expenses/approval-count",    // { count }
+        UPLOAD: "/api/expenses/upload",                    // multipart "files" (images / PDF) -> { files: [{ name, size, url }] }
+        APPROVE: (id) => `/api/expenses/${id}/approve`,    // { note? }
+        REJECT: (id) => `/api/expenses/${id}/reject`,      // { note } required
+        WITHDRAW: (id) => `/api/expenses/${id}/withdraw`,
+        PAY: (id) => `/api/expenses/${id}/pay`,            // { method, reference?, paidOn? } admin
+    },
     AI: {
         STATUS: "/api/ai/status",                          // { available, features } - managers
         BRIEFING: "/api/ai/briefing",                      // ?refresh=1 - { facts, summary, unavailable }

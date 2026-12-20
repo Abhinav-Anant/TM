@@ -46,6 +46,22 @@
 - Deleting a comment deletes its files. A files-only comment notifies watchers as "shared 2 files".
 - Comment files stay with the comment and are not added to the task's Attachments list.
 
+### Expense claims
+- New **Expenses** page for everyone: file a claim with the date, amount (₹), category (Travel, Fuel, Food, Office
+  supplies, Client entertainment, Other), what it was for, an optional project, and photos or PDFs of the receipts.
+  A receipt is required above ₹500 (`EXPENSE_RECEIPT_ABOVE`). The form says who will decide it.
+- **Who approves:** the claimant's department head. A head's own claim, or a claim from a department with no head, goes
+  to the admins; the only admin's own claim is approved at once. Admins can decide any claim except their own.
+  Decided once; a rejection needs a reason. The claimant can withdraw a claim while it is pending.
+- **Paid:** admins mark approved claims paid (Cash, UPI, Bank transfer or Other, a reference and the date). The claimant
+  is told at each step (in-app, WhatsApp, email, push; three new rows in notification settings).
+- **Never auto-rejected:** the approver is reminded once after 24 hours (`EXPENSE_REMIND_HOURS`) and the admins get it
+  after 72 hours (`EXPENSE_ESCALATE_HOURS`), after which it also shows in their *To approve* list.
+- **To approve** and **All claims** tabs for heads (their departments) and admins (everyone), with month and status
+  filters, and a count badge on the Expenses menu item. Receipts open for whoever can see the claim.
+- **Expenses report** in Reports: claimed, pending, approved, paid, owed and rejected per person, by the day the money
+  was spent. CSV / Excel too. Heads see their departments only.
+
 ### AI summaries for managers
 - For admins and heads only, each within their own scope (an admin sees the whole company, a head their departments).
   Members see nothing new. The app counts every number and works out every reason itself; AI only writes the sentences,

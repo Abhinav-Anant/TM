@@ -34,6 +34,9 @@ const EVENTS = {
     booking_rejected:  { label: 'Booking rejected',            group: 'other', defaults: on(true, true, false, true) },
     booking_cancelled: { label: 'Booking cancelled',           group: 'other', defaults: on(true, true, false, true) },
     booking_reminder:  { label: 'Booking starts soon',         group: 'other', defaults: on(true, true, false, true) },
+    expense_request:   { label: 'Expense claim needs your approval', group: 'other', defaults: on(true, true, false, true) },
+    expense_decided:   { label: 'Your expense claim was decided',    group: 'other', defaults: on(true, true, false, true) },
+    expense_paid:      { label: 'Your expense claim was paid',       group: 'other', defaults: on(true, true, false, true) },
     // Only managers get it, and only once an admin turns the morning message on in AI settings.
     briefing:          { label: 'Morning briefing', group: 'other', managerOnly: true, defaults: on(true, true, false, true) },
     // Everyone's own morning summary: due today, overdue, waiting for them (utils/digest.js).
@@ -48,6 +51,9 @@ const TYPE_EVENT = {
     message: 'message', acknowledged: 'acknowledged', ack_reminder: 'ack_reminder',
     booking_request: 'booking_request', booking_approved: 'booking_approved', booking_rejected: 'booking_rejected',
     booking_cancelled: 'booking_cancelled', booking_reminder: 'booking_reminder', briefing: 'briefing', digest: 'digest',
+    expense_submitted: 'expense_request', expense_reminder: 'expense_request', expense_escalated: 'expense_request',
+    expense_withdrawn: 'expense_request', expense_approved: 'expense_decided', expense_rejected: 'expense_decided',
+    expense_paid: 'expense_paid',
 };
 
 const eventFor = (type, event) => (EVENTS[event] ? event : (TYPE_EVENT[type] || null));

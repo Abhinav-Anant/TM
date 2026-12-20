@@ -12,6 +12,7 @@ const Booking = require('../model/booking.model.js');
 const { envNumber } = require('./booking.js');
 const { formatDateTime } = require('./workTime.js');
 const { scanBriefings } = require('./briefing.js');
+const Expense = require('../model/expense.model.js');
 const { scanDigests } = require('./digest.js');
 
 const MINUTE = 60 * 1000;
@@ -222,6 +223,52 @@ const scanBookings = async (now = new Date()) => {
     return { rejected, reminded };
 };
 
+/**
+ * Expense claims are never rejected for waiting. A claim still pending EXPENSE_REMIND_HOURS (24) after it was filed
+ * reminds whoever decides it; one still pending EXPENSE_ESCALATE_HOURS (72) is escalated to the admins, and from then
+ * on shows in their "To approve" list. Each is claimed per claim, so it is sent once.
+ */
+const scanExpenses = async (now = new Date()) => {
+    const { approversOf, adminsExcept } = require('../controller/expense.controller.js');
+    const remindHours = envNumber("EXPENSE_REMIND_HOURS", 24);
+    const escalateHours = envNumber("EXPENSE_ESCALATE_HOURS", 72);
+    const amount = (e) => `₹${Number(e.amount).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+    const what = (e) => `${e.claimant?.name || "Someone"}'s ${amount(e)} ${e.category.toLowerCase()} claim for "${e.description}"`;
+
+    let reminded = 0;
+    const due = await Expense.find({ status: "pending", remindedAt: null, createdAt: { $lte: new Date(now.getTime() - remindHours * 60 * MINUTE) } })
+        .populate("claimant", "name").limit(500);
+    for (const e of due) {
+        const claim = await Expense.updateOne({ _id: e._id, status: "pending", remindedAt: null }, { $set: { remindedAt: now } });
+        if (claim.modifiedCount !== 1) continue;
+        await notify({
+            userIds: await approversOf(e),
+            type: "expense_reminder",
+            expense: e._id,
+            title: `Waiting for you: ${amount(e)} expense claim`,
+            message: `${what(e)} has been waiting since ${formatDateTime(e.createdAt)}. Please approve or reject it.`,
+        });
+        reminded += 1;
+    }
+
+    let escalated = 0;
+    const late = await Expense.find({ status: "pending", escalatedAt: null, createdAt: { $lte: new Date(now.getTime() - escalateHours * 60 * MINUTE) } })
+        .populate("claimant", "name").limit(500);
+    for (const e of late) {
+        const claim = await Expense.updateOne({ _id: e._id, status: "pending", escalatedAt: null }, { $set: { escalatedAt: now } });
+        if (claim.modifiedCount !== 1) continue;
+        await notify({
+            userIds: await adminsExcept(e.claimant?._id || e.claimant),
+            type: "expense_escalated",
+            expense: e._id,
+            title: `Expense claim not decided in ${escalateHours >= 1 ? Math.round(escalateHours) : escalateHours} hours`,
+            message: `${what(e)} is still waiting for a decision. You can approve or reject it from Expenses.`,
+        });
+        escalated += 1;
+    }
+    return { reminded, escalated };
+};
+
 // Every instance ticks, but only the one that wins the shared lock scans. The scans also dedupe on their own
 // (notification lookup / per-task claim), so a missed or doubled tick can never double-send.
 const startReminders = () => {
@@ -234,6 +281,7 @@ const startReminders = () => {
             await scanReminders();
             await scanAckReminders();
             await scanBookings();
+            await scanExpenses();
             await scanBriefings();
             await scanDigests();
         } catch (err) {
@@ -247,4 +295,4 @@ const startReminders = () => {
     return timer;
 };
 
-module.exports = { startReminders, scanDeadlines, scanEscalations, scanReminders, scanAckReminders, scanBookings, dueEvent };
+module.exports = { startReminders, scanDeadlines, scanEscalations, scanReminders, scanAckReminders, scanBookings, scanExpenses, dueEvent };
