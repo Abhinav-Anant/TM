@@ -17,6 +17,7 @@ const ManageDepartments = lazy(() => import('./pages/Admin/ManageDepartments'));
 const ManageResources = lazy(() => import('./pages/Admin/ManageResources'));
 const AiSettings = lazy(() => import('./pages/Admin/AiSettings'));
 const Bookings = lazy(() => import('./pages/Bookings'));
+const Expenses = lazy(() => import('./pages/Expenses'));
 const UserDashboard = lazy(() => import('./pages/User/UserDashboard'));
 const MyTasks = lazy(() => import('./pages/User/MyTasks'));
 const ViewTaskDetails = lazy(() => import('./pages/User/ViewTaskDetails'));
@@ -86,6 +87,7 @@ const App = () => {
                   <Route path="/user/task-details/:id" element={<ViewTaskDetails />} />
                   <Route path="/calendar" element={<CalendarView />} />
                   <Route path="/bookings" element={<Bookings />} />
+                  <Route path="/expenses" element={<Expenses />} />
                   <Route path="/my-work" element={<MyWork />} />
                   <Route path="/board" element={<Board />} />
                   <Route path="/analytics" element={<Analytics />} />

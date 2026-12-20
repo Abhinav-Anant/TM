@@ -1999,6 +1999,11 @@ const waitForServer = async () => {
             assert.strictEqual((await claim(R, { amount: -5 })).status, 400);
             assert.strictEqual((await claim(R, { category: "Holiday" })).status, 400);
 
+            const exOpts = (await call("GET", "/api/expenses/options", { token: R })).body;
+            assert.deepStrictEqual(exOpts.departments.find((d) => d.name === "CRM")?.approvedBy, "head", "the form says who will decide");
+            assert.strictEqual(exOpts.receiptAbove, 500);
+            assert.strictEqual((await call("GET", "/api/expenses/options", { token: CH })).body.departments[0].approvedBy, "admin", "a head's claims go to admins");
+
             // A member's claim goes to their department head.
             const exBig = await claim(R, { amount: 1200, category: "Travel", description: "Train to Pune", receipts: [receipt] });
             assert.strictEqual(exBig.status, 201, exBig.text);

@@ -3,9 +3,10 @@ const Expense = require('../model/expense.model.js');
 const User = require('../model/user.model.js');
 const File = require('../model/file.model.js');
 const Project = require('../model/project.model.js');
+const Department = require('../model/department.model.js');
 const { notify } = require('../utils/notify.js');
 const { istDayKey } = require('../utils/workTime.js');
-const { parseClaim, approvalRoute, PAY_METHODS, FILE_URL_RE } = require('../utils/expense.js');
+const { parseClaim, approvalRoute, CATEGORIES, PAY_METHODS, FILE_URL_RE } = require('../utils/expense.js');
 const { saveFiles, fileUrl } = require('./file.controller.js');
 
 const fail = (res, error) => res.status(500).json({ message: "Server error", error: error.message });
@@ -108,6 +109,34 @@ const approvalCount = async (req, res) => {
     try {
         const filter = approvalsFilter(req.user);
         res.json({ count: filter ? await Expense.countDocuments(filter) : 0 });
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+// GET /api/expenses/options - what the claim form offers: my departments (and who decides there), categories, the receipt rule
+const getOptions = async (req, res) => {
+    try {
+        const memberships = req.user.memberships || [];
+        const departments = await Department.find({ _id: { $in: memberships.map((m) => m.department) } }).select("name").lean();
+        const others = await adminsExcept(req.user._id);
+        const options = [];
+        for (const d of departments) {
+            const heads = await headsOf(d._id);
+            const { route } = approvalRoute({ claimant: req.user, departmentId: d._id, headIds: heads, otherAdminIds: others });
+            options.push({ _id: d._id, name: d.name, approvedBy: route === "head" ? "head" : route === "self" ? "self" : "admin" });
+        }
+        const fallback = approvalRoute({ claimant: req.user, departmentId: null, otherAdminIds: others }).route;
+        const preferred = idStr((memberships.find((m) => !m.head) || memberships[0])?.department);
+        options.sort((a, b) => (idStr(a._id) === preferred ? -1 : idStr(b._id) === preferred ? 1 : a.name.localeCompare(b.name)));
+        res.json({
+            departments: options,
+            noDepartment: fallback === "self" ? "self" : "admin",
+            categories: CATEGORIES,
+            payMethods: PAY_METHODS,
+            receiptAbove: receiptAbove(),
+            today: istDayKey(new Date()),
+        });
     } catch (error) {
         fail(res, error);
     }
@@ -276,7 +305,7 @@ const payExpense = async (req, res) => {
 };
 
 module.exports = {
-    listExpenses, approvalCount, uploadReceipts, createExpense, withdrawExpense, payExpense,
+    listExpenses, approvalCount, getOptions, uploadReceipts, createExpense, withdrawExpense, payExpense,
     approveExpense: decide("approved"), rejectExpense: decide("rejected"),
     approversOf, adminsExcept, canView,
 };

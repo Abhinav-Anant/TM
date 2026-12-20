@@ -16,6 +16,8 @@ const SideMenu = ({ activeMenu, onNavigate, variant = 'rail' }) => {
   const isDrawer = variant === 'drawer';
   const { user, clearUser } = useContext(UserContext);
   const [sideMenuData, setSideMenuData] = useState([]);
+  // Things waiting on me, shown next to a menu item that names a badge (Expenses: claims to approve).
+  const [badges, setBadges] = useState({});
   const navigate = useNavigate();
 
   const handleClick = (route) => {
@@ -45,6 +47,16 @@ const SideMenu = ({ activeMenu, onNavigate, variant = 'rail' }) => {
       setSideMenuData(menu.filter((item) => !item.module || hasModule(user, item.module)));
     }
   }, [user]);
+
+  const wantsExpenseBadge = sideMenuData.some((item) => item.badge === 'expenses');
+  useEffect(() => {
+    if (!wantsExpenseBadge) return;
+    let cancelled = false;
+    axiosInstance.get(API_PATHS.EXPENSES.APPROVAL_COUNT)
+      .then(({ data }) => { if (!cancelled) setBadges((b) => ({ ...b, expenses: data.count || 0 })); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [wantsExpenseBadge, activeMenu]);
 
   const badge = ROLE_BADGE[user?.role];
 
@@ -121,6 +133,9 @@ const SideMenu = ({ activeMenu, onNavigate, variant = 'rail' }) => {
                   }`}
                 />
                 <span className="truncate">{item.label}</span>
+                {item.badge && badges[item.badge] > 0 && (
+                  <span className="ml-auto chip chip-signal num text-[10px] px-1.5 py-0" aria-label={`${badges[item.badge]} waiting for you`}>{badges[item.badge]}</span>
+                )}
               </button>
             </li>
           );

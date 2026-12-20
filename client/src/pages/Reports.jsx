@@ -18,6 +18,7 @@ const KINDS = [
   ['projects', 'Projects'],
   ['sales', 'Sales'],
   ['resources', 'Resources'],
+  ['expenses', 'Expenses'],
 ];
 
 const PRESETS = [
@@ -199,7 +200,7 @@ const Reports = () => {
         {/* AI is for viewing the organisation, so the sales pipeline report has no summary. */}
         {report && !loading && kind !== 'sales' && (
           <div className="mt-4 flex">
-            <ExplainReport kind={kind} from={range.from} to={range.to} />
+            <ExplainReport kind={kind} from={range.from} to={range.to} enabled={kind !== 'expenses'} />
           </div>
         )}
 
