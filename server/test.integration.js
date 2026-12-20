@@ -2745,6 +2745,59 @@ const waitForServer = async () => {
         assert.strictEqual((await call("GET", `/api/files/${p8_id}/link`)).status, 401);
         pass("Mobile support", "company dashboard (admin only), members attach their own uploads, 5-minute single-file links");
 
+        // ---------- 8b. COMMENT ATTACHMENTS: photos and PDFs on task comments ----------
+        const ca_task = await mk({ title: "Fix the gate", assignedTo: [member._id], dueDate: day(4) });
+        const ca_comment = (token, body) => call("POST", `/api/tasks/${ca_task._id}/comments`, { token, body });
+        const ca_up = await uploadFiles(M, [
+            { name: "gate.png", type: "image/png", content: "GATEPNG" },
+            { name: "quote.pdf", type: "application/pdf", content: "%PDF-1.4 quote" },
+        ]);
+        assert.strictEqual(ca_up.status, 200);
+
+        // a files-only comment
+        const ca_posted = await ca_comment(M, { text: "", attachments: ca_up.body.urls });
+        assert.strictEqual(ca_posted.status, 201, `files-only comment: ${JSON.stringify(ca_posted.body)}`);
+        const ca_c = ca_posted.body.comments.at(-1);
+        assert.strictEqual(ca_c.text, "");
+        assert.deepStrictEqual(ca_c.attachments.map((f) => [f.url, f.name, f.mimeType, f.size]), [
+            [ca_up.body.urls[0], "gate.png", "image/png", 7],
+            [ca_up.body.urls[1], "quote.pdf", "application/pdf", 14],
+        ], "details come from the stored file, in order");
+        const ca_fetched = await call("GET", `/api/tasks/${ca_task._id}`, { token: A });
+        assert.strictEqual(ca_fetched.body.comments.at(-1).attachments.length, 2, "attachments come back with the task");
+
+        // the creator (a watcher) hears about it and can open the files; a stranger cannot
+        const ca_inbox = (await call("GET", "/api/notifications?limit=100", { token: A })).body.notifications;
+        assert.ok(ca_inbox.some((n) => n.type === "comment" && /shared 2 files/.test(n.message)), "watchers are told files were shared");
+        assert.strictEqual((await call("GET", ca_up.body.urls[1], { token: A })).status, 200, "people on the task can open a comment file");
+        assert.strictEqual((await call("GET", ca_up.body.urls[1], { token: O })).status, 404, "a stranger cannot");
+
+        // with text and one file; the notice keeps the text
+        const ca_one = await uploadFiles(M, [{ name: "after.jpg", type: "image/jpeg", content: "JPG" }]);
+        const ca_withText = await ca_comment(M, { text: "Done, photo attached", attachments: ca_one.body.urls });
+        assert.strictEqual(ca_withText.status, 201);
+        assert.strictEqual(ca_withText.body.comments.at(-1).attachments.length, 1);
+
+        // the rules
+        assert.strictEqual((await ca_comment(M, { text: "  " })).status, 400, "no text and no files");
+        const ca_other = await uploadFiles(A, [{ name: "admin.pdf", type: "application/pdf", content: "%PDF" }]);
+        const ca_steal = await ca_comment(M, { text: "mine?", attachments: ca_other.body.urls });
+        assert.strictEqual(ca_steal.status, 400, "cannot attach someone else's upload");
+        assert.strictEqual(ca_steal.body.message, "You can only attach files you uploaded");
+        assert.strictEqual((await ca_comment(M, { text: "x", attachments: ["https://evil.example/a.png"] })).status, 400, "only our own file urls");
+        const ca_six = await uploadFiles(M, [1, 2, 3, 4, 5].map((i) => ({ name: `p${i}.png`, type: "image/png", content: "P" })));
+        const ca_tooMany = await ca_comment(M, { text: "lots", attachments: [...ca_six.body.urls, ...ca_one.body.urls] });
+        assert.strictEqual(ca_tooMany.status, 400);
+        assert.strictEqual(ca_tooMany.body.message, "A comment can hold up to 5 files");
+        assert.strictEqual((await ca_comment(O, { text: "hi", attachments: [] })).status, 403, "a stranger cannot comment at all");
+
+        // deleting the comment removes its files
+        const ca_del = await call("DELETE", `/api/tasks/${ca_task._id}/comments/${ca_c._id}`, { token: M });
+        assert.strictEqual(ca_del.status, 200);
+        assert.strictEqual((await call("GET", ca_up.body.urls[0], { token: M })).status, 404, "the comment's file is gone, even for its uploader");
+        assert.strictEqual((await call("GET", ca_one.body.urls[0], { token: A })).status, 200, "other comments' files stay");
+        pass("Comment attachments", "files-only or with text, details from the stored file, task access rule, own uploads only, max 5, deleted with the comment");
+
         // ---------- 9. WHATSAPP FROM EVERYONE'S OWN PHONE ----------
         const p9_field = (await call("POST", "/api/departments", { token: A, body: { name: "Field" } })).body.department;
         const p9_make = async (name, email, role, phone, head = false) => {

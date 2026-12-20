@@ -126,6 +126,24 @@ export const reportFileName = (kind, format, range) => `${kind}-report-${range.f
 export const exportBlockedReason = (os, sharingAvailable) =>
     (os === 'web' || !sharingAvailable ? 'Sharing is not available on this device.' : null);
 
+// --- comment files -------------------------------------------------------------
+/** Same cap as the server (and the web comment box). */
+export const MAX_COMMENT_FILES = 5;
+
+export const formatSize = (bytes) => {
+    if (!Number.isFinite(bytes)) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+};
+
+/** Adds a picked file to the comment's pending list; `full` says it was refused for being one too many. */
+export const addCommentFiles = (files, asset) => {
+    if (!asset) return { files, full: false };
+    if (files.length >= MAX_COMMENT_FILES) return { files, full: true };
+    return { files: [...files, asset], full: false };
+};
+
 // "Repeats every 2 weeks on Mon, Thu" - same wording as the web (client/src/utils/recurrence.js).
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const ORDINALS = { 1: '1st', 2: '2nd', 3: '3rd', 4: '4th', '-1': 'last' };

@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import {
     toDayText, parseDay, quickDays, tabParams, formatMinutes, parseDuration, monthGrid, itemsByDay,
-    mentionSuggestions, applyMention, mentionIds, fileLabel, fileId, isImageName,
+    mentionSuggestions, applyMention, mentionIds, fileLabel, fileId, isImageName, formatSize, addCommentFiles, MAX_COMMENT_FILES,
     REPORT_KINDS, RANGE_PRESETS, reportRange, cellText, reportFileName, exportBlockedReason,
     recurrenceText,
 } from '../src/lib/logic.js';
@@ -86,6 +86,17 @@ assert.strictEqual(fileId(`/api/files/${id}/x.png`), id);
 assert.strictEqual(fileId('https://example.com/x.png'), null, 'an outside link is not one of ours');
 assert.strictEqual(isImageName('a.JPG'), true);
 assert.strictEqual(isImageName('a.pdf'), false);
+
+// --- comment files ----------------------------------------------------------
+assert.strictEqual(formatSize(512), '512 B');
+assert.strictEqual(formatSize(2048), '2 KB');
+assert.strictEqual(formatSize(1.5 * 1024 * 1024), '1.5 MB');
+assert.strictEqual(formatSize(undefined), '');
+assert.strictEqual(MAX_COMMENT_FILES, 5);
+const four = [1, 2, 3, 4].map((n) => ({ uri: `u${n}` }));
+assert.deepStrictEqual(addCommentFiles(four, { uri: 'u5' }), { files: [...four, { uri: 'u5' }], full: false });
+assert.deepStrictEqual(addCommentFiles([...four, { uri: 'u5' }], { uri: 'u6' }), { files: [...four, { uri: 'u5' }], full: true }, 'a sixth file is refused');
+assert.deepStrictEqual(addCommentFiles([], null), { files: [], full: false }, 'a cancelled pick adds nothing');
 
 // --- reports ----------------------------------------------------------------
 const reportNow = new Date(2026, 11, 1); // 1 Dec 2026

@@ -11,6 +11,7 @@ const { normalizeTags, openBlockers, waitingForByTask } = require('../utils/task
 const Project = require('../model/project.model.js');
 const Department = require('../model/department.model.js');
 const { canViewProject } = require('../utils/projectScope.js');
+const { resolveOwnUploads, dropUnreferenced, fileUrl } = require('./file.controller.js');
 const { dayBounds, reminderError, computeRemindAt, IST_OFFSET, formatDate, istDayKey } = require('../utils/workTime.js');
 
 const SORTABLE_FIELDS = ["dueDate", "createdAt", "updatedAt", "completedAt", "priority", "progress", "title"];
@@ -1010,11 +1011,17 @@ const reviewTask = async (req, res) => {
     }
 };
 
+const MAX_COMMENT_FILES = 5;
+
 const addComment = async (req, res) => {
     try {
-        const text = (req.body.text || "").trim();
-        if (!text) {
-            return res.status(400).json({ message: "Comment text is required" });
+        const text = String(req.body.text || "").trim();
+        const urls = [...new Set(Array.isArray(req.body.attachments) ? req.body.attachments.map(String) : [])];
+        if (!text && urls.length === 0) {
+            return res.status(400).json({ message: "Comment text or a file is required" });
+        }
+        if (urls.length > MAX_COMMENT_FILES) {
+            return res.status(400).json({ message: `A comment can hold up to ${MAX_COMMENT_FILES} files` });
         }
 
         const task = await Task.findById(req.params.id);
@@ -1037,8 +1044,18 @@ const addComment = async (req, res) => {
             }
         }
 
-        task.comments.push({ user: req.user._id, text, mentions: mentioned });
+        // Checked after task access, so a stranger learns nothing about which file ids exist.
+        let attachments = [];
+        if (urls.length) {
+            const { files, error } = await resolveOwnUploads(req.user, urls);
+            if (error) return res.status(400).json({ message: error });
+            attachments = files.map((f) => ({ url: fileUrl(f), name: f.name, mimeType: f.mimeType, size: f.size }));
+        }
+
+        task.comments.push({ user: req.user._id, text, mentions: mentioned, attachments });
         logActivity(task, req.user, "comment", "added a comment");
+        const shared = attachments.length === 1 ? "shared a file" : `shared ${attachments.length} files`;
+        const preview = text ? text.slice(0, 140) : shared;
         await task.save();
 
         await notify({
@@ -1047,7 +1064,7 @@ const addComment = async (req, res) => {
             type: "mention",
             task: task._id,
             title: `${req.user.name} mentioned you on ${task.title}`,
-            message: `${req.user.name}: ${text.slice(0, 140)}`,
+            message: `${req.user.name}: ${preview}`,
         });
 
         // Someone who was just @mentioned does not also get the generic "new comment".
@@ -1057,7 +1074,7 @@ const addComment = async (req, res) => {
             type: "comment",
             task: task._id,
             title: `New comment on ${task.title}`,
-            message: `${req.user.name}: ${text.slice(0, 140)}`,
+            message: `${req.user.name}: ${preview}`,
         });
 
         await task.populate("comments.user", "name email profileImageUrl");
@@ -1084,8 +1101,10 @@ const deleteComment = async (req, res) => {
             return res.status(403).json({ message: "Not authorized to delete this comment" });
         }
 
+        const files = (comment.attachments || []).map((f) => f.url);
         comment.deleteOne();
         await task.save();
+        if (files.length) await dropUnreferenced(files);
         await task.populate("comments.user", "name email profileImageUrl");
 
         res.json({ message: "Comment deleted", comments: task.comments });
