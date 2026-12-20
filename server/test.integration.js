@@ -12,6 +12,7 @@ const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
 const { MongoMemoryServer } = require("mongodb-memory-server");
+const { dayBounds, IST_OFFSET } = require("./utils/workTime.js");
 
 const PORT = 4321;
 const BLASTUP_PORT = 4325;
@@ -115,12 +116,10 @@ const startAi = () => {
 const results = [];
 const pass = (feature, detail) => { results.push({ ok: true, feature, detail }); };
 
-const day = (offset) => {
-    const d = new Date();
-    d.setDate(d.getDate() + offset);
-    d.setHours(12, 0, 0, 0);
-    return d.toISOString();
-};
+// Noon IST, `offset` days from today's IST date. The server counts every day in IST,
+// so a day built in the runner's own time zone (UTC on CI) slips by one each evening
+// from 18:30 UTC and breaks the "due today" / "N days overdue" checks.
+const day = (offset) => new Date(dayBounds(IST_OFFSET).start.getTime() + (offset * 24 + 12) * 3600 * 1000).toISOString();
 
 const hours = (offset) => new Date(Date.now() + offset * 60 * 60 * 1000).toISOString();
 
@@ -2344,7 +2343,10 @@ const waitForServer = async () => {
         // ---------- 5f. MY WORK, DASHBOARDS, TIME TRACKING, REMINDERS ----------
         const dan = await signUp({ name: "Dan Dash", email: "dan@example.test", password: "pw123456" });
         const D = dan.token;
-        const todayNoonUtc = new Date(); todayNoonUtc.setUTCHours(12, 0, 0, 0);
+        // The dashboards always count days in IST, so "today" here is the IST day. A UTC
+        // day made this block fail every evening between 18:30 and 24:00 UTC.
+        const istToday = dayBounds(IST_OFFSET);
+        const todayNoonUtc = new Date(istToday.start.getTime() + 12 * 3600 * 1000);
 
         // members may create tasks for themselves only
         const selfMade = await call("POST", "/api/tasks", { token: D, body: { title: "My own errand", assignedTo: [dan._id], dueDate: day(4) } });
@@ -2374,8 +2376,8 @@ const waitForServer = async () => {
 
         // My Work tabs are plain filters over the same list
         const nowIso = new Date().toISOString();
-        const startOfToday = new Date(todayNoonUtc); startOfToday.setUTCHours(0, 0, 0, 0);
-        const endOfToday = new Date(startOfToday.getTime() + 24 * 3600 * 1000);
+        const startOfToday = istToday.start;
+        const endOfToday = istToday.end;
         const tab = async (q) => (await call("GET", `/api/tasks?mine=true&limit=50&${q}`, { token: D })).body.tasks.map((t) => t.title).sort();
         assert.deepStrictEqual(await tab(`open=true&dueBefore=${new Date(startOfToday - 1).toISOString()}`), ["Dan overdue"], "Overdue tab");
         assert.deepStrictEqual(await tab(`open=true&dueAfter=${startOfToday.toISOString()}&dueBefore=${new Date(endOfToday - 1).toISOString()}`), ["Dan today"], "Today tab");
