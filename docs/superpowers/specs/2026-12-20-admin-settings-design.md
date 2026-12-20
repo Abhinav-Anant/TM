@@ -10,7 +10,7 @@ branding from one screen instead of env files".
 - Saved values take effect without a restart. Anything not saved falls back to today's `.env` value, then
   to the built-in default, so an existing deployment behaves exactly as before until an admin saves something.
 - Company name replaces the hard-coded "Task Manager" in the header, sign-in page, browser tab and the
-  company mailbox's email subjects.
+  test email. (Alert email subjects are left as they are.)
 - Company email (SMTP): host, port, TLS, login, from-address, password (write-only, sealed with secretBox
   like personal mailboxes), "Send test email" to the admin.
 - WhatsApp company sender: pick a person from a list (replaces `WHATSAPP_COMPANY_EMAIL`).
@@ -38,12 +38,11 @@ branding from one screen instead of env files".
 3. Read-only status page that shows what `.env` holds. Rejected: does not remove the need to edit files.
 
 ## Decisions
-- Password: write-only and encrypted (recommended on the decision card; switchable to `.env`-only by
-  dropping the password field).
 - AI settings keep their own document and API (`/api/ai/settings`); the AI tab just hosts that screen.
 - `/admin/ai-settings` redirects to `/admin/settings?tab=ai`. The menu entry "AI Settings" becomes "Settings".
 - The logo uploader moves from My Profile to the branding tab.
-- Saves are recorded in the security log as "settings changed" with the section names, never values.
+- No security-log entry: the security log never records admin activity (utils/audit.js).
+- Password: Abhinav chose write-only and encrypted on 2026-12-20.
 
 ## Left to the builder
 - Exact layout within each tab, field hints, validation limits (window 1-168 h, escalate 1-30 days,
