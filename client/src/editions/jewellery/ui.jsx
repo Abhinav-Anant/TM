@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import Modal from '../../components/layouts/Modal';
+import Photos from './Photos';
 
 export const Page = ({ menu, title, icon, note, action, children }) => (
   <DashboardLayout activeMenu={menu}>
@@ -54,7 +55,7 @@ const Fields = ({ initial, fields, onSave, onClose, saveLabel }) => {
       {fields.map(([key, label, type = 'text', options]) => {
         const props = { id: `jw-${key}`, className: 'field', value: form[key] ?? '', onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })) };
         return (
-          <div key={key} className={type === 'textarea' ? 'sm:col-span-2' : ''}>
+          <div key={key} className={['textarea', 'photos'].includes(type) ? 'sm:col-span-2' : ''}>
             <label htmlFor={props.id} className="field-label">{label}</label>
             {type === 'select' ? (
               <select {...props}>
@@ -64,7 +65,8 @@ const Fields = ({ initial, fields, onSave, onClose, saveLabel }) => {
                   return <option key={value} value={value}>{text}</option>;
                 })}
               </select>
-            ) : type === 'textarea' ? <textarea rows={3} {...props} /> : <input type={type} step={type === 'number' ? 'any' : undefined} {...props} />}
+            ) : type === 'photos' ? <Photos value={form[key]} onChange={(list) => setForm((f) => ({ ...f, [key]: list }))} />
+              : type === 'textarea' ? <textarea rows={3} {...props} /> : <input type={type} step={type === 'number' ? 'any' : undefined} {...props} />}
           </div>
         );
       })}
@@ -75,3 +77,11 @@ const Fields = ({ initial, fields, onSave, onClose, saveLabel }) => {
     </form>
   );
 };
+
+export const Tabs = ({ tabs, value, onChange }) => (
+  <div className="flex flex-wrap gap-2 mt-4" role="tablist">
+    {tabs.filter(Boolean).map((t) => (
+      <button key={t} type="button" role="tab" aria-selected={value === t} className={`btn btn-sm ${value === t ? 'btn-primary' : ''}`} onClick={() => onChange(t)}>{t}</button>
+    ))}
+  </div>
+);

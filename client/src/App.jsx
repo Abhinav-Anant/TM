@@ -39,6 +39,10 @@ const JewelCustomers = lazy(() => import('./editions/jewellery/Customers'));
 const Stock = lazy(() => import('./editions/jewellery/Stock'));
 const Billing = lazy(() => import('./editions/jewellery/Billing'));
 const Workshop = lazy(() => import('./editions/jewellery/Workshop'));
+const Schemes = lazy(() => import('./editions/jewellery/Schemes'));
+const Buying = lazy(() => import('./editions/jewellery/Buying'));
+const ShopReports = lazy(() => import('./editions/jewellery/Reports'));
+const Assistant = lazy(() => import('./editions/jewellery/Assistant'));
 
 const App = () => {
   return (
@@ -123,6 +127,10 @@ const App = () => {
                   <Route path="/jewellery/stock" element={<Stock />} />
                   <Route path="/jewellery/customers" element={<JewelCustomers />} />
                   <Route path="/jewellery/workshop" element={<Workshop />} />
+                  <Route path="/jewellery/schemes" element={<Schemes />} />
+                  <Route path="/jewellery/buying" element={<Buying />} />
+                  <Route path="/jewellery/reports" element={<ShopReports />} />
+                  <Route path="/jewellery/assistant" element={<Assistant />} />
                 </Route>
 
                 {/* default path */}
