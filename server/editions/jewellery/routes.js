@@ -1,0 +1,149 @@
+/**
+ * /api/jewellery - mounted only when EDITION=jewellery. Everyone signed in serves customers, bills and takes job cards;
+ * rates and cancelling a bill are the admin's; stock and the karigar gold ledger are for admins and heads.
+ */
+const router = require("express").Router();
+const { protect, adminOnly, allowRoles } = require("../../middleware/authMiddleware.js");
+const { normalizePhone } = require("../../utils/phone.js");
+const { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, nextNumber, ITEM_STATUSES, JOB_STATUSES, JOB_TYPES } = require("./models.js");
+const { PURITIES, MAKING_TYPES, grams } = require("./calc.js");
+const { Invalid, text, number, oneOf, date, id, found, escapeRegex, today, handle } = require("./input.js");
+const service = require("./service.js");
+
+const managers = allowRoles("admin", "head");
+router.use(protect);
+
+router.get("/dashboard", handle(async (req, res) => {
+    const data = await service.dashboard();
+    // Money across the shop is for management; counter staff see the rate, stock, jobs and occasions.
+    if (req.user.role === "member") { delete data.sales; delete data.dues; delete data.karigars; }
+    res.json(data);
+}));
+
+// ---- rates -------------------------------------------------------------------
+router.get("/rates", handle(async (req, res) => res.json({ rates: await Rate.find().sort({ date: -1 }).limit(60).lean() })));
+router.put("/rates", adminOnly, handle(async (req, res) => {
+    const day = date(req.body.date, "Date") || today();
+    const card = Object.fromEntries(["gold24", "gold22", "gold18", "silver"].map((k) => [k, number(req.body[k], `The ${k} rate`, { min: 1 })]));
+    res.json({ rate: await Rate.findOneAndUpdate({ date: day }, { ...card, setBy: req.user._id }, { upsert: true, new: true }) });
+}));
+
+// ---- customers ---------------------------------------------------------------
+const customerFields = (body) => {
+    const phone = normalizePhone(body.phone);
+    if (!phone) throw new Invalid("Enter a valid mobile number");
+    return {
+        name: text(body.name, "Name", { required: true, max: 80 }), phone,
+        address: text(body.address, "Address", { max: 300 }), birthday: date(body.birthday, "Birthday"), anniversary: date(body.anniversary, "Anniversary"),
+        ringSize: text(body.ringSize, "Ring size", { max: 10 }), bangleSize: text(body.bangleSize, "Bangle size", { max: 10 }),
+        gstin: text(body.gstin, "GSTIN", { max: 15 }).toUpperCase(), notes: text(body.notes, "Notes"),
+    };
+};
+router.get("/customers", handle(async (req, res) => {
+    const q = text(req.query.q, "Search", { max: 60 });
+    const rx = new RegExp(escapeRegex(q), "i");
+    const digits = q.replace(/\D/g, "");
+    const filter = q ? { $or: [{ name: rx }, ...(digits ? [{ phone: new RegExp(digits) }] : [])] } : {};
+    res.json({ customers: await Customer.find(filter).sort({ name: 1 }).limit(200).lean() });
+}));
+router.post("/customers", handle(async (req, res) => res.status(201).json({ customer: await Customer.create(customerFields(req.body)) })));
+router.put("/customers/:id", handle(async (req, res) => {
+    const customer = found(await Customer.findByIdAndUpdate(id(req.params.id, "Customer"), customerFields(req.body), { new: true }), "Customer");
+    res.json({ customer });
+}));
+
+// ---- stock -------------------------------------------------------------------
+const itemFields = (body) => {
+    const metal = oneOf(body.metal, Object.keys(PURITIES), "Metal");
+    const grossWt = grams(number(body.grossWt, "Gross weight", { min: 0.001 }));
+    const stoneWt = grams(number(body.stoneWt, "Stone weight", { fallback: 0 }));
+    if (stoneWt >= grossWt) throw new Invalid("Stone weight must be less than the gross weight");
+    return {
+        metal, purity: oneOf(body.purity, PURITIES[metal], "Purity"), grossWt, stoneWt, netWt: grams(grossWt - stoneWt),
+        name: text(body.name, "Name", { required: true, max: 100 }), category: text(body.category, "Category", { required: true, max: 40 }),
+        stoneCharge: number(body.stoneCharge, "Stone charge", { fallback: 0 }),
+        makingType: oneOf(body.makingType || "perGram", MAKING_TYPES, "Making type"), making: number(body.making, "Making charge", { fallback: 0 }),
+        huid: text(body.huid, "HUID", { max: 20 }).toUpperCase(), tray: text(body.tray, "Tray", { max: 30 }),
+    };
+};
+router.get("/items", handle(async (req, res) => {
+    const filter = {};
+    if (ITEM_STATUSES.includes(req.query.status)) filter.status = req.query.status;
+    const q = text(req.query.q, "Search", { max: 60 });
+    if (q) filter.$or = ["tag", "name", "category", "huid"].map((key) => ({ [key]: new RegExp(escapeRegex(q), "i") }));
+    const [items, count] = await Promise.all([Item.find(filter).sort({ createdAt: -1 }).limit(300).lean(), Item.countDocuments(filter)]);
+    res.json({ items, count });
+}));
+router.post("/items", managers, handle(async (req, res) => {
+    const fields = itemFields(req.body);
+    res.status(201).json({ item: await Item.create({ ...fields, tag: await nextNumber("tag", "J") }) });
+}));
+router.put("/items/:id", managers, handle(async (req, res) => {
+    const item = found(await Item.findById(id(req.params.id, "Item")), "Item");
+    if (item.status === "Sold") throw new Invalid("A sold piece cannot be changed", 409);
+    item.set(itemFields(req.body));
+    // "Sold" is only ever set by a bill.
+    if (req.body.status) item.status = oneOf(req.body.status, ITEM_STATUSES.filter((s) => s !== "Sold"), "Status");
+    await item.save();
+    res.json({ item });
+}));
+
+// ---- billing -----------------------------------------------------------------
+router.get("/bills", handle(async (req, res) => {
+    const bills = await Bill.find().sort({ date: -1, number: -1 }).limit(300).populate("customer", "name phone").lean();
+    res.json({ bills });
+}));
+router.post("/bills/quote", handle(async (req, res) => res.json({ quote: await service.quoteBill(req.body) })));
+router.post("/bills", handle(async (req, res) => res.status(201).json({ bill: await service.createBill(req.body, req.user) })));
+router.get("/bills/:id", handle(async (req, res) => {
+    const bill = found(await Bill.findById(id(req.params.id, "Bill")).populate("customer", "name phone address gstin").lean(), "Bill");
+    res.json({ bill });
+}));
+router.post("/bills/:id/cancel", adminOnly, handle(async (req, res) => res.json({ bill: await service.cancelBill(req.params.id) })));
+
+// ---- job cards ---------------------------------------------------------------
+const jobFields = async (body) => ({
+    type: oneOf(body.type, JOB_TYPES, "Type"),
+    customer: found(await Customer.exists({ _id: id(body.customer, "Customer") }), "Customer")._id,
+    description: text(body.description, "Description", { required: true }),
+    purity: body.purity ? oneOf(body.purity, [...PURITIES.gold, ...PURITIES.silver], "Purity") : undefined,
+    estWeight: number(body.estWeight, "Estimated weight", { fallback: 0 }),
+    estimate: number(body.estimate, "Estimate", { fallback: 0 }), advance: number(body.advance, "Advance", { fallback: 0 }),
+    dueDate: date(body.dueDate, "Promised date", { required: true }),
+    karigar: body.karigar ? found(await Karigar.exists({ _id: id(body.karigar, "Karigar") }), "Karigar")._id : null,
+});
+const populatedJob = (query) => query.populate("customer", "name phone").populate("karigar", "name");
+router.get("/jobs", handle(async (req, res) => res.json({ jobs: await populatedJob(Job.find().sort({ dueDate: 1 }).limit(300)).lean() })));
+router.post("/jobs", handle(async (req, res) => {
+    const fields = await jobFields(req.body);
+    const job = await Job.create({ ...fields, number: await nextNumber("job", "JOB-"), createdBy: req.user._id });
+    res.status(201).json({ job: await populatedJob(Job.findById(job._id)).lean() });
+}));
+router.put("/jobs/:id", handle(async (req, res) => {
+    const job = found(await Job.findById(id(req.params.id, "Job card")), "Job card");
+    // A status change sends just the status; an edit sends the whole card.
+    if (req.body.customer !== undefined) job.set(await jobFields(req.body));
+    if (req.body.status !== undefined) job.status = oneOf(req.body.status, JOB_STATUSES, "Status");
+    await job.save();
+    res.json({ job: await populatedJob(Job.findById(job._id)).lean() });
+}));
+
+// ---- karigars and their gold -------------------------------------------------
+router.get("/karigars", handle(async (req, res) => {
+    // The job card form needs names; balances are for management.
+    const karigars = req.user.role === "member" ? await Karigar.find({ active: true }).select("name").sort({ name: 1 }).lean() : await service.karigarBalances();
+    res.json({ karigars });
+}));
+router.post("/karigars", managers, handle(async (req, res) => {
+    const karigar = await Karigar.create({ name: text(req.body.name, "Name", { required: true, max: 80 }), phone: normalizePhone(req.body.phone) || undefined });
+    res.status(201).json({ karigar });
+}));
+router.get("/karigars/:id/entries", managers, handle(async (req, res) => {
+    const entries = await GoldEntry.find({ karigar: id(req.params.id, "Karigar") }).sort({ date: -1, createdAt: -1 }).limit(200).populate("job", "number").lean();
+    res.json({ entries });
+}));
+router.post("/gold-entries", managers, handle(async (req, res) => res.status(201).json({ entry: await service.createGoldEntry(req.body, req.user) })));
+
+router.get("/options", (req, res) => res.json({ purities: PURITIES, makingTypes: MAKING_TYPES, itemStatuses: ITEM_STATUSES, jobStatuses: JOB_STATUSES, jobTypes: JOB_TYPES }));
+
+module.exports = router;

@@ -109,6 +109,10 @@ app.use('/api/expenses', expenseRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/settings', settingsRoutes);
 
+// The industry this installation is for (EDITION in .env): its own screens' API, if it has any.
+const edition = require('./editions').current();
+if (edition.api) app.use(edition.mount, edition.api());
+
 // Uploads are NOT served statically: /api/files/:id checks who is asking.
 
 // Android APK for the "Download the Android app" links: copied onto the server, not kept in git.

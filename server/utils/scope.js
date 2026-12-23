@@ -10,6 +10,7 @@
  * back; `modulesFor` decides WHICH SCREENS exist at all. Neither widens the
  * other.
  */
+const editions = require('../editions');
 const User = require('../model/user.model.js');
 const Department = require('../model/department.model.js');
 const mongoose = require('mongoose');
@@ -113,17 +114,19 @@ const canReview = async (user, task) => {
  * Admins are special-cased: they hold no memberships, so nothing would grant
  * them anything.
  */
+// Departments grant the edition's modules (ISP: sales and leads); an edition may also give some to everyone.
 const modulesFor = async (user) => {
-    if (user.role === "admin") return [...MODULES, ...HIDEABLE];
+    const edition = editions.current();
+    if (user.role === "admin") return [...edition.modules, ...edition.always, ...HIDEABLE];
 
     const ids = (user.memberships || []).map((m) => m.department).filter(Boolean);
-    if (!ids.length) return [...HIDEABLE];
+    if (!ids.length) return [...edition.always, ...HIDEABLE];
 
     const departments = await Department.find({ _id: { $in: ids } }).select('modules hidden').lean();
-    const granted = departments.flatMap((department) => department.modules || []);
+    const granted = departments.flatMap((department) => department.modules || []).filter((m) => edition.modules.includes(m));
     // Same union rule as grants: a screen stays if ANY of their departments shows it.
     const shown = HIDEABLE.filter((screen) => departments.some((department) => !(department.hidden || []).includes(screen)));
-    return [...new Set([...granted, ...shown])];
+    return [...new Set([...edition.always, ...granted, ...shown])];
 };
 
 /**

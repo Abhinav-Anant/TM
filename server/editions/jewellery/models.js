@@ -1,0 +1,113 @@
+const mongoose = require("mongoose");
+const { PURITIES, MAKING_TYPES } = require("./calc.js");
+
+const { Schema, model } = mongoose;
+const ref = (name, required = false) => ({ type: Schema.Types.ObjectId, ref: name, required });
+const amount = { type: Number, default: 0, min: 0 };
+const ALL_PURITIES = [...PURITIES.gold, ...PURITIES.silver];
+const ITEM_STATUSES = ["In stock", "Sold", "With karigar", "On approval"];
+const JOB_STATUSES = ["Received", "With karigar", "Quality check", "Ready", "Delivered", "Cancelled"];
+const JOB_TYPES = ["Custom order", "Repair"];
+const ENTRY_TYPES = ["Issue", "Receive", "Wastage"];
+const PAY_MODES = ["Cash", "UPI", "Card", "Bank transfer"];
+
+// Running numbers for tags, bills and job cards.
+const Counter = model("JwCounter", new Schema({ _id: String, seq: { type: Number, default: 0 } }));
+const nextNumber = async (key, prefix) => {
+    const { seq } = await Counter.findOneAndUpdate({ _id: key }, { $inc: { seq: 1 } }, { upsert: true, new: true }).lean();
+    return `${prefix}${String(seq).padStart(5, "0")}`;
+};
+
+const Customer = model("JwCustomer", new Schema({
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    phone: { type: String, required: true, unique: true },
+    address: { type: String, trim: true, maxlength: 300 },
+    birthday: String,     // YYYY-MM-DD
+    anniversary: String,  // YYYY-MM-DD
+    ringSize: { type: String, maxlength: 10 },
+    bangleSize: { type: String, maxlength: 10 },
+    gstin: { type: String, maxlength: 15 },
+    notes: { type: String, maxlength: 1000 },
+}, { timestamps: true }));
+
+// One rate card a day, rupees per gram.
+const Rate = model("JwRate", new Schema({
+    date: { type: String, required: true, unique: true },
+    gold24: { type: Number, required: true, min: 1 },
+    gold22: { type: Number, required: true, min: 1 },
+    gold18: { type: Number, required: true, min: 1 },
+    silver: { type: Number, required: true, min: 1 },
+    setBy: ref("User"),
+}, { timestamps: true }));
+
+// One tagged piece.
+const Item = model("JwItem", new Schema({
+    tag: { type: String, required: true, unique: true },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    category: { type: String, required: true, trim: true, maxlength: 40 },
+    metal: { type: String, enum: ["gold", "silver"], required: true },
+    purity: { type: String, enum: ALL_PURITIES, required: true },
+    grossWt: { type: Number, required: true, min: 0.001 },
+    stoneWt: amount,
+    netWt: { type: Number, required: true, min: 0.001 },
+    stoneCharge: amount,
+    makingType: { type: String, enum: MAKING_TYPES, default: "perGram" },
+    making: amount,
+    huid: { type: String, trim: true, maxlength: 20 },
+    tray: { type: String, trim: true, maxlength: 30 },
+    status: { type: String, enum: ITEM_STATUSES, default: "In stock" },
+}, { timestamps: true }).index({ status: 1, category: 1 }));
+
+const Bill = model("JwBill", new Schema({
+    number: { type: String, required: true, unique: true },
+    date: { type: String, required: true },
+    customer: ref("JwCustomer", true),
+    // What was sold is copied onto the bill: a bill never changes when stock or rates do.
+    lines: [{ _id: false, item: ref("JwItem"), tag: String, name: String, huid: String, purity: String, netWt: Number, rate: Number,
+        metalValue: Number, making: Number, stoneCharge: Number, amount: Number }],
+    subtotal: Number, discount: Number, taxable: Number, gstRate: Number, gst: Number,
+    oldGold: { weight: Number, purity: String },
+    oldGoldValue: Number,
+    total: Number,
+    payments: [{ _id: false, mode: { type: String, enum: PAY_MODES }, amount: Number }],
+    paid: Number, balance: Number,
+    status: { type: String, enum: ["Active", "Cancelled"], default: "Active" },
+    createdBy: ref("User"),
+}, { timestamps: true }).index({ date: -1 }));
+
+const Karigar = model("JwKarigar", new Schema({
+    name: { type: String, required: true, unique: true, trim: true, maxlength: 80 },
+    phone: String,
+    active: { type: Boolean, default: true },
+}, { timestamps: true }));
+
+const Job = model("JwJob", new Schema({
+    number: { type: String, required: true, unique: true },
+    type: { type: String, enum: JOB_TYPES, required: true },
+    customer: ref("JwCustomer", true),
+    description: { type: String, required: true, trim: true, maxlength: 1000 },
+    purity: { type: String, enum: ALL_PURITIES },
+    estWeight: amount,
+    estimate: amount,
+    advance: amount,
+    dueDate: { type: String, required: true },
+    karigar: ref("JwKarigar"),
+    status: { type: String, enum: JOB_STATUSES, default: "Received" },
+    createdBy: ref("User"),
+}, { timestamps: true }).index({ status: 1, dueDate: 1 }));
+
+// A karigar's gold account: what was handed over, what came back, what was written off as wastage.
+const GoldEntry = model("JwGoldEntry", new Schema({
+    karigar: ref("JwKarigar", true),
+    job: ref("JwJob"),
+    type: { type: String, enum: ENTRY_TYPES, required: true },
+    weight: { type: Number, required: true, min: 0.001 },
+    purity: { type: String, enum: PURITIES.gold, required: true },
+    fine: { type: Number, required: true },
+    date: { type: String, required: true },
+    note: { type: String, maxlength: 300 },
+    createdBy: ref("User"),
+}, { timestamps: true }).index({ karigar: 1, date: -1 }));
+
+module.exports = { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, Counter, nextNumber,
+    ITEM_STATUSES, JOB_STATUSES, JOB_TYPES, ENTRY_TYPES, PAY_MODES };
