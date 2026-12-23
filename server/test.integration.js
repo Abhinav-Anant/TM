@@ -526,10 +526,14 @@ const waitForServer = async () => {
         const doomed = liveList.body.notifications.find((n) => !n.read);
         const removed = await call("DELETE", `/api/notifications/${doomed._id}`, { token: M });
         assert.strictEqual(removed.status, 200);
-        assert.strictEqual(
-            removed.body.unreadCount,
-            liveList.body.unreadCount - 1,
-            "deleting an unread notification must return the decremented count"
+        // The reminder scan runs every 3s here, so an alert can land between these calls; count any that did.
+        const after = await call("GET", "/api/notifications", { token: M });
+        const known = new Set(liveList.body.notifications.map((n) => n._id));
+        const arrived = after.body.notifications.filter((n) => !n.read && !known.has(n._id)).length;
+        assert.strictEqual(after.body.unreadCount, liveList.body.unreadCount - 1 + arrived, "deleting an unread notification must decrement the count");
+        assert.ok(
+            removed.body.unreadCount >= liveList.body.unreadCount - 1 && removed.body.unreadCount <= after.body.unreadCount,
+            `deleting an unread notification must return the decremented count, got ${removed.body.unreadCount}`
         );
         pass("Notifications (unread count)", `server-authoritative across ${streamCounts.length} pushes + delete`);
 
