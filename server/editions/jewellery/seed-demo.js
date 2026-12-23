@@ -12,6 +12,7 @@ const bcrypt = require("bcryptjs");
 const User = require("../../model/user.model.js");
 const Department = require("../../model/department.model.js");
 const Task = require("../../model/task.model.js");
+const AppSetting = require("../../model/appSetting.model.js");
 const { Customer, Rate, Item, Bill, Karigar, Job, nextNumber } = require("./models.js");
 const { createBill, createGoldEntry, quoteBill } = require("./service.js");
 const { today } = require("./input.js");
@@ -53,6 +54,8 @@ const seedDemo = async () => {
 
     const departments = {};
     for (const name of ["Showroom", "Workshop"]) departments[name] = await Department.create({ name });
+    // A made-up shop name for the header and the invoice; a name already saved on the Settings page stays.
+    await AppSetting.updateOne({ _id: "app" }, { $setOnInsert: { companyName: "Soni Jewellers (demo)" } }, { upsert: true });
     const password = await bcrypt.hash(PASSWORD, 10);
     const staff = await User.insertMany(STAFF.map(([name, email, role, dept]) => ({
         name, email, role, password, memberships: dept ? [{ department: departments[dept]._id, head: role === "head" }] : [],

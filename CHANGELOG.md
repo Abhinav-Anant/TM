@@ -2,6 +2,16 @@
 
 ## Unreleased — SOHO redesign
 
+### Jewellery edition
+- An installation set to `EDITION=jewellery` gets five screens: **Showroom** (today's rate, sales, dues, gold with
+  karigars, jobs due, birthdays and anniversaries), **Billing** (bills from tagged pieces with making charge, GST,
+  old gold and part payment; print and cancel), **Stock**, **Customers** and **Workshop** (job cards and each karigar's
+  gold account). ISP installations (the default) are unchanged.
+- Demo data for showing customers, on an empty database only:
+  `EDITION=jewellery node server/editions/jewellery/seed-demo.js`, then sign in as `owner@demo.example` / `demo1234`.
+- GST is charged at `GST_RATE` (default 3%) on the bill. Have an accountant confirm it before real billing.
+- A new server is installed as a jewellery one with `EDITION=jewellery` passed to the install script.
+
 ### Superadmin
 - The vendor account is now a hidden **superadmin**. It sees everything, is left out of member lists, pickers, search,
   member reports and the security log, gets none of the alerts sent to all admins, and shows as "System" on old records

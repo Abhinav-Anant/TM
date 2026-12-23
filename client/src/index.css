@@ -891,3 +891,11 @@ input[type='date'].field::-webkit-calendar-picker-indicator {
   .drill-count:hover { color: var(--color-signal); }
   .recharts-sector.drillable, .recharts-rectangle.drillable { cursor: pointer; }
 }
+
+/* Printing an invoice (jewellery billing): only the invoice goes on paper, in ink. */
+@media print {
+  body:has(#invoice) * { visibility: hidden; }
+  body:has(#invoice) #invoice, body:has(#invoice) #invoice * { visibility: visible; color: #000 !important; }
+  body:has(#invoice) dialog, body:has(#invoice) .modal-panel { position: absolute; inset: 0; width: 100%; max-height: none; max-width: none; overflow: visible; background: #fff !important; border: 0; box-shadow: none; transform: none; }
+  body:has(#invoice) .no-print { display: none; }
+}

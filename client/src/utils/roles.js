@@ -8,7 +8,7 @@ export const basePathFor = (user) => {
   return '/user';
 };
 
-export const homeFor = (user) => `${basePathFor(user)}/dashboard`;
+export const homeFor = (user) => ((user?.modules || []).includes('jewellery') ? '/jewellery' : `${basePathFor(user)}/dashboard`);
 
 /** Roles that may create and assign tasks. */
 export const canAssignTasks = (user) => user?.role === 'admin' || user?.role === 'head';

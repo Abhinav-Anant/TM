@@ -44,7 +44,7 @@ const Login = () => {
       });
 
       updatedUser(response.data)
-      navigate(homeFor({ role: response.data.role }));
+      navigate(homeFor(response.data));
     } catch (error) {
       if (error.response && error.response.data.message) {
         setError(error.response.data.message)

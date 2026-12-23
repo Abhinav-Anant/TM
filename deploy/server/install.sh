@@ -4,6 +4,7 @@
 #   sudo DOMAIN=tm.example.com bash install.sh
 # Optional: REPO=<git url>  BRANCH=<branch>
 #           SUPERADMIN_PASSWORD=<password> on the FIRST install gives this server its own superadmin password
+#           EDITION=jewellery on the FIRST install makes this a jewellery server (default: isp)
 #           IP_ACCESS=true also serves the app on http://<server ip> (stays on until IP_ACCESS=false)
 set -euo pipefail
 
@@ -68,6 +69,7 @@ COOKIE_SECURE=true
 ALLOW_SIGNUP=false
 STORAGE_DRIVER=local
 DEFAULT_COUNTRY_CODE=91
+EDITION=${EDITION:-isp}
 EOF
     # Only the hash is kept, and it is read once, when the account is first created.
     if [ -n "${SUPERADMIN_PASSWORD:-}" ]; then
