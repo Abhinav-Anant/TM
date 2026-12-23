@@ -13,8 +13,13 @@ const User = require("../../model/user.model.js");
 const Department = require("../../model/department.model.js");
 const Task = require("../../model/task.model.js");
 const AppSetting = require("../../model/appSetting.model.js");
-const { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, nextNumber } = require("./models.js");
-const { saveShop, createBill, createGoldEntry, quoteBill } = require("./service.js");
+const models = require("./models.js");
+const { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, nextNumber } = models;
+const stock = require("./stock.js");
+const buying = require("./buying.js");
+const schemes = require("./schemes.js");
+const { saveEnquiry } = require("./crm.js");
+const { saveShop, createBill, createGoldEntry, createEstimate, quoteBill } = require("./service.js");
 const { today } = require("./input.js");
 
 const PASSWORD = "demo1234";
@@ -45,7 +50,7 @@ const pick = (list) => list[Math.floor(random() * list.length)];
 
 const assertEmpty = async () => {
     if (String(process.env.EDITION).toLowerCase() !== "jewellery") throw new Error("Demo data is for a jewellery installation: set EDITION=jewellery");
-    const counts = await Promise.all([User, Task, Department, Customer, Rate, Item, Bill, Karigar, Job, GoldEntry].map((m) => m.countDocuments()));
+    const counts = await Promise.all([User, Task, Department, Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, models.Scheme, models.OldGold, models.Supplier, models.Lot, models.Enquiry].map((m) => m.countDocuments()));
     if (counts.some(Boolean)) throw new Error("This database already has data. Demo data goes only into an empty installation.");
 };
 
@@ -121,6 +126,7 @@ const seedDemo = async () => {
             number: await nextNumber("job", "JOB-"), type, description, purity, estWeight, status,
             customer: customers[(i * 3) % customers.length]._id, estimate: type === "Repair" ? 800 + i * 150 : estimate,
             advance: type === "Repair" ? 0 : Math.round(estimate * 0.3), dueDate: today(due),
+            advanceMode: "UPI", advanceDate: today(-3), stones: description.includes("Solitaire") ? [{ name: "Diamond", count: 1, carat: 0.5 }] : [],
             karigar: status === "Received" ? null : karigars[i % karigars.length]._id, createdBy: sales1._id,
         });
     }
@@ -141,7 +147,60 @@ const seedDemo = async () => {
         dueDate: new Date(`${today(due)}T18:00:00+05:30`), completedAt: status === "Completed" ? new Date() : null, progress: status === "Completed" ? 100 : 0,
     })));
 
+    await seedRest({ owner, manager, sales1, sales2, workshop, customers, gold24 });
+
     return { password: PASSWORD, logins: STAFF.map(([, email, role]) => `${email} (${role})`), bills: await Bill.countDocuments(), items: items.length };
+};
+
+/** Buying, schemes, loose stock, enquiries, estimates, the day's checks and hallmarking. */
+const seedRest = async ({ owner, manager, sales1, sales2, workshop, customers, gold24 }) => {
+    const who = (i) => String(customers[i]._id);
+
+    for (const [i, paidMonths] of [[1, 7], [4, 11], [8, 3], [12, 1]].entries()) {
+        const [customer, months] = paidMonths;
+        const scheme = await schemes.join({ customer: who(customer), monthly: 3000 + i * 1000, months: 11, bonus: 2000 }, sales1);
+        for (let n = 0; n < months; n += 1) await schemes.pay(String(scheme._id), { mode: "UPI" });
+    }
+
+    for (const [customer, grossWt, netWt, purityPct, settlement] of [[2, 14.2, 13.6, 91.4, "Exchange"], [9, 8, 7.5, 75, "Bank transfer"], [15, 22.5, 21.9, 88, "Exchange"]]) {
+        await buying.buyOldGold({ customer: who(customer), description: "Old bangles", grossWt, netWt, purityPct, deductionPct: 2, rate: gold24, settlement, idType: "Aadhaar", idNumber: `00000000${1000 + customer}` }, sales2);
+    }
+
+    const bullion = await buying.saveSupplier(null, { name: "Mehta Bullion (demo)", phone: "0141 000 0001", address: "Johari Bazar, Jaipur", gstin: "08AAAAA0000A1Z5" });
+    const stones = await buying.saveSupplier(null, { name: "Pink City Gems (demo)", address: "Jaipur" });
+    await buying.purchase({ supplier: String(bullion._id), billNo: "MB-1041", description: "24K bar", weight: 100, amount: gold24 * 100, gst: gold24 * 3, paid: gold24 * 60, date: today(-12) }, owner);
+    await buying.purchase({ supplier: String(stones._id), billNo: "PG-88", description: "Loose diamonds", amount: 185000, gst: 2775, paid: 187775, date: today(-6) }, owner);
+
+    for (const [name, kind, unit, purity, qty] of [["24K gold bar", "Metal", "g", "24K", 146.5], ["Silver granules", "Metal", "g", "999", 2100], ["Small diamonds", "Stone", "ct", "", 8.4], ["Black beads", "Stone", "g", "", 260]]) {
+        const lot = await stock.saveLot(null, { name, kind, unit, purity });
+        await stock.moveLot(String(lot._id), { type: "In", qty, note: "Opening stock" }, workshop);
+    }
+
+    for (const [name, phone, interest, budget, occasion, stage, due] of [
+        ["Ananya Bose", "9000010001", "Bridal set, temple design", 450000, "Wedding", "Visited", 0], ["Tarun Gill", "9000010002", "Engagement ring, solitaire", 120000, "Engagement", "Follow up", -1],
+        ["Zoya Ali", "9000010003", "Gold coins for Diwali", 60000, "Festival", "New", 4], ["Devika Nair", "9000010004", "Light daily-wear chain", 45000, "Birthday", "Won", -6],
+    ]) {
+        await saveEnquiry(null, { name, phone, interest, budget, occasion, stage, followUp: today(due) }, sales1);
+    }
+
+    const onShelf = async (n, filter = {}) => Item.find({ status: "In stock", ...filter }).sort({ tag: -1 }).limit(n).lean();
+    const offered = await onShelf(2, { category: "Necklace" });
+    await createEstimate({ customer: who(3), items: offered.map((i) => String(i._id)) }, sales1);
+
+    const fresh = await onShelf(6, { metal: "gold" });
+    await Item.updateMany({ _id: { $in: fresh.map((i) => i._id) } }, { huid: "" });
+    await stock.sendForHallmarking({ centre: "Jaipur Hallmarking Centre (demo)", items: fresh.map((i) => String(i._id)) }, manager);
+
+    // Yesterday's ring tray count, one piece not found, checked by the manager.
+    const count = await stock.startCount({ tray: "Ring 1" }, sales1);
+    for (const tag of count.expected.slice(1)) await stock.scan(String(count._id), tag);
+    await stock.finishCount(String(count._id));
+    await stock.verifyCount(String(count._id), manager);
+
+    const opening = await stock.checklist("Opening");
+    for (let line = 0; line < opening.lines.length; line += 1) await stock.tick(String(opening._id), { line }, sales2);
+    await stock.signChecklist(String(opening._id), manager);
+    await stock.checklist("Closing");
 };
 
 module.exports = { seedDemo };

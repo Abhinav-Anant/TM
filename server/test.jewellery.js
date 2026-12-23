@@ -50,6 +50,11 @@ const { ratePerGram, priceItem, totals, fineWeight } = require("./editions/jewel
         assert.ok(board.jobs.due.length && board.occasions.length && board.karigars.balance > 0);
         assert.strictEqual(await Item.countDocuments({ status: "Sold" }), made.bills);
 
+        const jw = require("./editions/jewellery/models.js");
+        for (const name of ["Scheme", "OldGold", "Supplier", "Purchase", "Lot", "Count", "Checklist", "Batch", "Enquiry", "Estimate"]) {
+            assert.ok(await jw[name].countDocuments(), `demo data has no ${name}`);
+        }
+
         // Two counters selling the same piece at once: one bill, and the piece is sold once.
         const piece = await Item.findOne({ status: "In stock" }).lean();
         const customer = await Customer.findOne().lean();
