@@ -114,7 +114,8 @@ const setLogo = async (req, res) => {
 
 /** May `user` read this file? Same rule as the task that references it. */
 const canReadFile = async (user, file) => {
-    if (file.kind === 'avatar' || file.kind === 'logo' || user.role === 'admin') return true;
+    // Jewellery photos (stock, job cards) are for everyone signed in, like the screens that show them.
+    if (file.kind === 'avatar' || file.kind === 'logo' || file.kind === 'jewellery' || user.role === 'admin') return true;
     if (String(file.uploadedBy) === String(user._id)) return true;
 
     // A lead's proposal: readable by whoever can see the lead.

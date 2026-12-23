@@ -50,4 +50,10 @@ const handle = (fn) => async (req, res) => {
     }
 };
 
-module.exports = { Invalid, text, number, oneOf, date, id, found, escapeRegex, today, handle };
+/** Up to six pictures, each one this app stored itself. */
+const photos = (list) => (Array.isArray(list) ? list : []).slice(0, 6).map((url) => {
+    if (typeof url !== "string" || !/^\/api\/files\/[a-f0-9]{24}\/[^\s?#]+$/.test(url)) throw new Invalid("That photo was not uploaded here");
+    return url;
+});
+
+module.exports = { photos, Invalid, text, number, oneOf, date, id, found, escapeRegex, today, handle };

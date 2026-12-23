@@ -14,7 +14,7 @@ const Department = require("../../model/department.model.js");
 const Task = require("../../model/task.model.js");
 const AppSetting = require("../../model/appSetting.model.js");
 const { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, nextNumber } = require("./models.js");
-const { createBill, createGoldEntry, quoteBill } = require("./service.js");
+const { saveShop, createBill, createGoldEntry, quoteBill } = require("./service.js");
 const { today } = require("./input.js");
 
 const PASSWORD = "demo1234";
@@ -70,10 +70,12 @@ const seedDemo = async () => {
     }
 
     // A few birthdays and anniversaries land this week.
+    await saveShop({ name: "Soni Jewellers (demo)", address: "14, Johari Bazar, Jaipur", phone: "0141 000 0000", gstin: "08ABCDE1234F1Z5" });
     const customers = await Customer.insertMany(PEOPLE.map((name, i) => ({
         name, phone: `9190000000${String(i + 1).padStart(2, "0")}`,
         birthday: i % 6 === 0 ? `1988-${today(i % 5).slice(5)}` : `19${70 + (i % 30)}-0${1 + (i % 9)}-1${i % 9}`,
         anniversary: i % 7 === 3 ? `2012-${today(1 + (i % 4)).slice(5)}` : undefined,
+        address: `${12 + i}, ${pick(["Johari Bazar", "MI Road", "Vaishali Nagar", "Malviya Nagar"])}, Jaipur`,
         ringSize: String(10 + (i % 8)), bangleSize: pick(["2.4", "2.6", "2.8"]),
     })));
 
@@ -97,7 +99,8 @@ const seedDemo = async () => {
             const sale = { customer: String(pick(customers)._id), items: [String(items[next++]._id)], date: today(-back) };
             const { total } = await quoteBill(sale);
             const paid = random() < 0.12 ? Math.round(total * 0.7) : total;
-            await createBill({ ...sale, payments: [{ mode: pick(["Cash", "UPI", "Card", "Bank transfer"]), amount: paid }] }, { _id: pick(counters)._id, role: "admin" }); // back-dated as an admin would, credited to that counter
+            const mode = pick(["Cash", "UPI", "Card", "Bank transfer"]);
+            await createBill({ ...sale, pan: total > 200000 ? "ABCDE1234F" : "", payments: [{ mode: mode === "Cash" && paid > 50000 ? "UPI" : mode, amount: paid }] }, { _id: pick(counters)._id, role: "admin" }); // back-dated as an admin would, credited to that counter
         }
     }
 

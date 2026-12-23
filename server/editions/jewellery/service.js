@@ -2,12 +2,31 @@
  * The jewellery operations that change several records. The HTTP routes and the demo data both go through these, so
  * demo figures are produced by exactly the code a shop runs.
  */
-const { Rate, Item, Bill, Customer, GoldEntry, Karigar, Job, nextNumber, PAY_MODES, ENTRY_TYPES } = require("./models.js");
+const mongoose = require("mongoose");
+const { Shop, Estimate, Return, Rate, Item, Bill, Customer, GoldEntry, Karigar, Job, nextNumber, PAY_MODES, ENTRY_TYPES } = require("./models.js");
 const { PURITIES, ratePerGram, priceItem, totals, fineWeight, grams, money } = require("./calc.js");
+const rules = require("./invoicing.js");
+const { cashOf, takeCash, giveBackCash } = require("./cash.js");
+const appSettings = require("../../utils/appSettings.js");
 const { Invalid, text, number, oneOf, date, id, found, escapeRegex, today } = require("./input.js");
 
 /** The most recent rate card on or before `day`. */
 const rateOn = (day = today()) => Rate.findOne({ date: { $lte: day } }).sort({ date: -1 }).lean();
+
+/** The shop as printed on invoices; the app's company name until one is saved. */
+const getShop = async () => {
+    const saved = await Shop.findById("shop").lean();
+    return { name: saved?.name || appSettings.current().companyName, address: saved?.address || "", phone: saved?.phone || "", gstin: saved?.gstin || "" };
+};
+const saveShop = async (body = {}) => {
+    const gstin = text(body.gstin, "GSTIN", { max: 15 }).toUpperCase();
+    if (gstin && !rules.GSTIN_PATTERN.test(gstin)) throw new Invalid("That GSTIN is not valid");
+    await Shop.updateOne({ _id: "shop" }, {
+        name: text(body.name, "Shop name", { max: 100 }), address: text(body.address, "Address", { max: 300 }),
+        phone: text(body.phone, "Phone", { max: 20 }), gstin,
+    }, { upsert: true });
+    return getShop();
+};
 
 /** Prices the chosen pieces and applies discount, old gold and payments. Reads only: the preview and the bill share it. */
 const quoteBill = async (body = {}, user) => {
@@ -25,7 +44,7 @@ const quoteBill = async (body = {}, user) => {
     if (items.length !== ids.length) throw new Invalid("Item not found", 404);
     const lines = items.map((item) => {
         if (item.status !== "In stock") throw new Invalid(`${item.tag} is not in stock (${item.status.toLowerCase()})`, 409);
-        return { item: item._id, tag: item.tag, name: item.name, huid: item.huid, purity: item.purity, netWt: item.netWt,
+        return { item: item._id, tag: item.tag, name: item.name, huid: item.huid, hsn: rules.HSN_JEWELLERY, purity: item.purity, netWt: item.netWt,
             ...priceItem(item, ratePerGram(rate, item.metal, item.purity)) };
     });
 
@@ -42,44 +61,134 @@ const quoteBill = async (body = {}, user) => {
     return { date: day, rateDate: rate.date, lines, ...figures, oldGold, payments };
 };
 
+/** PAN and address, which the law asks of the buyer on larger bills. */
+const buyerChecks = (customer, quote, body) => {
+    const pan = text(body.pan, "PAN", { max: 10 }).toUpperCase();
+    const form97 = body.form97 === true;
+    if (pan && !rules.PAN_PATTERN.test(pan)) throw new Invalid("That PAN is not valid");
+    if (quote.taxable + quote.gst > rules.PAN_ABOVE && !pan && !form97) {
+        throw new Invalid("A sale above ₹2,00,000 needs the buyer's PAN, or a Form 97 declaration");
+    }
+    if (quote.taxable >= rules.ADDRESS_FROM && !customer.address) throw new Invalid("Add the buyer's address: it must be on a bill of ₹50,000 or more");
+    return { pan: pan || undefined, form97: form97 || undefined };
+};
+
+const numbered = async (prefix, date) => {
+    const fy = rules.fiscalYear(date);
+    return nextNumber(`${prefix}:${fy}`, `${prefix}/${fy}/`);
+};
+
 /**
- * Saves a bill and takes its pieces out of stock. Each piece is claimed with a conditional update, so two counters
- * can never sell the same one; if any claim or the save fails, the claimed pieces go back.
+ * The one way a bill is written, for a sale off the shelf or for a job: checks the buyer, splits the tax, reserves the
+ * cash, takes what it must (`claim`) and saves. If anything fails, `undo` and the cash reservation put it all back.
  */
-const createBill = async (body, user) => {
-    const customer = found(await Customer.findById(id(body?.customer, "Customer")).lean(), "Customer");
-    const quote = await quoteBill(body, user);
-    const claimed = [];
+const issueBill = async ({ customer, body, user, date: day, lines, figures, payments, cash, claim, undo, extra = {} }) => {
+    const buyer = buyerChecks(customer, figures, body);
+    const shop = await getShop();
+    const tax = rules.splitTax(figures.gst, rules.isInterState(shop.gstin, customer.gstin));
+    await takeCash(customer._id, day, cash);
+    const billId = new mongoose.Types.ObjectId();
+    let claimed = false;
     try {
-        for (const line of quote.lines) {
-            const { modifiedCount } = await Item.updateOne({ _id: line.item, status: "In stock" }, { status: "Sold" });
-            if (!modifiedCount) throw new Invalid(`${line.tag} was just sold on another bill`, 409);
-            claimed.push(line.item);
-        }
-        const { rateDate, ...fields } = quote;
-        return await Bill.create({ ...fields, number: await nextNumber("bill", "INV-"), customer: customer._id, createdBy: user?._id });
+        await claim(billId);
+        claimed = true;
+        return await Bill.create({ _id: billId, ...extra, date: day, lines, ...figures, ...tax, ...buyer, payments,
+            number: await numbered("INV", day), customer: customer._id, createdBy: user?._id });
     } catch (error) {
-        if (claimed.length) await Item.updateMany({ _id: { $in: claimed } }, { status: "In stock" });
+        if (claimed) await undo();
+        await giveBackCash(customer._id, day, cash);
         throw error;
     }
 };
 
+/**
+ * Sells tagged pieces. Each is claimed with a conditional update, so two counters can never sell the same one.
+ */
+const createBill = async (body, user) => {
+    const customer = found(await Customer.findById(id(body?.customer, "Customer")).lean(), "Customer");
+    const { rateDate, date: day, lines, payments, oldGold, ...figures } = await quoteBill(body, user);
+    const taken = [];
+    const restock = () => (taken.length ? Item.updateMany({ _id: { $in: taken } }, { status: "In stock" }) : null);
+    return issueBill({
+        customer, body, user, date: day, lines, figures, payments, cash: cashOf(payments), extra: { oldGold },
+        claim: async () => {
+            for (const line of lines) {
+                const { modifiedCount } = await Item.updateOne({ _id: line.item, status: "In stock" }, { status: "Sold" });
+                if (!modifiedCount) {
+                    await restock();
+                    throw new Invalid(`${line.tag} was just sold on another bill`, 409);
+                }
+                taken.push(line.item);
+            }
+        },
+        undo: restock,
+    });
+};
+
 /** Cancels a bill once and puts its pieces back in stock. The bill itself stays, numbered, as cancelled. */
 const cancelBill = async (billId) => {
-    const bill = await Bill.findOneAndUpdate({ _id: id(billId, "Bill"), status: "Active" }, { status: "Cancelled" }, { new: true });
+    const bill = await Bill.findOneAndUpdate({ _id: id(billId, "Bill"), status: "Active", "lines.returned": { $ne: true } }, { status: "Cancelled" }, { new: true });
     if (!bill) {
-        found(await Bill.exists({ _id: billId }), "Bill");
-        throw new Invalid("This bill is already cancelled", 409);
+        const current = found(await Bill.findById(billId).lean(), "Bill");
+        throw new Invalid(current.status === "Cancelled" ? "This bill is already cancelled" : "This bill has a return against it, so it cannot be cancelled", 409);
     }
-    await Item.updateMany({ _id: { $in: bill.lines.map((l) => l.item) }, status: "Sold" }, { status: "In stock" });
+    await Item.updateMany({ _id: { $in: bill.lines.map((l) => l.item).filter(Boolean) }, status: "Sold" }, { status: "In stock" });
+    await Job.updateOne({ bill: bill._id }, { bill: null, status: "Ready" });
+    for (const p of bill.payments) if (p.mode === "Cash") await giveBackCash(bill.customer, p.date || bill.date, p.amount);
     return bill;
+};
+
+const createEstimate = async (body, user) => {
+    const customer = found(await Customer.findById(id(body?.customer, "Customer")).lean(), "Customer");
+    const { rateDate, payments, oldGold, ...quote } = await quoteBill({ ...body, payments: [] }, user);
+    return Estimate.create({ ...quote, number: await nextNumber("estimate", "EST-"), customer: customer._id, createdBy: user?._id });
+};
+
+/**
+ * Takes pieces back against a bill. The credit is each piece's share of what was charged (after discount, with tax);
+ * it clears anything still owed first and the rest is refunded.
+ */
+const returnItems = async (billId, body = {}, user) => {
+    const bill = found(await Bill.findById(id(billId, "Bill")).lean(), "Bill");
+    if (bill.status !== "Active") throw new Invalid("This bill is cancelled", 409);
+    const ids = [...new Set((Array.isArray(body.items) ? body.items : []).map((v) => id(v, "Item")))];
+    const lines = bill.lines.filter((l) => l.item && ids.includes(String(l.item)));
+    if (!ids.length || lines.length !== ids.length) throw new Invalid("Choose pieces that are on this bill");
+    const refundMode = oneOf(body.refundMode || "Bank transfer", PAY_MODES, "Refund mode");
+
+    // Claim all the lines in one update, so a piece is only ever returned once.
+    const claim = await Bill.updateOne(
+        { _id: bill._id, status: "Active", $and: lines.map((l) => ({ lines: { $elemMatch: { item: l.item, returned: { $ne: true } } } })) },
+        { $set: { "lines.$[line].returned": true } },
+        { arrayFilters: [{ "line.item": { $in: lines.map((l) => l.item) } }] },
+    );
+    if (!claim.modifiedCount) throw new Invalid("That piece has already been returned", 409);
+
+    const share = bill.subtotal ? bill.taxable / bill.subtotal : 1;
+    const taxable = money(lines.reduce((n, l) => n + l.amount, 0) * share);
+    const gst = money(taxable * bill.gstRate / 100);
+    const total = Math.round(taxable + gst);
+    const tax = rules.splitTax(gst, bill.igst > 0);
+    // What is still owed is cleared first; the update is atomic against a payment landing at the same moment.
+    const before = await Bill.findOneAndUpdate({ _id: bill._id }, [{ $set: {
+        returned: { $add: [{ $ifNull: ["$returned", 0] }, total] },
+        balance: { $round: [{ $max: [{ $subtract: ["$balance", total] }, 0] }, 2] },
+    } }]).lean();
+    const refund = money(Math.max(0, total - before.balance));
+    await Item.updateMany({ _id: { $in: lines.map((l) => l.item) }, status: "Sold" }, { status: "In stock" });
+    const day = today();
+    return Return.create({ number: await numbered("CN", day), date: day, bill: bill._id, billNumber: bill.number, customer: bill.customer,
+        lines, taxable, gst, ...tax, total, refund, refundMode, reason: text(body.reason, "Reason", { max: 300 }), createdBy: user?._id });
 };
 
 /** Money taken later against a balance. One conditional update, so a bill is never collected twice. */
 const addPayment = async (billId, body = {}) => {
     const payment = { mode: oneOf(body.mode, PAY_MODES, "Payment mode"), amount: money(number(body.amount, "Payment amount", { min: 0.01 })), date: today() };
+    const known = found(await Bill.findById(id(billId, "Bill")).lean(), "Bill");
+    const cash = cashOf([payment]);
+    await takeCash(known.customer, payment.date, cash);
     const bill = await Bill.findOneAndUpdate(
-        { _id: id(billId, "Bill"), status: "Active", balance: { $gte: payment.amount } },
+        { _id: billId, status: "Active", balance: { $gte: payment.amount } },
         [{ $set: {
             payments: { $concatArrays: ["$payments", [{ $literal: payment }]] },
             paid: { $round: [{ $add: ["$paid", payment.amount] }, 2] },
@@ -88,7 +197,8 @@ const addPayment = async (billId, body = {}) => {
         { new: true },
     );
     if (bill) return bill;
-    const current = found(await Bill.findById(billId).lean(), "Bill");
+    await giveBackCash(known.customer, payment.date, cash);
+    const current = await Bill.findById(billId).lean();
     if (current.status !== "Active") throw new Invalid("This bill is cancelled", 409);
     throw new Invalid(`Only ${current.balance} is due on this bill`, 409);
 };
@@ -98,10 +208,10 @@ const addPayment = async (billId, body = {}) => {
  * one bill asked for by its full number (to take a balance or reprint): never a list that adds up to the shop's sales.
  */
 const listBills = (user, q = "") => {
-    const number = String(q).trim().toUpperCase();
-    const match = number ? { number: new RegExp(escapeRegex(number), "i") } : {};
-    const filter = user?.role !== "member" ? match : { $or: [{ ...match, createdBy: user._id }, ...(number ? [{ number }] : [])] };
-    return Bill.find(filter).sort({ date: -1, number: -1 }).limit(300).populate("customer", "name phone").lean();
+    const wanted = String(q).trim().toUpperCase();
+    const match = wanted ? { number: new RegExp(escapeRegex(wanted), "i") } : {};
+    const filter = user?.role !== "member" ? match : { $or: [{ ...match, createdBy: user._id }, ...(wanted ? [{ number: wanted }] : [])] };
+    return Bill.find(filter).sort({ date: -1, createdAt: -1 }).limit(300).populate("customer", "name phone").lean();
 };
 
 const createGoldEntry = async (body = {}, user) => {
@@ -160,4 +270,4 @@ const dashboard = async () => {
     };
 };
 
-module.exports = { today, rateOn, quoteBill, createBill, cancelBill, addPayment, listBills, createGoldEntry, karigarBalances, dashboard };
+module.exports = { issueBill, getShop, saveShop, createEstimate, returnItems, today, rateOn, quoteBill, createBill, cancelBill, addPayment, listBills, createGoldEntry, karigarBalances, dashboard };

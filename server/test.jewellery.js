@@ -82,7 +82,7 @@ const { ratePerGram, priceItem, totals, fineWeight } = require("./editions/jewel
         assert.ok(own.length && own.every((b) => String(b.createdBy) === String(clerk._id)));
         assert.ok((await service.listBills(owner)).length > own.length);
         assert.deepStrictEqual((await service.listBills(clerk, credit.number)).map((b) => b.number), [credit.number]);
-        assert.ok((await service.listBills(clerk, "INV-")).every((b) => String(b.createdBy) === String(clerk._id)));
+        assert.ok((await service.listBills(clerk, "INV/")).every((b) => String(b.createdBy) === String(clerk._id)));
 
         // Only an admin prices a bill at an earlier day's rate.
         const other = { items: [String((await Item.findOne({ status: "In stock" }).lean())._id)], date: service.today(-10) };

@@ -11,7 +11,7 @@ const JOB_TYPES = ["Custom order", "Repair"];
 const ENTRY_TYPES = ["Issue", "Receive", "Wastage"];
 const PAY_MODES = ["Cash", "UPI", "Card", "Bank transfer"];
 
-// Running numbers for tags, bills and job cards.
+// Running numbers for tags, bills, estimates, credit notes and job cards.
 const Counter = model("JwCounter", new Schema({ _id: String, seq: { type: Number, default: 0 } }));
 const nextNumber = async (key, prefix) => {
     const { seq } = await Counter.findOneAndUpdate({ _id: key }, { $inc: { seq: 1 } }, { upsert: true, new: true }).lean();
@@ -55,21 +55,64 @@ const Item = model("JwItem", new Schema({
     making: amount,
     huid: { type: String, trim: true, maxlength: 20 },
     tray: { type: String, trim: true, maxlength: 30 },
+    photos: [String],
     status: { type: String, enum: ITEM_STATUSES, default: "In stock" },
 }, { timestamps: true }).index({ status: 1, category: 1 }));
+
+// One row per buyer per day: how much cash has been taken from them.
+const CashDay = model("JwCashDay", new Schema({ _id: String, total: { type: Number, default: 0 } }));
+
+// The shop as it appears on invoices. A single row, _id "shop".
+const Shop = model("JwShop", new Schema({
+    _id: String,
+    name: { type: String, trim: true, maxlength: 100 },
+    address: { type: String, trim: true, maxlength: 300 },
+    phone: { type: String, trim: true, maxlength: 20 },
+    gstin: { type: String, maxlength: 15 },
+}));
+
+const lineShape = { _id: false, item: ref("JwItem"), tag: String, name: String, huid: String, hsn: String, purity: String, netWt: Number, rate: Number,
+    metalValue: Number, making: Number, stoneCharge: Number, amount: Number };
+
+// A priced offer: nothing leaves stock and no money moves.
+const Estimate = model("JwEstimate", new Schema({
+    number: { type: String, required: true, unique: true },
+    date: { type: String, required: true },
+    customer: ref("JwCustomer", true),
+    lines: [lineShape],
+    subtotal: Number, discount: Number, taxable: Number, gstRate: Number, gst: Number, total: Number,
+    createdBy: ref("User"),
+}, { timestamps: true }));
+
+// A credit note: pieces taken back against a bill.
+const Return = model("JwReturn", new Schema({
+    number: { type: String, required: true, unique: true },
+    date: { type: String, required: true },
+    bill: ref("JwBill", true),
+    billNumber: String,
+    customer: ref("JwCustomer", true),
+    lines: [lineShape],
+    taxable: Number, gst: Number, cgst: Number, sgst: Number, igst: Number, total: Number,
+    refund: Number, refundMode: { type: String, enum: PAY_MODES },
+    reason: { type: String, maxlength: 300 },
+    createdBy: ref("User"),
+}, { timestamps: true }).index({ date: -1 }));
 
 const Bill = model("JwBill", new Schema({
     number: { type: String, required: true, unique: true },
     date: { type: String, required: true },
     customer: ref("JwCustomer", true),
     // What was sold is copied onto the bill: a bill never changes when stock or rates do.
-    lines: [{ _id: false, item: ref("JwItem"), tag: String, name: String, huid: String, purity: String, netWt: Number, rate: Number,
-        metalValue: Number, making: Number, stoneCharge: Number, amount: Number }],
+    lines: [{ ...lineShape, returned: { type: Boolean, default: false } }],
     subtotal: Number, discount: Number, taxable: Number, gstRate: Number, gst: Number,
+    cgst: Number, sgst: Number, igst: Number,
+    pan: String, form97: Boolean,
+    returned: { type: Number, default: 0 }, // value of credit notes against this bill
     oldGold: { weight: Number, purity: String },
     oldGoldValue: Number,
     total: Number,
-    payments: [{ _id: false, mode: { type: String, enum: PAY_MODES }, amount: Number, date: String }],
+    payments: [{ _id: false, mode: { type: String, enum: [...PAY_MODES, "Advance", "Scheme"] }, amount: Number, date: String }],
+    job: ref("JwJob"),
     paid: Number, balance: Number,
     status: { type: String, enum: ["Active", "Cancelled"], default: "Active" },
     createdBy: ref("User"),
@@ -92,6 +135,12 @@ const Job = model("JwJob", new Schema({
     advance: amount,
     dueDate: { type: String, required: true },
     karigar: ref("JwKarigar"),
+    advanceMode: { type: String, enum: PAY_MODES },
+    advanceDate: String,
+    photos: [String],
+    stones: [{ _id: false, name: String, count: Number, carat: Number }],
+    readyToldAt: { type: Date, default: null },
+    bill: { ...ref("JwBill"), default: null },
     status: { type: String, enum: JOB_STATUSES, default: "Received" },
     createdBy: ref("User"),
 }, { timestamps: true }).index({ status: 1, dueDate: 1 }));
@@ -109,5 +158,5 @@ const GoldEntry = model("JwGoldEntry", new Schema({
     createdBy: ref("User"),
 }, { timestamps: true }).index({ karigar: 1, date: -1 }));
 
-module.exports = { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, Counter, nextNumber,
+module.exports = { CashDay, Shop, Estimate, Return, Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, Counter, nextNumber,
     ITEM_STATUSES, JOB_STATUSES, JOB_TYPES, ENTRY_TYPES, PAY_MODES };

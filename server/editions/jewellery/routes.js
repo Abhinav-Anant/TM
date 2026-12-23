@@ -5,9 +5,12 @@
 const router = require("express").Router();
 const { protect, adminOnly, allowRoles } = require("../../middleware/authMiddleware.js");
 const { normalizePhone } = require("../../utils/phone.js");
-const { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, nextNumber, ITEM_STATUSES, JOB_STATUSES, JOB_TYPES } = require("./models.js");
+const { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, Estimate, Return, nextNumber, ITEM_STATUSES, JOB_STATUSES, JOB_TYPES } = require("./models.js");
 const { PURITIES, MAKING_TYPES, grams } = require("./calc.js");
-const { Invalid, text, number, oneOf, date, id, found, escapeRegex, today, handle } = require("./input.js");
+const { upload } = require("../../middleware/uploadMiddleware.js");
+const { saveFiles, fileUrl } = require("../../controller/file.controller.js");
+const workshop = require("./workshop.js");
+const { Invalid, text, number, oneOf, date, id, found, escapeRegex, today, photos, handle } = require("./input.js");
 const service = require("./service.js");
 
 const managers = allowRoles("admin", "head");
@@ -61,7 +64,7 @@ const itemFields = (body) => {
     return {
         metal, purity: oneOf(body.purity, PURITIES[metal], "Purity"), grossWt, stoneWt, netWt: grams(grossWt - stoneWt),
         name: text(body.name, "Name", { required: true, max: 100 }), category: text(body.category, "Category", { required: true, max: 40 }),
-        stoneCharge: number(body.stoneCharge, "Stone charge", { fallback: 0 }),
+        stoneCharge: number(body.stoneCharge, "Stone charge", { fallback: 0 }), ...(body.photos !== undefined && { photos: photos(body.photos) }),
         makingType: oneOf(body.makingType || "perGram", MAKING_TYPES, "Making type"), making: number(body.making, "Making charge", { fallback: 0 }),
         huid: text(body.huid, "HUID", { max: 20 }).toUpperCase(), tray: text(body.tray, "Tray", { max: 30 }),
     };
@@ -102,31 +105,31 @@ router.post("/bills/:id/payments", handle(async (req, res) => res.json({ bill: a
 router.post("/bills/:id/cancel", adminOnly, handle(async (req, res) => res.json({ bill: await service.cancelBill(req.params.id) })));
 
 // ---- job cards ---------------------------------------------------------------
-const jobFields = async (body) => ({
-    type: oneOf(body.type, JOB_TYPES, "Type"),
-    customer: found(await Customer.exists({ _id: id(body.customer, "Customer") }), "Customer")._id,
-    description: text(body.description, "Description", { required: true }),
-    purity: body.purity ? oneOf(body.purity, [...PURITIES.gold, ...PURITIES.silver], "Purity") : undefined,
-    estWeight: number(body.estWeight, "Estimated weight", { fallback: 0 }),
-    estimate: number(body.estimate, "Estimate", { fallback: 0 }), advance: number(body.advance, "Advance", { fallback: 0 }),
-    dueDate: date(body.dueDate, "Promised date", { required: true }),
-    karigar: body.karigar ? found(await Karigar.exists({ _id: id(body.karigar, "Karigar") }), "Karigar")._id : null,
-});
-const populatedJob = (query) => query.populate("customer", "name phone").populate("karigar", "name");
-router.get("/jobs", handle(async (req, res) => res.json({ jobs: await populatedJob(Job.find().sort({ dueDate: 1 }).limit(300)).lean() })));
-router.post("/jobs", handle(async (req, res) => {
-    const fields = await jobFields(req.body);
-    const job = await Job.create({ ...fields, number: await nextNumber("job", "JOB-"), createdBy: req.user._id });
-    res.status(201).json({ job: await populatedJob(Job.findById(job._id)).lean() });
-}));
+router.get("/jobs", handle(async (req, res) => res.json({ jobs: await Job.find().sort({ dueDate: 1 }).limit(300).populate("customer", "name phone").populate("karigar", "name").lean() })));
+router.post("/jobs", handle(async (req, res) => res.status(201).json({ job: await workshop.saveJob(null, req.body, req.user) })));
 router.put("/jobs/:id", handle(async (req, res) => {
-    const job = found(await Job.findById(id(req.params.id, "Job card")), "Job card");
     // A status change sends just the status; an edit sends the whole card.
-    if (req.body.customer !== undefined) job.set(await jobFields(req.body));
-    if (req.body.status !== undefined) job.status = oneOf(req.body.status, JOB_STATUSES, "Status");
-    await job.save();
-    res.json({ job: await populatedJob(Job.findById(job._id)).lean() });
+    let job = req.body.customer !== undefined ? await workshop.saveJob(req.params.id, req.body, req.user) : null;
+    if (req.body.status !== undefined && req.body.status !== job?.status) job = await workshop.setStatus(req.params.id, req.body.status, req.user);
+    res.json({ job: found(job, "Job card") });
 }));
+router.post("/jobs/:id/bill", handle(async (req, res) => res.status(201).json({ bill: await workshop.billJob(req.params.id, req.body, req.user) })));
+
+// ---- the shop, photos, estimates and returns ----------------------------------
+router.get("/shop", handle(async (req, res) => res.json({ shop: await service.getShop() })));
+router.put("/shop", adminOnly, handle(async (req, res) => res.json({ shop: await service.saveShop(req.body) })));
+router.post("/photos", upload.single("image"), handle(async (req, res) => {
+    if (!req.file) throw new Invalid("No picture uploaded");
+    const [file] = await saveFiles([req.file], req.user, "jewellery");
+    res.status(201).json({ url: fileUrl(file) });
+}));
+router.get("/estimates", handle(async (req, res) => {
+    const filter = req.user.role === "member" ? { createdBy: req.user._id } : {};
+    res.json({ estimates: await Estimate.find(filter).sort({ createdAt: -1 }).limit(100).populate("customer", "name phone").lean() });
+}));
+router.post("/estimates", handle(async (req, res) => res.status(201).json({ estimate: await service.createEstimate(req.body, req.user) })));
+router.get("/returns", managers, handle(async (req, res) => res.json({ returns: await Return.find().sort({ createdAt: -1 }).limit(100).populate("customer", "name phone").lean() })));
+router.post("/bills/:id/return", adminOnly, handle(async (req, res) => res.status(201).json({ note: await service.returnItems(req.params.id, req.body, req.user) })));
 
 // ---- karigars and their gold -------------------------------------------------
 router.get("/karigars", handle(async (req, res) => {
