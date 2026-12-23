@@ -7,7 +7,7 @@ const Tag = ({ item }) => {
   const svg = useRef(null);
   useEffect(() => { JsBarcode(svg.current, item.tag, { format: 'CODE128', height: 32, width: 1.4, fontSize: 11, margin: 2 }); }, [item.tag]);
   return (
-    <div className="bg-white text-black rounded p-1.5 text-center text-[10px] break-inside-avoid">
+    <div className="rounded p-1.5 text-center text-[10px] break-inside-avoid" style={{ background: "#fff", color: "#000", border: "1px solid #ccc" }}>
       <p className="truncate">{item.name}</p>
       <svg ref={svg} className="mx-auto max-w-full" />
       <p>{item.purity} · {grams(item.netWt)}{item.huid ? ` · ${item.huid}` : ''}</p>
