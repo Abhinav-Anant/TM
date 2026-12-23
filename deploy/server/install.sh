@@ -5,10 +5,20 @@
 # Optional: REPO=<git url>  BRANCH=<branch>
 #           SUPERADMIN_PASSWORD=<password> on the FIRST install gives this server its own superadmin password
 #           EDITION=jewellery on the FIRST install makes this a jewellery server (default: isp)
+#           LOCAL=true for a machine on the firm's own premises: no domain or certificate, http://<its address>
+#           PACKAGE=<file.tar.gz> installs from scripts/package.sh output instead of GitHub
 #           IP_ACCESS=true also serves the app on http://<server ip> (stays on until IP_ACCESS=false)
 set -euo pipefail
 
-DOMAIN=${DOMAIN:?set DOMAIN, e.g. DOMAIN=tm.example.com}
+LOCAL=${LOCAL:-false}
+if [ "$LOCAL" = true ]; then
+    DOMAIN=${DOMAIN:-$(hostname -I | awk '{print $1}')}
+    IP_ACCESS=true
+    URL="http://$DOMAIN"
+else
+    DOMAIN=${DOMAIN:?set DOMAIN, e.g. DOMAIN=tm.example.com (or LOCAL=true on the premises)}
+    URL="https://$DOMAIN"
+fi
 REPO=${REPO:-https://github.com/Abhinav-Anant/TM.git}
 BRANCH=${BRANCH:-main}
 APP=/opt/taskmanager
@@ -48,7 +58,9 @@ systemctl enable --now mongod
 echo "== app"
 id tm >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin tm
 git config --global --add safe.directory "$APP"
-if [ -d "$APP/.git" ]; then
+if [ -n "${PACKAGE:-}" ]; then
+    mkdir -p "$APP" && tar -xzf "$PACKAGE" -C "$APP"
+elif [ -d "$APP/.git" ]; then
     git -C "$APP" fetch -q origin "$BRANCH" && git -C "$APP" checkout -q -B "$BRANCH" FETCH_HEAD
 else
     git clone -q --branch "$BRANCH" "$REPO" "$APP"
@@ -63,7 +75,7 @@ if [ ! -f .env ]; then
 MONGO_URI=mongodb://127.0.0.1:27017/taskmanager
 JWT_SECRET=$(openssl rand -hex 48)
 PORT=8000
-CLIENT_URL=https://$DOMAIN
+CLIENT_URL=$URL
 CORS_ORIGINS=
 COOKIE_SECURE=true
 ALLOW_SIGNUP=false
@@ -87,6 +99,12 @@ systemctl daemon-reload
 systemctl enable taskmanager
 systemctl restart taskmanager
 
+echo "== nightly backup"
+install -m 755 /dev/stdin /etc/cron.daily/taskmanager-backup <<EOF
+#!/bin/sh
+APP=$APP bash $APP/deploy/server/backup.sh >> /var/log/taskmanager-backup.log 2>&1
+EOF
+
 echo "== nginx + HTTPS"
 if [ ! -f /etc/nginx/sites-available/taskmanager ]; then
     sed "s/tm.example.com/$DOMAIN/" deploy/server/nginx-taskmanager.conf > /etc/nginx/sites-available/taskmanager
@@ -100,6 +118,8 @@ elif [ "${IP_ACCESS:-}" = false ]; then
     rm -f /etc/nginx/sites-enabled/taskmanager-ip
 fi
 nginx -t && systemctl reload nginx
-certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect
+if [ "$LOCAL" != true ]; then
+    certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect
+fi
 
-echo "== done: https://$DOMAIN (sign in as the superadmin, then add the firm's admins on the Team page)"
+echo "== done: $URL (sign in as the superadmin, then add the firm's admins on the Team page)"
