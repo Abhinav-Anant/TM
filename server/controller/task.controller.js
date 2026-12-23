@@ -1137,6 +1137,7 @@ const deleteTask = async (req, res) => {
 };
 
 module.exports = {
+    spawnNext,
     getDashboardData, getUserDashboardData,
     getTasks, getTaskById, getCategories, getAnalytics,
     createTask, updateTask,

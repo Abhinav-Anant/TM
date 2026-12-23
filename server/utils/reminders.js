@@ -284,6 +284,7 @@ const startReminders = () => {
             await scanExpenses();
             await scanBriefings();
             await scanDigests();
+            await require('../editions').current().scan?.();
         } catch (err) {
             console.error("Reminder scan failed:", err.message);
         }

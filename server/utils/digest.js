@@ -106,7 +106,8 @@ const digestTime = () => {
 const scanDigests = async (now = new Date()) => {
     if (String(process.env.DIGEST_ENABLED ?? '').trim().toLowerCase() === 'false') return 0;
     const local = new Date(now.getTime() - IST_OFFSET * MINUTE);
-    if (local.getUTCDay() === 0 || local.toISOString().slice(11, 16) < digestTime()) return 0;
+    // Offices rest on Sunday; a showroom (an edition that says so) does not.
+    if ((local.getUTCDay() === 0 && !require('../editions').current().openSunday) || local.toISOString().slice(11, 16) < digestTime()) return 0;
 
     // Claim the day. Held two days, so it can never lapse and let a later scan the same day in.
     const claim = await acquireLock(`digest:${istDayKey(now)}`, 2 * DAY);

@@ -5,7 +5,7 @@ const { Schema, model } = mongoose;
 const ref = (name, required = false) => ({ type: Schema.Types.ObjectId, ref: name, required });
 const amount = { type: Number, default: 0, min: 0 };
 const ALL_PURITIES = [...PURITIES.gold, ...PURITIES.silver];
-const ITEM_STATUSES = ["In stock", "Sold", "With karigar", "On approval"];
+const ITEM_STATUSES = ["In stock", "Sold", "With karigar", "On approval", "At hallmarking"];
 const JOB_STATUSES = ["Received", "With karigar", "Quality check", "Ready", "Delivered", "Cancelled"];
 const JOB_TYPES = ["Custom order", "Repair"];
 const ENTRY_TYPES = ["Issue", "Receive", "Wastage"];
@@ -28,6 +28,7 @@ const Customer = model("JwCustomer", new Schema({
     bangleSize: { type: String, maxlength: 10 },
     gstin: { type: String, maxlength: 15 },
     notes: { type: String, maxlength: 1000 },
+    messagedOn: String,
 }, { timestamps: true }));
 
 // One rate card a day, rupees per gram.
@@ -92,7 +93,7 @@ const Return = model("JwReturn", new Schema({
     billNumber: String,
     customer: ref("JwCustomer", true),
     lines: [lineShape],
-    taxable: Number, gst: Number, cgst: Number, sgst: Number, igst: Number, total: Number,
+    gstRate: Number, taxable: Number, gst: Number, cgst: Number, sgst: Number, igst: Number, total: Number,
     refund: Number, refundMode: { type: String, enum: PAY_MODES },
     reason: { type: String, maxlength: 300 },
     createdBy: ref("User"),
@@ -108,7 +109,7 @@ const Bill = model("JwBill", new Schema({
     cgst: Number, sgst: Number, igst: Number,
     pan: String, form97: Boolean,
     returned: { type: Number, default: 0 }, // value of credit notes against this bill
-    oldGold: { weight: Number, purity: String },
+    oldGold: { weight: Number, purity: String, record: ref("JwOldGold") },
     oldGoldValue: Number,
     total: Number,
     payments: [{ _id: false, mode: { type: String, enum: [...PAY_MODES, "Advance", "Scheme"] }, amount: Number, date: String }],
@@ -158,5 +159,45 @@ const GoldEntry = model("JwGoldEntry", new Schema({
     createdBy: ref("User"),
 }, { timestamps: true }).index({ karigar: 1, date: -1 }));
 
-module.exports = { CashDay, Shop, Estimate, Return, Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, Counter, nextNumber,
+const models = module.exports = { CashDay, Shop, Estimate, Return, Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, Counter, nextNumber,
     ITEM_STATUSES, JOB_STATUSES, JOB_TYPES, ENTRY_TYPES, PAY_MODES };
+
+// Loose metal and stones, by weight or count, with the last 200 movements.
+models.Lot = model("JwLot", new Schema({
+    name: { type: String, required: true, unique: true, maxlength: 80 }, kind: String, unit: String, purity: String,
+    qty: { type: Number, default: 0 }, moves: [{ _id: false, type: { type: String }, qty: Number, note: String, date: String, by: ref("User") }],
+}, { timestamps: true }));
+// A stock count: what should be there, what was scanned, and who checked it.
+models.Count = model("JwCount", new Schema({
+    date: String, tray: String, expected: [String], scanned: [String], missing: [String], unexpected: [String],
+    startedBy: ref("User"), finishedAt: { type: Date, default: null }, verifiedBy: ref("User"), verifiedAt: Date,
+}, { timestamps: true }));
+models.Checklist = model("JwChecklist", new Schema({
+    date: String, type: { type: String }, lines: [{ _id: false, label: String, done: Boolean, by: ref("User") }], checkedBy: ref("User"), checkedAt: Date,
+}).index({ date: 1, type: 1 }, { unique: true }));
+models.Batch = model("JwHallmarkBatch", new Schema({
+    number: { type: String, unique: true }, centre: String, items: [ref("JwItem")], sentOn: String,
+    receivedOn: { type: String, default: null }, charges: Number, createdBy: ref("User"),
+}, { timestamps: true }));
+models.OldGold = model("JwOldGold", new Schema({
+    number: { type: String, unique: true }, date: String, customer: ref("JwCustomer", true), description: String,
+    grossWt: Number, netWt: Number, purityPct: Number, deductionPct: Number, rate: Number, value: Number,
+    settlement: String, idType: String, idNumber: String, bill: { ...ref("JwBill"), default: null }, createdBy: ref("User"),
+}, { timestamps: true }));
+models.Supplier = model("JwSupplier", new Schema({
+    name: { type: String, required: true, unique: true }, phone: String, address: String, gstin: String,
+}, { timestamps: true }));
+models.Purchase = model("JwPurchase", new Schema({
+    supplier: ref("JwSupplier", true), billNo: String, date: String, description: String, weight: Number,
+    amount: Number, gst: Number, total: Number, paid: Number, balance: Number, createdBy: ref("User"),
+}, { timestamps: true }).index({ supplier: 1, billNo: 1 }, { unique: true }));
+models.Scheme = model("JwScheme", new Schema({
+    number: { type: String, unique: true }, customer: ref("JwCustomer", true), monthly: Number, months: Number, bonus: Number,
+    startDate: String, instalments: [{ _id: false, date: String, amount: Number, mode: String }],
+    status: { type: String, enum: ["Active", "Redeemed", "Closed"], default: "Active" },
+    bill: { ...ref("JwBill"), default: null }, refunded: Number, refundMode: String, createdBy: ref("User"),
+}, { timestamps: true }));
+models.Enquiry = model("JwEnquiry", new Schema({
+    name: String, phone: String, interest: String, budget: Number, occasion: String, stage: String, followUp: String, notes: String,
+    createdBy: ref("User"),
+}, { timestamps: true }).index({ stage: 1, followUp: 1 }));

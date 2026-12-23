@@ -3,7 +3,8 @@
  * demo figures are produced by exactly the code a shop runs.
  */
 const mongoose = require("mongoose");
-const { Shop, Estimate, Return, Rate, Item, Bill, Customer, GoldEntry, Karigar, Job, nextNumber, PAY_MODES, ENTRY_TYPES } = require("./models.js");
+const schemes = require("./schemes.js");
+const { OldGold, Scheme, Shop, Estimate, Return, Rate, Item, Bill, Customer, GoldEntry, Karigar, Job, nextNumber, PAY_MODES, ENTRY_TYPES } = require("./models.js");
 const { PURITIES, ratePerGram, priceItem, totals, fineWeight, grams, money } = require("./calc.js");
 const rules = require("./invoicing.js");
 const { cashOf, takeCash, giveBackCash } = require("./cash.js");
@@ -49,15 +50,25 @@ const quoteBill = async (body = {}, user) => {
     });
 
     const discount = number(body.discount, "Discount", { fallback: 0 });
-    const oldGoldValue = number(body.oldGoldValue, "Old gold value", { fallback: 0 });
+    // A recorded old-gold purchase (kept for exchange) sets the value; it can also be typed in.
+    const exchange = body.oldGoldId ? found(await OldGold.findById(id(body.oldGoldId, "Old gold")).lean(), "Old gold") : null;
+    if (exchange && exchange.settlement !== "Exchange") throw new Invalid("That old gold was paid for in money", 409);
+    if (exchange && exchange.bill) throw new Invalid(`${exchange.number} is already used on a bill`, 409);
+    if (exchange && body.customer && String(exchange.customer) !== String(body.customer)) throw new Invalid("That old gold belongs to another customer");
+    const oldGoldValue = exchange ? exchange.value : number(body.oldGoldValue, "Old gold value", { fallback: 0 });
     const payments = (Array.isArray(body.payments) ? body.payments : [])
         .map((p) => ({ mode: oneOf(p?.mode, PAY_MODES, "Payment mode"), amount: number(p?.amount, "Payment amount") }))
         .filter((p) => p.amount > 0).map((p) => ({ ...p, date: day }));
+    // A savings scheme pays towards the bill; it is spent whole, so the bill must be at least its value.
+    const scheme = body.schemeId ? await schemes.get(body.schemeId) : null;
+    if (scheme && scheme.status !== "Active") throw new Invalid(`That scheme is already ${scheme.status.toLowerCase()}`, 409);
+    if (scheme && body.customer && String(scheme.customer) !== String(body.customer)) throw new Invalid("That scheme belongs to another customer");
+    if (scheme && schemes.value(scheme) > 0) payments.unshift({ mode: "Scheme", amount: schemes.value(scheme), date: day });
     const figures = totals(lines, { discount, oldGoldValue, paid: payments.reduce((sum, p) => sum + p.amount, 0) });
     if (figures.taxable < 0) throw new Invalid("The discount is more than the bill");
     if (figures.total < 0) throw new Invalid("The old gold is worth more than the bill");
     if (figures.balance < 0) throw new Invalid("The payments are more than the amount due");
-    const oldGold = oldGoldValue > 0 ? { weight: number(body.oldGold?.weight, "Old gold weight", { fallback: 0 }), purity: text(body.oldGold?.purity, "Purity", { max: 4 }) } : undefined;
+    const oldGold = exchange ? { weight: exchange.netWt, purity: `${exchange.purityPct}%`, record: exchange._id } : oldGoldValue > 0 ? { weight: number(body.oldGold?.weight, "Old gold weight", { fallback: 0 }), purity: text(body.oldGold?.purity, "Purity", { max: 4 }) } : undefined;
     return { date: day, rateDate: rate.date, lines, ...figures, oldGold, payments };
 };
 
@@ -108,20 +119,27 @@ const createBill = async (body, user) => {
     const customer = found(await Customer.findById(id(body?.customer, "Customer")).lean(), "Customer");
     const { rateDate, date: day, lines, payments, oldGold, ...figures } = await quoteBill(body, user);
     const taken = [];
-    const restock = () => (taken.length ? Item.updateMany({ _id: { $in: taken } }, { status: "In stock" }) : null);
+    // Everything a bill uses up (pieces, old gold, a scheme) is claimed one by one and can all be released.
+    const release = async (billId) => {
+        if (taken.length) await Item.updateMany({ _id: { $in: taken } }, { status: "In stock" });
+        await OldGold.updateOne({ bill: billId }, { bill: null });
+        await Scheme.updateOne({ bill: billId }, { bill: null, status: "Active" });
+    };
+    let billNo;
     return issueBill({
         customer, body, user, date: day, lines, figures, payments, cash: cashOf(payments), extra: { oldGold },
-        claim: async () => {
+        claim: async (billId) => {
+            billNo = billId;
+            const lose = async (message) => { await release(billId); throw new Invalid(message, 409); };
             for (const line of lines) {
                 const { modifiedCount } = await Item.updateOne({ _id: line.item, status: "In stock" }, { status: "Sold" });
-                if (!modifiedCount) {
-                    await restock();
-                    throw new Invalid(`${line.tag} was just sold on another bill`, 409);
-                }
+                if (!modifiedCount) await lose(`${line.tag} was just sold on another bill`);
                 taken.push(line.item);
             }
+            if (body.oldGoldId && !(await OldGold.updateOne({ _id: body.oldGoldId, bill: null }, { bill: billId })).modifiedCount) await lose("That old gold is already used on a bill");
+            if (body.schemeId && !(await Scheme.updateOne({ _id: body.schemeId, status: "Active" }, { bill: billId, status: "Redeemed" })).modifiedCount) await lose("That scheme was just redeemed");
         },
-        undo: restock,
+        undo: () => release(billNo),
     });
 };
 
@@ -134,13 +152,15 @@ const cancelBill = async (billId) => {
     }
     await Item.updateMany({ _id: { $in: bill.lines.map((l) => l.item).filter(Boolean) }, status: "Sold" }, { status: "In stock" });
     await Job.updateOne({ bill: bill._id }, { bill: null, status: "Ready" });
+    await OldGold.updateOne({ bill: bill._id }, { bill: null });
+    await Scheme.updateOne({ bill: bill._id }, { bill: null, status: "Active" });
     for (const p of bill.payments) if (p.mode === "Cash") await giveBackCash(bill.customer, p.date || bill.date, p.amount);
     return bill;
 };
 
 const createEstimate = async (body, user) => {
     const customer = found(await Customer.findById(id(body?.customer, "Customer")).lean(), "Customer");
-    const { rateDate, payments, oldGold, ...quote } = await quoteBill({ ...body, payments: [] }, user);
+    const { rateDate, payments, oldGold, ...quote } = await quoteBill({ ...body, payments: [], schemeId: undefined, oldGoldId: undefined }, user);
     return Estimate.create({ ...quote, number: await nextNumber("estimate", "EST-"), customer: customer._id, createdBy: user?._id });
 };
 
@@ -178,7 +198,7 @@ const returnItems = async (billId, body = {}, user) => {
     await Item.updateMany({ _id: { $in: lines.map((l) => l.item) }, status: "Sold" }, { status: "In stock" });
     const day = today();
     return Return.create({ number: await numbered("CN", day), date: day, bill: bill._id, billNumber: bill.number, customer: bill.customer,
-        lines, taxable, gst, ...tax, total, refund, refundMode, reason: text(body.reason, "Reason", { max: 300 }), createdBy: user?._id });
+        lines, gstRate: bill.gstRate, taxable, gst, ...tax, total, refund, refundMode, reason: text(body.reason, "Reason", { max: 300 }), createdBy: user?._id });
 };
 
 /** Money taken later against a balance. One conditional update, so a bill is never collected twice. */
@@ -239,7 +259,7 @@ const karigarBalances = async () => {
 /** The shop at a glance. Every figure is computed here, from the records. */
 const dashboard = async () => {
     const day = today();
-    const [rate, sales, stock, jobsDue, openJobs, karigars, customers, dues] = await Promise.all([
+    const [rate, sales, stock, jobsDue, openJobs, karigars, customers, dues, returned] = await Promise.all([
         rateOn(day),
         Bill.aggregate([{ $match: { status: "Active", date: { $gte: today(-29) } } }, { $group: { _id: "$date", total: { $sum: "$total" }, bills: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
         Item.aggregate([{ $match: { status: "In stock" } }, { $group: { _id: { metal: "$metal", purity: "$purity" }, pieces: { $sum: 1 }, netWt: { $sum: "$netWt" } } }]),
@@ -248,7 +268,15 @@ const dashboard = async () => {
         karigarBalances(),
         Customer.find({ $or: [{ birthday: { $exists: true } }, { anniversary: { $exists: true } }] }).select("name phone birthday anniversary").limit(5000).lean(),
         Bill.aggregate([{ $match: { status: "Active", balance: { $gt: 0 } } }, { $group: { _id: null, amount: { $sum: "$balance" }, bills: { $sum: 1 } } }]),
+        Return.aggregate([{ $match: { date: { $gte: today(-29) } } }, { $group: { _id: "$date", total: { $sum: "$total" } } }]),
     ]);
+    // Sales are net of what came back that day.
+    for (const r of returned) {
+        const row = sales.find((s) => s._id === r._id);
+        if (row) row.total = money(row.total - r.total);
+        else sales.push({ _id: r._id, total: -r.total, bills: 0 });
+    }
+    sales.sort((a, b) => a._id.localeCompare(b._id));
 
     const week = new Map(Array.from({ length: 8 }, (_, i) => [today(i).slice(5), today(i)]));
     const occasions = customers.flatMap((c) => ["birthday", "anniversary"]

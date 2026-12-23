@@ -5,7 +5,7 @@
 const EDITIONS = {
     isp: { modules: ["sales", "leads"] },
     // Every signed-in person gets the jewellery screens; the routes gate who may change what.
-    jewellery: { modules: [], always: ["jewellery"], api: () => require("./jewellery/routes.js"), mount: "/api/jewellery" },
+    jewellery: { modules: [], always: ["jewellery"], api: () => require("./jewellery/routes.js"), mount: "/api/jewellery", openSunday: true, scan: () => require("./jewellery/recurring.js").spawnMissed() },
 };
 
 const current = () => {

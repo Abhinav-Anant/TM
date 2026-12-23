@@ -5,7 +5,13 @@
 const router = require("express").Router();
 const { protect, adminOnly, allowRoles } = require("../../middleware/authMiddleware.js");
 const { normalizePhone } = require("../../utils/phone.js");
-const { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, Estimate, Return, nextNumber, ITEM_STATUSES, JOB_STATUSES, JOB_TYPES } = require("./models.js");
+const crm = require("./crm.js");
+const reports = require("./reports.js");
+const { sendReport } = require("../../utils/reportFormats.js");
+const stock = require("./stock.js");
+const buying = require("./buying.js");
+const schemes = require("./schemes.js");
+const { Lot, Count, Batch, OldGold, Supplier, Purchase, Scheme, PAY_MODES, Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, Estimate, Return, nextNumber, ITEM_STATUSES, JOB_STATUSES, JOB_TYPES } = require("./models.js");
 const { PURITIES, MAKING_TYPES, grams } = require("./calc.js");
 const { upload } = require("../../middleware/uploadMiddleware.js");
 const { saveFiles, fileUrl } = require("../../controller/file.controller.js");
@@ -83,10 +89,10 @@ router.post("/items", managers, handle(async (req, res) => {
 }));
 router.put("/items/:id", managers, handle(async (req, res) => {
     const item = found(await Item.findById(id(req.params.id, "Item")), "Item");
-    if (item.status === "Sold") throw new Invalid("A sold piece cannot be changed", 409);
+    if (item.status === "Sold" || item.status === "At hallmarking") throw new Invalid(`A piece that is ${item.status.toLowerCase()} cannot be changed`, 409);
     item.set(itemFields(req.body));
     // "Sold" is only ever set by a bill.
-    if (req.body.status) item.status = oneOf(req.body.status, ITEM_STATUSES.filter((s) => s !== "Sold"), "Status");
+    if (req.body.status) item.status = oneOf(req.body.status, ITEM_STATUSES.filter((s) => !["Sold", "At hallmarking"].includes(s)), "Status");
     await item.save();
     res.json({ item });
 }));
@@ -147,6 +153,73 @@ router.get("/karigars/:id/entries", managers, handle(async (req, res) => {
 }));
 router.post("/gold-entries", managers, handle(async (req, res) => res.status(201).json({ entry: await service.createGoldEntry(req.body, req.user) })));
 
-router.get("/options", (req, res) => res.json({ purities: PURITIES, makingTypes: MAKING_TYPES, itemStatuses: ITEM_STATUSES, jobStatuses: JOB_STATUSES, jobTypes: JOB_TYPES }));
+// ---- loose lots, counts, checklists, hallmarking -------------------------------
+router.get("/lots", handle(async (req, res) => res.json({ lots: await stock.lots() })));
+router.post("/lots", managers, handle(async (req, res) => res.status(201).json({ lot: await stock.saveLot(null, req.body) })));
+router.post("/lots/:id/moves", managers, handle(async (req, res) => res.json({ lot: await stock.moveLot(req.params.id, req.body, req.user) })));
+router.get("/counts", handle(async (req, res) => {
+    const counts = await Count.find().sort({ createdAt: -1 }).limit(30).populate("startedBy verifiedBy", "name").lean();
+    // While a count is open the counter is not shown what to expect.
+    res.json({ counts: counts.map((c) => (c.finishedAt ? c : { ...c, expected: c.expected.length })) });
+}));
+router.post("/counts", handle(async (req, res) => res.status(201).json({ count: await stock.startCount(req.body, req.user) })));
+router.post("/counts/:id/scan", handle(async (req, res) => { const count = await stock.scan(req.params.id, req.body.tag); res.json({ scanned: count.scanned }); }));
+router.post("/counts/:id/finish", handle(async (req, res) => res.json({ count: await stock.finishCount(req.params.id) })));
+router.post("/counts/:id/verify", handle(async (req, res) => res.json({ count: await stock.verifyCount(req.params.id, req.user) })));
+router.get("/checklists/:type", handle(async (req, res) => res.json({ checklist: await stock.checklist(req.params.type) })));
+router.post("/checklists/:id/tick", handle(async (req, res) => res.json({ checklist: await stock.tick(req.params.id, req.body, req.user) })));
+router.post("/checklists/:id/sign", handle(async (req, res) => res.json({ checklist: await stock.signChecklist(req.params.id, req.user) })));
+router.get("/hallmarking", managers, handle(async (req, res) => res.json({ batches: await Batch.find().sort({ createdAt: -1 }).limit(100).populate("items", "tag name huid").lean() })));
+router.post("/hallmarking", managers, handle(async (req, res) => res.status(201).json({ batch: await stock.sendForHallmarking(req.body, req.user) })));
+router.post("/hallmarking/:id/receive", managers, handle(async (req, res) => res.json({ batch: await stock.receiveHallmarking(req.params.id, req.body) })));
+
+// ---- buying ------------------------------------------------------------------
+router.get("/old-gold", managers, handle(async (req, res) => res.json({ purchases: await buying.oldGoldList() })));
+router.get("/old-gold/open/:customer", handle(async (req, res) => res.json({
+    purchases: await OldGold.find({ customer: id(req.params.customer, "Customer"), settlement: "Exchange", bill: null }).select("number value netWt").lean(),
+})));
+router.post("/old-gold", handle(async (req, res) => res.status(201).json({ purchase: await buying.buyOldGold(req.body, req.user) })));
+router.get("/suppliers", managers, handle(async (req, res) => res.json({ suppliers: await Supplier.find().sort({ name: 1 }).lean() })));
+router.post("/suppliers", managers, handle(async (req, res) => res.status(201).json({ supplier: await buying.saveSupplier(null, req.body) })));
+router.put("/suppliers/:id", managers, handle(async (req, res) => res.json({ supplier: await buying.saveSupplier(req.params.id, req.body) })));
+router.get("/purchases", adminOnly, handle(async (req, res) => res.json({ purchases: await Purchase.find().sort({ date: -1, createdAt: -1 }).limit(200).populate("supplier", "name").lean() })));
+router.post("/purchases", adminOnly, handle(async (req, res) => res.status(201).json({ purchase: await buying.purchase(req.body, req.user) })));
+router.post("/purchases/:id/pay", adminOnly, handle(async (req, res) => res.json({ purchase: await buying.payPurchase(req.params.id, req.body) })));
+
+// ---- savings schemes ---------------------------------------------------------
+router.get("/schemes", handle(async (req, res) => {
+    const filter = req.query.customer ? { customer: id(req.query.customer, "Customer") } : {};
+    const list = await Scheme.find(filter).sort({ createdAt: -1 }).limit(300).populate("customer", "name phone").lean();
+    res.json({ schemes: list.map((s) => ({ ...s, paid: schemes.paidIn(s), value: schemes.value(s) })) });
+}));
+router.post("/schemes", handle(async (req, res) => res.status(201).json({ scheme: await schemes.join(req.body, req.user) })));
+router.post("/schemes/:id/pay", handle(async (req, res) => res.json({ scheme: await schemes.pay(req.params.id, req.body) })));
+router.post("/schemes/:id/close", adminOnly, handle(async (req, res) => res.json({ scheme: await schemes.close(req.params.id, req.body) })));
+
+// ---- customers' past, enquiries, messages ---------------------------------------
+router.get("/customers/:id/history", handle(async (req, res) => res.json(await crm.history(req.params.id, req.user))));
+router.get("/enquiries", handle(async (req, res) => res.json({ enquiries: await crm.enquiries(), due: await crm.dueFollowUps(req.user) })));
+router.post("/enquiries", handle(async (req, res) => res.status(201).json({ enquiry: await crm.saveEnquiry(null, req.body, req.user) })));
+router.put("/enquiries/:id", handle(async (req, res) => res.json({ enquiry: await crm.saveEnquiry(req.params.id, req.body, req.user) })));
+router.get("/messages/season", managers, handle(async (req, res) => res.json({ customers: await crm.seasonList() })));
+router.post("/messages", managers, handle(async (req, res) => res.json(await crm.message(req.body, req.user))));
+
+// ---- reports -----------------------------------------------------------------
+const COLUMNS = [["date", "Date"], ["type", "Type"], ["number", "Number"], ["customer", "Customer"], ["gstin", "GSTIN"], ["taxable", "Taxable"],
+    ["cgst", "CGST"], ["sgst", "SGST"], ["igst", "IGST"], ["oldGold", "Old gold"], ["total", "Total"]].map(([key, header]) => ({ key, header }));
+router.get("/reports/sales", managers, handle(async (req, res) => {
+    const rows = await reports.salesRegister(req.query);
+    if (["csv", "xlsx"].includes(req.query.format)) return sendReport(res, { title: "Sales register", columns: COLUMNS, rows }, req.query.format);
+    res.json({ ...reports.range(req.query), rows });
+}));
+router.get("/reports/gst", managers, handle(async (req, res) => res.json(await reports.gstSummary(req.query))));
+router.get("/reports/stock", managers, handle(async (req, res) => res.json(await reports.stockValue())));
+router.get("/reports/tally", managers, handle(async (req, res) => {
+    const { from, to } = reports.range(req.query);
+    res.set({ "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": `attachment; filename="tally-${from}-to-${to}.xml"` });
+    res.send(await reports.tallyXml(req.query));
+}));
+
+router.get("/options", (req, res) => res.json({ stages: crm.STAGES, occasions: crm.OCCASIONS, idTypes: buying.ID_TYPES, settlements: buying.SETTLEMENTS, payModes: PAY_MODES, purities: PURITIES, makingTypes: MAKING_TYPES, itemStatuses: ITEM_STATUSES, jobStatuses: JOB_STATUSES, jobTypes: JOB_TYPES }));
 
 module.exports = router;
