@@ -2,6 +2,15 @@
 
 ## Unreleased — SOHO redesign
 
+### Superadmin
+- The vendor account is now a hidden **superadmin**. It sees everything, is left out of member lists, pickers, search,
+  reports and the security log, gets none of the alerts sent to all admins, and shows as "System" on old records.
+- **Only the superadmin appoints admins**: adding one, changing someone to or from admin (a role picker on the Team
+  page), deactivating an admin or resetting an admin's password. Other admins can no longer do these.
+- After updating an existing install, sign in as the superadmin and check there is a visible admin on the Team page
+  (add one, or change someone's role to Admin).
+- A new install can have its own superadmin password: pass `SUPERADMIN_PASSWORD=...` to the install script.
+
 ### Daily digest
 - Every morning, Monday to Saturday at 8:00 AM India time, each active person gets one message with their day:
   **Due today** (their open tasks due today), **Overdue** (their open tasks past due, with the date) and

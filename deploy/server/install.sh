@@ -3,6 +3,7 @@
 # Safe to re-run; a second run updates the code and keeps .env and the database.
 #   sudo DOMAIN=tm.example.com bash install.sh
 # Optional: REPO=<git url>  BRANCH=<branch>
+#           SUPERADMIN_PASSWORD=<password> on the FIRST install gives this server its own superadmin password
 #           IP_ACCESS=true also serves the app on http://<server ip> (stays on until IP_ACCESS=false)
 set -euo pipefail
 
@@ -68,6 +69,12 @@ ALLOW_SIGNUP=false
 STORAGE_DRIVER=local
 DEFAULT_COUNTRY_CODE=91
 EOF
+    # Only the hash is kept, and it is read once, when the account is first created.
+    if [ -n "${SUPERADMIN_PASSWORD:-}" ]; then
+        echo "SUPERADMIN_PASSWORD_HASH=$(P="$SUPERADMIN_PASSWORD" node -e 'require("bcryptjs").hash(process.env.P, 12).then((h) => console.log(h))')" >> .env
+    else
+        echo "warning: no SUPERADMIN_PASSWORD given, this server uses the shared superadmin password"
+    fi
 fi
 chmod 600 .env
 mkdir -p server/uploads
@@ -93,4 +100,4 @@ fi
 nginx -t && systemctl reload nginx
 certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect
 
-echo "== done: https://$DOMAIN (the first account you create becomes the admin)"
+echo "== done: https://$DOMAIN (sign in as the superadmin, then add the firm's admins on the Team page)"

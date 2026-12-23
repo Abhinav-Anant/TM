@@ -16,9 +16,10 @@ const { emailEnabled } = require("./utils/email.js");
 const { whatsappEnabled } = require("./utils/whatsapp.js");
 const User = require("./model/user.model.js");
 
-// Default admin. Only a bcrypt hash is stored: the password cannot be recovered from it.
+// Superadmin (see utils/superadmin.js). Only a bcrypt hash is stored: the password cannot be recovered from it.
 const DEFAULT_ADMIN_EMAIL = "abhinav@spiderlink.in";
 const DEFAULT_ADMIN_HASH = "$2b$12$2POeOnlFkaLscmzJnhacTea6Zd3HqF8VF2gQDYs/vtT761xNjrBE2";
+const { ensureSuperadmin } = require("./utils/superadmin.js");
 
 // Route imports
 const authRoutes = require('./routes/auth.route.js');
@@ -152,13 +153,12 @@ app.listen(PORT, async () => {
         appSettings.startRefresh();
         // Task status "Pending" was renamed "To Do"; idempotent, so safe on every boot.
         await require("./model/task.model.js").collection.updateMany({ status: "Pending" }, { $set: { status: "To Do" } });
-        // Create only if missing, so a password changed later in the app is kept.
-        // Skipped under test, where the suite bootstraps its own first admin.
-        if (process.env.NODE_ENV !== "test") await User.updateOne(
-            { email: DEFAULT_ADMIN_EMAIL },
-            { $setOnInsert: { name: "Admin", email: DEFAULT_ADMIN_EMAIL, password: DEFAULT_ADMIN_HASH, role: "admin" } },
-            { upsert: true }
-        );
+        // The hidden superadmin. An installation may set its own password hash, used only when the account is first made.
+        // Skipped under test, where the suite bootstraps its own accounts.
+        if (process.env.NODE_ENV !== "test") await ensureSuperadmin(User, {
+            email: DEFAULT_ADMIN_EMAIL,
+            hash: process.env.SUPERADMIN_PASSWORD_HASH || DEFAULT_ADMIN_HASH,
+        });
         await require("./controller/product.controller.js").ensureCatalogue();
         await require("./controller/resource.controller.js").ensureResources();
         console.log(`Server is running on port ${PORT}`);

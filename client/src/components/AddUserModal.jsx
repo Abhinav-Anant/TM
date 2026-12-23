@@ -1,9 +1,10 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useContext, useEffect, useId, useState } from 'react';
 import toast from 'react-hot-toast';
 import axiosInstance from '../utils/axiosInstance';
 import { API_PATHS } from '../utils/apiPaths';
 import Modal from './layouts/Modal';
 import Input from '../customcomponent/Input';
+import { UserContext } from '../context/userContext';
 
 const EMPTY = { name: '', email: '', phone: '', password: '', role: 'member', department: '', head: false };
 
@@ -13,6 +14,7 @@ const EMPTY = { name: '', email: '', phone: '', password: '', role: 'member', de
  * the choices that can never be valid (an admin in a department, a member as head).
  */
 const AddUserModal = ({ isOpen, onClose, onCreated }) => {
+  const { user } = useContext(UserContext);
   const [form, setForm] = useState(EMPTY);
   const [departments, setDepartments] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -76,7 +78,7 @@ const AddUserModal = ({ isOpen, onClose, onCreated }) => {
           <select id={roleId} value={form.role} onChange={set('role')} className="field py-2 cursor-pointer">
             <option value="member">Member</option>
             <option value="head">Head</option>
-            <option value="admin">Admin</option>
+            {user?.superadmin && <option value="admin">Admin</option>}
           </select>
           {form.role === 'admin' && (
             <p className="text-xs text-mist mt-1.5">Admins see and manage everything and are not placed in a department.</p>

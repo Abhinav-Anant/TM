@@ -13,7 +13,7 @@ const reply = (mailbox) => ({ companyMailbox: emailEnabled(), defaults: PERSONAL
 
 // GET /api/email/me
 const getMyMailbox = async (req, res) => {
-    const me = await User.findById(req.user._id).select("mailbox").lean();
+    const me = await User.findById(req.user._id).select("mailbox").setOptions({ withSuperadmin: true }).lean();
     res.json(reply(me?.mailbox));
 };
 

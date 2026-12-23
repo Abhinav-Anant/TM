@@ -19,7 +19,8 @@ const getUser = async (req, res) => {
         // sees the people in departments they lead.
         const filter = req.user.role === "head"
             ? { _id: { $in: await departmentMemberIds(headedDepartmentIds(req.user)) } }
-            : { role: { $in: ["member", "head"] } };
+            // Only the superadmin manages admins, so only they get them listed.
+            : { role: { $in: req.user.superadmin ? ["member", "head", "admin"] : ["member", "head"] } };
         // Pickers get active people only; the Team page passes ?includeInactive=true to manage the rest.
         if (req.query.includeInactive !== "true") filter.active = { $ne: false };
 
@@ -161,6 +162,7 @@ const importMembers = async (req, res) => {
 };
 
 const ROLES = ["admin", "head", "member"];
+const ADMINS_ONLY_BY_SUPERADMIN = "Only the superadmin can add, change or remove an admin";
 
 // One person, any role, optionally straight into a department. Department rules
 // are the same ones adding someone on the Departments page enforces.
@@ -175,6 +177,7 @@ const createUser = async (req, res) => {
             return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
         }
         if (!ROLES.includes(role)) return res.status(400).json({ message: "Role must be admin, head or member" });
+        if (role === "admin" && !req.user.superadmin) return res.status(403).json({ message: ADMINS_ONLY_BY_SUPERADMIN });
 
         // Rejected rather than dropped, so the admin is never left believing the
         // person is reachable on WhatsApp.
@@ -232,6 +235,9 @@ const setUserActive = async (req, res) => {
 
         // Deactivating bumps tokenVersion so open sessions and mobile apps are signed out at once.
         const update = active ? { active } : { active, pushTokens: [], $inc: { tokenVersion: 1 } };
+        const target = await User.findById(req.params.id).select("role");
+        if (!target) return res.status(404).json({ message: "User not found" });
+        if (target.role === "admin" && !req.user.superadmin) return res.status(403).json({ message: ADMINS_ONLY_BY_SUPERADMIN });
         const user = await User.findByIdAndUpdate(req.params.id, update, { new: true }).select("-password");
         if (!user) return res.status(404).json({ message: "User not found" });
 
@@ -246,8 +252,8 @@ const setUserActive = async (req, res) => {
 
 
 
-// Admin sets a new password for a head or member (someone locked out). Other admins are
-// off-limits so one admin cannot take over another. Bumping tokenVersion ends their old sessions.
+// Admin sets a new password for a head or member (someone locked out). Other admins are off-limits so one admin
+// cannot take over another; only the superadmin may reset an admin. Bumping tokenVersion ends their old sessions.
 const resetPassword = async (req, res) => {
     try {
         const { password } = req.body;
@@ -258,7 +264,7 @@ const resetPassword = async (req, res) => {
 
         const user = await User.findById(req.params.id);
         if (!user) return res.status(404).json({ message: "User not found" });
-        if (!["head", "member"].includes(user.role)) {
+        if (!["head", "member"].includes(user.role) && !req.user.superadmin) {
             return res.status(403).json({ message: "Only a head's or member's password can be reset" });
         }
 
@@ -271,4 +277,24 @@ const resetPassword = async (req, res) => {
     }
 };
 
-module.exports = { getUser, getUserById, importMembers, createUser, setUserActive, resetPassword }
+// PUT /api/users/:id/role { role } (superadmin). Making someone an admin takes them out of their departments, since
+// admins belong to none.
+const setUserRole = async (req, res) => {
+    try {
+        const { role } = req.body || {};
+        if (!req.user.superadmin) return res.status(403).json({ message: ADMINS_ONLY_BY_SUPERADMIN });
+        if (!ROLES.includes(role)) return res.status(400).json({ message: "Role must be admin, head or member" });
+        const user = mongoose.isValidObjectId(req.params.id) ? await User.findById(req.params.id) : null;
+        if (!user) return res.status(404).json({ message: "User not found" });
+
+        if (role === "admin") user.memberships = [];
+        if (role === "member") user.memberships.forEach((m) => { m.head = false; });
+        user.role = role;
+        await user.save();
+        res.json({ message: `${user.name} is now ${role === "admin" ? "an admin" : `a ${role}`}` });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+module.exports = { getUser, getUserById, importMembers, createUser, setUserActive, setUserRole, resetPassword }

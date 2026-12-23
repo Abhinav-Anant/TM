@@ -93,7 +93,7 @@ const prefsReply = (user) => ({
 
 const getPreferences = async (req, res) => {
     try {
-        res.json(prefsReply(await User.findById(req.user._id).select("phone pushTokens notificationPrefs").lean()));
+        res.json(prefsReply(await User.findById(req.user._id).select("phone pushTokens notificationPrefs").setOptions({ withSuperadmin: true }).lean()));
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -101,7 +101,7 @@ const getPreferences = async (req, res) => {
 
 const updatePreferences = async (req, res) => {
     try {
-        const user = await User.findById(req.user._id).select("phone pushTokens notificationPrefs");
+        const user = await User.findById(req.user._id).select("phone pushTokens notificationPrefs").setOptions({ withSuperadmin: true });
         const { prefs, error } = mergePrefs(user.notificationPrefs, req.body);
         if (error) return res.status(400).json({ message: error });
         user.notificationPrefs = prefs;
@@ -120,7 +120,7 @@ const registerPushToken = async (req, res) => {
         if (!isPushToken(token)) return res.status(400).json({ message: "That is not a push token" });
         // A device that changes hands must not keep buzzing for the previous owner.
         await User.updateMany({ _id: { $ne: req.user._id }, pushTokens: token }, { $pull: { pushTokens: token } });
-        const user = await User.findById(req.user._id).select("pushTokens");
+        const user = await User.findById(req.user._id).select("pushTokens").setOptions({ withSuperadmin: true });
         user.pushTokens = [...new Set([...user.pushTokens.filter((t) => t !== token), token])].slice(-MAX_DEVICES);
         await user.save();
         res.json({ devices: user.pushTokens.length });

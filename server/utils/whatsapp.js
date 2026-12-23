@@ -47,7 +47,7 @@ const gateway = async (path, { method = "GET", key, cookie, body } = {}) => {
  * The account name and password are derived from the user id, so a lost key is recoverable by logging in.
  */
 const accountKey = async (userId) => {
-    const user = await User.findById(userId).select("+waKey");
+    const user = await User.findById(userId).select("+waKey").setOptions({ withSuperadmin: true });
     if (!user) throw new Error("No such user");
     const existing = user.waKey && open(user.waKey);
     if (existing) return existing;
@@ -67,7 +67,7 @@ const accountKey = async (userId) => {
 
 /** The sender's key, or null when they have never started linking. Does not create accounts. */
 const existingKey = async (userId) => {
-    const user = await User.findById(userId).select("+waKey").lean();
+    const user = await User.findById(userId).select("+waKey").setOptions({ withSuperadmin: true }).lean();
     return (user?.waKey && open(user.waKey)) || null;
 };
 
@@ -75,7 +75,7 @@ const companyKey = async () => {
     if (COMPANY_KEY) return COMPANY_KEY;
     const { companyUser, companyEmail } = appSettings.current().whatsapp;
     if (companyUser) return existingKey(companyUser);
-    const company = companyEmail && await User.findOne({ email: companyEmail }).select("_id").lean();
+    const company = companyEmail && await User.findOne({ email: companyEmail }).select("_id").setOptions({ withSuperadmin: true }).lean();
     return company ? existingKey(company._id) : null;
 };
 

@@ -22,7 +22,8 @@ const StatCell = ({ label, count, status, to }) => (
 // `onToggleActive`: admin only - shows the Deactivate / Reactivate button.
 // `onResetPassword`: admin only - shows the Reset password button.
 // `onPhotoChange`: admin only - lets the photo be changed from the card.
-const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword, onPhotoChange }) => {
+// `onRoleChange`: superadmin only - a role picker, the way an admin is appointed or removed.
+const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword, onPhotoChange, onRoleChange }) => {
     const { user } = useContext(UserContext);
     const tasksOf = (status) => tasksUrl(user, { assignee: userInfo?._id, status, label: `${status} tasks for ${userInfo?.name}` });
     const inactive = userInfo?.active === false;
@@ -74,8 +75,16 @@ const UserCard = ({ userInfo, whatsapp, email, onToggleActive, onResetPassword, 
                     <StatCell label="Completed" count={userInfo?.completedTasks || 0} status="Completed" to={tasksOf('Completed')} />
                 </div>
 
-                {(onToggleActive || onResetPassword) && (
-                    <div className="flex justify-end gap-2 mt-3">
+                {(onToggleActive || onResetPassword || onRoleChange) && (
+                    <div className="flex justify-end items-center gap-2 mt-3">
+                        {onRoleChange && (
+                            <select value={userInfo?.role} onChange={(e) => onRoleChange(userInfo, e.target.value)}
+                                aria-label={`Role of ${userInfo?.name}`} className="field py-1 text-xs w-auto mr-auto cursor-pointer">
+                                <option value="member">Member</option>
+                                <option value="head">Head</option>
+                                <option value="admin">Admin</option>
+                            </select>
+                        )}
                         {onResetPassword && (
                             <button type="button" className="btn btn-sm" onClick={() => onResetPassword(userInfo)}>
                                 Reset password
