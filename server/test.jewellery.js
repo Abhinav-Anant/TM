@@ -67,6 +67,40 @@ const { ratePerGram, priceItem, totals, fineWeight } = require("./editions/jewel
         await assert.rejects(service.quoteBill({ items: [{ $ne: null }] }), /not found/);
         assert.strictEqual(await User.countDocuments(), 5);
 
+        // A balance is collected later, never more than is due, even from two counters at once.
+        const owner = await User.findOne({ email: "owner@demo.example" });
+        const clerk = await User.findOne({ email: "sales1@demo.example" });
+        const credit = await service.createBill({ ...sale, payments: [{ mode: "Cash", amount: 100 }] }, owner);
+        const takes = await Promise.allSettled([1, 2].map(() => service.addPayment(String(credit._id), { mode: "UPI", amount: credit.balance })));
+        assert.deepStrictEqual(takes.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+        const settled = await Bill.findById(credit._id).lean();
+        assert.deepStrictEqual([settled.balance, settled.paid, settled.payments.length], [0, settled.total, 2]);
+        await assert.rejects(service.addPayment(String(credit._id), { mode: "UPI", amount: 0 }), /at least/);
+
+        // Counter staff see their own bills; another bill only by its exact number. Managers see them all.
+        const own = await service.listBills(clerk);
+        assert.ok(own.length && own.every((b) => String(b.createdBy) === String(clerk._id)));
+        assert.ok((await service.listBills(owner)).length > own.length);
+        assert.deepStrictEqual((await service.listBills(clerk, credit.number)).map((b) => b.number), [credit.number]);
+        assert.ok((await service.listBills(clerk, "INV-")).every((b) => String(b.createdBy) === String(clerk._id)));
+
+        // Only an admin prices a bill at an earlier day's rate.
+        const other = { items: [String((await Item.findOne({ status: "In stock" }).lean())._id)], date: service.today(-10) };
+        await assert.rejects(service.quoteBill(other, clerk), /Only an admin/);
+        assert.strictEqual((await service.quoteBill(other, owner)).date, other.date);
+
+        process.env.GST_RATE = "";
+        assert.strictEqual(totals([line]).gstRate, 3, "a blank GST_RATE is not zero tax");
+        process.env.GST_RATE = "three";
+        assert.throws(() => totals([line]), /GST_RATE/);
+        delete process.env.GST_RATE;
+
+        // A rate set before seeding counts as data: nothing is written.
+        await mongoose.connection.dropDatabase();
+        await require("./editions/jewellery/models.js").Rate.collection.insertOne({ date: "2000-01-01" });
+        await assert.rejects(seedDemo(), /already has data/);
+        assert.strictEqual(await User.countDocuments(), 0);
+
         console.log("jewellery edition: all checks passed");
     } finally {
         await mongoose.disconnect();

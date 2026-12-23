@@ -44,7 +44,7 @@ router.get("/customers", handle(async (req, res) => {
     const rx = new RegExp(escapeRegex(q), "i");
     const digits = q.replace(/\D/g, "");
     const filter = q ? { $or: [{ name: rx }, ...(digits ? [{ phone: new RegExp(digits) }] : [])] } : {};
-    res.json({ customers: await Customer.find(filter).sort({ name: 1 }).limit(200).lean() });
+    res.json({ customers: await Customer.find(filter).sort({ name: 1 }).limit(5000).lean() });
 }));
 router.post("/customers", handle(async (req, res) => res.status(201).json({ customer: await Customer.create(customerFields(req.body)) })));
 router.put("/customers/:id", handle(async (req, res) => {
@@ -90,15 +90,15 @@ router.put("/items/:id", managers, handle(async (req, res) => {
 
 // ---- billing -----------------------------------------------------------------
 router.get("/bills", handle(async (req, res) => {
-    const bills = await Bill.find().sort({ date: -1, number: -1 }).limit(300).populate("customer", "name phone").lean();
-    res.json({ bills });
+    res.json({ bills: await service.listBills(req.user, text(req.query.q, "Search", { max: 20 })) });
 }));
-router.post("/bills/quote", handle(async (req, res) => res.json({ quote: await service.quoteBill(req.body) })));
+router.post("/bills/quote", handle(async (req, res) => res.json({ quote: await service.quoteBill(req.body, req.user) })));
 router.post("/bills", handle(async (req, res) => res.status(201).json({ bill: await service.createBill(req.body, req.user) })));
 router.get("/bills/:id", handle(async (req, res) => {
     const bill = found(await Bill.findById(id(req.params.id, "Bill")).populate("customer", "name phone address gstin").lean(), "Bill");
     res.json({ bill });
 }));
+router.post("/bills/:id/payments", handle(async (req, res) => res.json({ bill: await service.addPayment(req.params.id, req.body) })));
 router.post("/bills/:id/cancel", adminOnly, handle(async (req, res) => res.json({ bill: await service.cancelBill(req.params.id) })));
 
 // ---- job cards ---------------------------------------------------------------

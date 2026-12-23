@@ -5,7 +5,11 @@
  */
 const PURITIES = { gold: ["24K", "22K", "18K"], silver: ["999", "925"] };
 const MAKING_TYPES = ["perGram", "percent", "flat"];
-const gstRate = () => Number(process.env.GST_RATE ?? 3);
+const gstRate = () => {
+    const rate = Number(process.env.GST_RATE || 3);
+    if (!Number.isFinite(rate) || rate < 0) throw new Error("GST_RATE must be a number");
+    return rate;
+};
 
 const money = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const grams = (n) => Math.round((n + Number.EPSILON) * 1000) / 1000;

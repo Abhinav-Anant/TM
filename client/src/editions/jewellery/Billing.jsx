@@ -13,7 +13,9 @@ const num = (v) => Number(v) || 0;
 /** A new bill: pick a customer and tags; the server prices it, so the screen never does its own arithmetic. */
 const NewBill = ({ onClose, onSaved }) => {
   const [customers] = useData('/customers');
-  const [stock] = useData('/items', { status: 'In stock' });
+  const [tag, setTag] = useState('');
+  const [stock] = useData('/items', { status: 'In stock', q: tag });
+  const [picked, setPicked] = useState({}); // pieces on the bill, kept even when the search moves on
   const [form, setForm] = useState({ customer: '', items: [], discount: '', oldWeight: '', oldPurity: '22K', oldGoldValue: '', paid: '', mode: 'UPI' });
   const [quote, setQuote] = useState(null);
   const [problem, setProblem] = useState('');
@@ -37,7 +39,7 @@ const NewBill = ({ onClose, onSaved }) => {
     const data = await send('post', '/bills', body, 'Bill saved');
     if (data) onSaved(data.bill);
   };
-  const tagOf = (idOf) => stock?.items.find((i) => i._id === idOf);
+  const tagOf = (idOf) => picked[idOf];
 
   return (
     <div className="space-y-3">
@@ -51,8 +53,14 @@ const NewBill = ({ onClose, onSaved }) => {
         </div>
         <div>
           <label className="field-label" htmlFor="b-item">Add a piece by tag</label>
-          <select id="b-item" className="field" value="" onChange={(e) => { if (e.target.value) setForm((f) => ({ ...f, items: [...f.items, e.target.value] })); }}>
-            <option value="">Choose or type the tag…</option>
+          <input className="field mb-2" placeholder="Find by tag, name or HUID" aria-label="Find a piece" value={tag} onChange={(e) => setTag(e.target.value)} />
+          <select id="b-item" className="field" value="" onChange={(e) => {
+            const piece = stock?.items.find((i) => i._id === e.target.value);
+            if (!piece) return;
+            setPicked((p) => ({ ...p, [piece._id]: piece }));
+            setForm((f) => ({ ...f, items: [...f.items, piece._id] }));
+          }}>
+            <option value="">{stock && !stock.items.length ? 'No piece matches' : 'Choose a piece…'}</option>
             {stock?.items.filter((i) => !form.items.includes(i._id)).map((i) => <option key={i._id} value={i._id}>{i.tag} · {i.name} · {grams(i.netWt)}</option>)}
           </select>
         </div>
@@ -77,6 +85,7 @@ const NewBill = ({ onClose, onSaved }) => {
         <div><label className="field-label" htmlFor="b-mode">Paid by</label><select id="b-mode" className="field" value={form.mode} onChange={set('mode')}>{MODES.map((m) => <option key={m}>{m}</option>)}</select></div>
       </div>
       {problem && <p className="text-sm text-alert" role="alert">{problem}</p>}
+      {quote && quote.rateDate !== quote.date && <p className="text-sm text-alert" role="alert">No rate has been set for {day(quote.date)}. This bill uses the rate of {day(quote.rateDate)}.</p>}
       {quote && (
         <dl className="panel p-3 grid grid-cols-2 gap-y-1 text-[13px] num">
           <dt>Subtotal</dt><dd className="text-right">{rupees(quote.subtotal)}</dd>
@@ -95,8 +104,9 @@ const NewBill = ({ onClose, onSaved }) => {
 };
 
 /** The printable invoice. */
-const Invoice = ({ id, canCancel, onClose, onCancelled }) => {
-  const [data] = useData(`/bills/${id}`);
+const Invoice = ({ id, canCancel, onClose, onCancelled, onPaid }) => {
+  const [data, reload] = useData(`/bills/${id}`);
+  const [pay, setPay] = useState({ amount: '', mode: 'UPI' });
   const bill = data?.bill;
   const shop = useCompanyName();
   if (!bill) return <p className="text-sm text-dusk">Loading…</p>;
@@ -128,6 +138,16 @@ const Invoice = ({ id, canCancel, onClose, onCancelled }) => {
           <dt>Balance</dt><dd className="text-right">{rupees(bill.balance)}</dd>
         </dl>
       </div>
+      {bill.status === 'Active' && bill.balance > 0 && (
+        <form className="flex flex-wrap justify-end gap-2 mt-4 no-print" onSubmit={async (e) => {
+          e.preventDefault();
+          if (await send('post', `/bills/${id}/payments`, pay, 'Payment recorded')) { setPay((p) => ({ ...p, amount: '' })); reload(); onPaid(); }
+        }}>
+          <input type="number" min="0.01" step="any" required className="field !w-40" placeholder="Amount received" aria-label="Amount received" value={pay.amount} onChange={(e) => setPay((p) => ({ ...p, amount: e.target.value }))} />
+          <select className="field !w-36" aria-label="Paid by" value={pay.mode} onChange={(e) => setPay((p) => ({ ...p, mode: e.target.value }))}>{MODES.map((m) => <option key={m}>{m}</option>)}</select>
+          <button type="submit" className="btn">Take payment</button>
+        </form>
+      )}
       <div className="flex justify-end gap-2 mt-4 no-print">
         {canCancel && bill.status === 'Active' && <button type="button" className="btn btn-danger" onClick={cancel}>Cancel bill</button>}
         <button type="button" className="btn" onClick={onClose}>Close</button>
@@ -139,13 +159,16 @@ const Invoice = ({ id, canCancel, onClose, onCancelled }) => {
 
 const Billing = () => {
   const { user } = useContext(UserContext);
-  const [data, reload] = useData('/bills');
+  const [q, setQ] = useState('');
+  const [data, reload] = useData('/bills', { q });
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState(null);
 
   return (
     <Page menu="Billing" title="Billing" icon={<LuReceiptIndianRupee />}
       action={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><LuPlus /> New bill</button>}>
+      <input className="field !w-72 mt-4" placeholder="Find by bill number, e.g. INV-00012" aria-label="Find a bill" value={q} onChange={(e) => setQ(e.target.value)} />
+      {user?.role === 'member' && <p className="text-[11px] text-dusk mt-1.5">Your bills are listed. Type a full bill number to open any other.</p>}
       <Table head={['Bill', 'Date', 'Customer', 'Total', 'Balance', '']} empty={data && !data.bills.length ? 'No bills yet.' : ''}>
         {data?.bills.map((b) => (
           <tr key={b._id} className={b.status === 'Cancelled' ? 'opacity-50' : ''}>
@@ -159,7 +182,7 @@ const Billing = () => {
         {creating && <NewBill onClose={() => setCreating(false)} onSaved={(bill) => { setCreating(false); setOpen(bill._id); reload(); }} />}
       </Modal>
       <Modal isOpen={Boolean(open)} onClose={() => setOpen(null)} title="Invoice">
-        {open && <Invoice id={open} canCancel={user?.role === 'admin'} onClose={() => setOpen(null)} onCancelled={() => { setOpen(null); reload(); }} />}
+        {open && <Invoice id={open} canCancel={user?.role === 'admin'} onClose={() => setOpen(null)} onCancelled={() => { setOpen(null); reload(); }} onPaid={reload} />}
       </Modal>
     </Page>
   );

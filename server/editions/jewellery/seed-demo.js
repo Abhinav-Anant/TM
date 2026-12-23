@@ -13,7 +13,7 @@ const User = require("../../model/user.model.js");
 const Department = require("../../model/department.model.js");
 const Task = require("../../model/task.model.js");
 const AppSetting = require("../../model/appSetting.model.js");
-const { Customer, Rate, Item, Bill, Karigar, Job, nextNumber } = require("./models.js");
+const { Customer, Rate, Item, Bill, Karigar, Job, GoldEntry, nextNumber } = require("./models.js");
 const { createBill, createGoldEntry, quoteBill } = require("./service.js");
 const { today } = require("./input.js");
 
@@ -45,7 +45,7 @@ const pick = (list) => list[Math.floor(random() * list.length)];
 
 const assertEmpty = async () => {
     if (String(process.env.EDITION).toLowerCase() !== "jewellery") throw new Error("Demo data is for a jewellery installation: set EDITION=jewellery");
-    const counts = await Promise.all([User.countDocuments(), Customer.countDocuments(), Item.countDocuments(), Task.countDocuments()]);
+    const counts = await Promise.all([User, Task, Department, Customer, Rate, Item, Bill, Karigar, Job, GoldEntry].map((m) => m.countDocuments()));
     if (counts.some(Boolean)) throw new Error("This database already has data. Demo data goes only into an empty installation.");
 };
 
@@ -97,7 +97,7 @@ const seedDemo = async () => {
             const sale = { customer: String(pick(customers)._id), items: [String(items[next++]._id)], date: today(-back) };
             const { total } = await quoteBill(sale);
             const paid = random() < 0.12 ? Math.round(total * 0.7) : total;
-            await createBill({ ...sale, payments: [{ mode: pick(["Cash", "UPI", "Card", "Bank transfer"]), amount: paid }] }, pick(counters));
+            await createBill({ ...sale, payments: [{ mode: pick(["Cash", "UPI", "Card", "Bank transfer"]), amount: paid }] }, { _id: pick(counters)._id, role: "admin" }); // back-dated as an admin would, credited to that counter
         }
     }
 

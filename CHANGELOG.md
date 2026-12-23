@@ -9,6 +9,8 @@
   gold account). ISP installations (the default) are unchanged.
 - Demo data for showing customers, on an empty database only:
   `EDITION=jewellery node server/editions/jewellery/seed-demo.js`, then sign in as `owner@demo.example` / `demo1234`.
+- A balance can be collected later from the invoice. Counter staff see the bills they made, and open any other by its
+  number; only an admin can date a bill in the past.
 - GST is charged at `GST_RATE` (default 3%) on the bill. Have an accountant confirm it before real billing.
 - A new server is installed as a jewellery one with `EDITION=jewellery` passed to the install script.
 

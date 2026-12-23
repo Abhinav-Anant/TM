@@ -4,18 +4,20 @@
  */
 const { Rate, Item, Bill, Customer, GoldEntry, Karigar, Job, nextNumber, PAY_MODES, ENTRY_TYPES } = require("./models.js");
 const { PURITIES, ratePerGram, priceItem, totals, fineWeight, grams, money } = require("./calc.js");
-const { Invalid, text, number, oneOf, date, id, found, today } = require("./input.js");
+const { Invalid, text, number, oneOf, date, id, found, escapeRegex, today } = require("./input.js");
 
 /** The most recent rate card on or before `day`. */
 const rateOn = (day = today()) => Rate.findOne({ date: { $lte: day } }).sort({ date: -1 }).lean();
 
 /** Prices the chosen pieces and applies discount, old gold and payments. Reads only: the preview and the bill share it. */
-const quoteBill = async (body = {}) => {
+const quoteBill = async (body = {}, user) => {
     const ids = (Array.isArray(body.items) ? body.items : []).map((v) => id(v, "Item"));
     if (!ids.length) throw new Invalid("Add at least one piece to the bill");
     if (new Set(ids).size !== ids.length) throw new Invalid("The same piece is on the bill twice");
     const day = date(body.date, "Date") || today();
     if (day > today()) throw new Invalid("A bill cannot be dated in the future");
+    // An earlier date means an earlier rate, so that is the admin's call.
+    if (day < today() && user && user.role !== "admin") throw new Invalid("Only an admin can date a bill in the past", 403);
     const rate = await rateOn(day);
     if (!rate) throw new Invalid("Set the gold and silver rate first");
 
@@ -31,7 +33,7 @@ const quoteBill = async (body = {}) => {
     const oldGoldValue = number(body.oldGoldValue, "Old gold value", { fallback: 0 });
     const payments = (Array.isArray(body.payments) ? body.payments : [])
         .map((p) => ({ mode: oneOf(p?.mode, PAY_MODES, "Payment mode"), amount: number(p?.amount, "Payment amount") }))
-        .filter((p) => p.amount > 0);
+        .filter((p) => p.amount > 0).map((p) => ({ ...p, date: day }));
     const figures = totals(lines, { discount, oldGoldValue, paid: payments.reduce((sum, p) => sum + p.amount, 0) });
     if (figures.taxable < 0) throw new Invalid("The discount is more than the bill");
     if (figures.total < 0) throw new Invalid("The old gold is worth more than the bill");
@@ -46,7 +48,7 @@ const quoteBill = async (body = {}) => {
  */
 const createBill = async (body, user) => {
     const customer = found(await Customer.findById(id(body?.customer, "Customer")).lean(), "Customer");
-    const quote = await quoteBill(body);
+    const quote = await quoteBill(body, user);
     const claimed = [];
     try {
         for (const line of quote.lines) {
@@ -71,6 +73,35 @@ const cancelBill = async (billId) => {
     }
     await Item.updateMany({ _id: { $in: bill.lines.map((l) => l.item) }, status: "Sold" }, { status: "In stock" });
     return bill;
+};
+
+/** Money taken later against a balance. One conditional update, so a bill is never collected twice. */
+const addPayment = async (billId, body = {}) => {
+    const payment = { mode: oneOf(body.mode, PAY_MODES, "Payment mode"), amount: money(number(body.amount, "Payment amount", { min: 0.01 })), date: today() };
+    const bill = await Bill.findOneAndUpdate(
+        { _id: id(billId, "Bill"), status: "Active", balance: { $gte: payment.amount } },
+        [{ $set: {
+            payments: { $concatArrays: ["$payments", [{ $literal: payment }]] },
+            paid: { $round: [{ $add: ["$paid", payment.amount] }, 2] },
+            balance: { $round: [{ $subtract: ["$balance", payment.amount] }, 2] },
+        } }],
+        { new: true },
+    );
+    if (bill) return bill;
+    const current = found(await Bill.findById(billId).lean(), "Bill");
+    if (current.status !== "Active") throw new Invalid("This bill is cancelled", 409);
+    throw new Invalid(`Only ${current.balance} is due on this bill`, 409);
+};
+
+/**
+ * The latest 300 bills, or those whose number matches `q`. Counter staff get the bills they made themselves, plus any
+ * one bill asked for by its full number (to take a balance or reprint): never a list that adds up to the shop's sales.
+ */
+const listBills = (user, q = "") => {
+    const number = String(q).trim().toUpperCase();
+    const match = number ? { number: new RegExp(escapeRegex(number), "i") } : {};
+    const filter = user?.role !== "member" ? match : { $or: [{ ...match, createdBy: user._id }, ...(number ? [{ number }] : [])] };
+    return Bill.find(filter).sort({ date: -1, number: -1 }).limit(300).populate("customer", "name phone").lean();
 };
 
 const createGoldEntry = async (body = {}, user) => {
@@ -129,4 +160,4 @@ const dashboard = async () => {
     };
 };
 
-module.exports = { rateOn, quoteBill, createBill, cancelBill, createGoldEntry, karigarBalances, dashboard };
+module.exports = { today, rateOn, quoteBill, createBill, cancelBill, addPayment, listBills, createGoldEntry, karigarBalances, dashboard };

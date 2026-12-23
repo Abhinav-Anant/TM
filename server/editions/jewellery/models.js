@@ -69,7 +69,7 @@ const Bill = model("JwBill", new Schema({
     oldGold: { weight: Number, purity: String },
     oldGoldValue: Number,
     total: Number,
-    payments: [{ _id: false, mode: { type: String, enum: PAY_MODES }, amount: Number }],
+    payments: [{ _id: false, mode: { type: String, enum: PAY_MODES }, amount: Number, date: String }],
     paid: Number, balance: Number,
     status: { type: String, enum: ["Active", "Cancelled"], default: "Active" },
     createdBy: ref("User"),
