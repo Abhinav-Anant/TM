@@ -19,7 +19,8 @@ const MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
 const PRICE_IN = Number(process.env.AI_PRICE_INPUT_PER_M ?? 0.10);
 const PRICE_OUT = Number(process.env.AI_PRICE_OUTPUT_PER_M ?? 0.50);
 const PER_HOUR = Number(process.env.AI_REQUESTS_PER_HOUR) || 30;
-const FEATURES = ['briefing', 'health', 'reports'];
+// The shop helpers exist only in the jewellery edition, so other editions' settings and status are unchanged.
+const FEATURES = ['briefing', 'health', 'reports', ...(process.env.EDITION === 'jewellery' ? ['shop'] : [])];
 
 let client = null;
 const configured = () => Boolean(process.env.ANTHROPIC_API_KEY);
@@ -46,7 +47,7 @@ class AiUnavailable extends Error {
 
 // ---- settings ---------------------------------------------------------------------------------
 const DEFAULTS = Object.freeze(new AiSetting().toObject());
-const PUBLIC_FIELDS = ['enabled', 'briefing', 'health', 'reports', 'briefingMessage', 'briefingTime', 'monthlyLimitUsd'];
+const PUBLIC_FIELDS = ['enabled', ...FEATURES, 'briefingMessage', 'briefingTime', 'monthlyLimitUsd'];
 
 const getSettings = async () => {
     const saved = await AiSetting.findById('ai').lean();
@@ -57,7 +58,7 @@ const getSettings = async () => {
 /** Validates and saves a partial update. Returns { settings } or { error }. */
 const updateSettings = async (body = {}) => {
     const set = {};
-    for (const key of ['enabled', 'briefing', 'health', 'reports', 'briefingMessage']) {
+    for (const key of ['enabled', ...FEATURES, 'briefingMessage']) {
         if (body[key] === undefined) continue;
         if (typeof body[key] !== 'boolean') return { error: `${key} must be true or false` };
         set[key] = body[key];
@@ -142,48 +143,56 @@ const textOf = (message) => (message.content || [])
     .trim();
 
 /**
+ * One call to the service: the switches, spending limit and hourly limit are checked first and the cost is logged.
+ * `read(message)` returns the usable result, or nothing when the reply can't be used. Throws AiUnavailable.
+ */
+const call = async ({ feature, user, params, read }) => {
+    const blocked = await blockedReason(feature);
+    if (blocked) throw blocked;
+
+    if (user) {
+        const lastHour = await AiUsage.countDocuments({ user: user._id, createdAt: { $gte: new Date(Date.now() - 60 * MINUTE) } });
+        if (lastHour >= PER_HOUR) throw new AiUnavailable('busy', 'Too many AI requests in the last hour. Try again a little later.');
+    }
+
+    let message;
+    try {
+        // Short pieces of work: little reasoning needed, so keep it cheap and quick.
+        message = await getClient().messages.create({ model: MODEL, ...params, output_config: { effort: 'low', ...params.output_config } });
+    } catch (error) {
+        await AiUsage.create({ user: user?._id || null, feature, ok: false });
+        console.error(`AI ${feature} call failed:`, error.status || '', error.message);
+        throw new AiUnavailable('failed', "The AI didn't answer just now. Try again in a minute.");
+    }
+
+    const { input, output, costUsd } = costOf(message.usage);
+    const result = read(message);
+    await AiUsage.create({ user: user?._id || null, feature, inputTokens: input, outputTokens: output, costUsd, ok: Boolean(result) });
+    if (!result) throw new AiUnavailable('failed', "The AI didn't answer just now. Try again in a minute.");
+    return result;
+};
+
+/**
  * Writes (or returns the cached) summary of `data`.
- *   feature       'briefing' | 'health' | 'reports'  (checked against the admin's switches)
+ *   feature       'briefing' | 'health' | 'reports' | 'shop'  (checked against the admin's switches)
  *   user          the manager asking, or null for the scheduled morning run
  *   task          one or two sentences: what to write, how long
  *   data          plain JSON facts
  *   cacheKey      reuse the text while this key is fresh; `refresh` writes a new one
  * Returns { text, at, cached }. Throws AiUnavailable.
  */
-const write = async ({ feature, user = null, task, data, cacheKey, ttlMs = 24 * 60 * MINUTE, refresh = false }) => {
+const write = async ({ feature, user = null, task, data, cacheKey, ttlMs = 24 * 60 * MINUTE, refresh = false, system = SYSTEM }) => {
     if (cacheKey && !refresh) {
         const hit = await AiSummary.findOne({ key: cacheKey, expireAt: { $gt: new Date() } }).lean();
         if (hit) return { text: hit.text, at: hit.updatedAt, cached: true };
     }
 
-    const blocked = await blockedReason(feature);
-    if (blocked) throw blocked;
-
-    if (user) {
-        const lastHour = await AiUsage.countDocuments({ user: user._id, createdAt: { $gte: new Date(Date.now() - 60 * MINUTE) } });
-        if (lastHour >= PER_HOUR) throw new AiUnavailable('busy', 'Too many AI summaries in the last hour. Try again a little later.');
-    }
-
-    let message;
-    try {
-        message = await getClient().messages.create({
-            model: MODEL,
-            max_tokens: 2000,
-            // Short summaries of facts already worked out: little reasoning needed, so keep it cheap and quick.
-            output_config: { effort: 'low' },
-            system: SYSTEM,
-            messages: [{ role: 'user', content: `${task}\n\n<data>\n${JSON.stringify(data)}\n</data>` }],
-        });
-    } catch (error) {
-        await AiUsage.create({ user: user?._id || null, feature, ok: false });
-        console.error(`AI ${feature} call failed:`, error.status || '', error.message);
-        throw new AiUnavailable('failed', "Couldn't write the summary just now. Try again in a minute.");
-    }
-
-    const { input, output, costUsd } = costOf(message.usage);
-    const text = message.stop_reason === 'refusal' ? '' : textOf(message);
-    await AiUsage.create({ user: user?._id || null, feature, inputTokens: input, outputTokens: output, costUsd, ok: Boolean(text) });
-    if (!text) throw new AiUnavailable('failed', "Couldn't write the summary just now. Try again in a minute.");
+    const text = await call({
+        feature,
+        user,
+        params: { max_tokens: 2000, system, messages: [{ role: 'user', content: `${task}\n\n<data>\n${JSON.stringify(data)}\n</data>` }] },
+        read: (message) => (message.stop_reason === 'refusal' ? '' : textOf(message)),
+    });
 
     const now = new Date();
     if (cacheKey) {
@@ -191,6 +200,22 @@ const write = async ({ feature, user = null, task, data, cacheKey, ttlMs = 24 * 
     }
     return { text, at: now, cached: false };
 };
+
+/** Reads something (typed words, a photo) into fields that match `schema`. The caller still checks every value. */
+const extract = ({ feature, user, system, content, schema }) => call({
+    feature,
+    user,
+    params: {
+        max_tokens: 8000,
+        system,
+        messages: [{ role: 'user', content }],
+        output_config: { format: { type: 'json_schema', schema } },
+    },
+    read: (message) => {
+        if (message.stop_reason !== 'end_turn') return null;
+        try { return JSON.parse(textOf(message)); } catch { return null; }
+    },
+});
 
 /** A cached summary if there is one, without ever calling the AI (used by the Excel export). */
 const cachedText = async (cacheKey) => {
@@ -213,5 +238,5 @@ const tryWrite = async (options) => {
 
 module.exports = {
     FEATURES, configured, getSettings, updateSettings, monthUsage, monthStart, blockedReason,
-    write, tryWrite, cachedText, costOf, AiUnavailable, SYSTEM,
+    write, extract, tryWrite, cachedText, costOf, AiUnavailable, SYSTEM,
 };

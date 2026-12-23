@@ -1,6 +1,7 @@
 /** Request values are read through these, so a body can never smuggle in a query operator or a NaN. */
 const mongoose = require("mongoose");
 const { istDayKey } = require("../../utils/workTime.js");
+const { AiUnavailable } = require("../../utils/ai.js");
 
 class Invalid extends Error {
     constructor(message, status = 400) { super(message); this.status = status; }
@@ -43,6 +44,7 @@ const handle = (fn) => async (req, res) => {
         await fn(req, res);
     } catch (error) {
         if (error instanceof Invalid) return res.status(error.status).json({ message: error.message });
+        if (error instanceof AiUnavailable) return res.status(503).json({ message: error.message, reason: error.reason });
         if (error.code === 11000) return res.status(409).json({ message: "That already exists" });
         if (error.name === "ValidationError") return res.status(400).json({ message: error.message });
         console.error("jewellery:", error);

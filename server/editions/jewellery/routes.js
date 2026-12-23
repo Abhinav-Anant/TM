@@ -18,6 +18,7 @@ const { saveFiles, fileUrl } = require("../../controller/file.controller.js");
 const workshop = require("./workshop.js");
 const { Invalid, text, number, oneOf, date, id, found, escapeRegex, today, photos, handle } = require("./input.js");
 const service = require("./service.js");
+const shopAi = require("./ai.js");
 
 const managers = allowRoles("admin", "head");
 router.use(protect);
@@ -221,5 +222,12 @@ router.get("/reports/tally", managers, handle(async (req, res) => {
 }));
 
 router.get("/options", (req, res) => res.json({ stages: crm.STAGES, occasions: crm.OCCASIONS, idTypes: buying.ID_TYPES, settlements: buying.SETTLEMENTS, payModes: PAY_MODES, purities: PURITIES, makingTypes: MAKING_TYPES, itemStatuses: ITEM_STATUSES, jobStatuses: JOB_STATUSES, jobTypes: JOB_TYPES }));
+
+// ---- AI: management only. Drafts and answers; nothing is saved or sent from here. ---------------
+router.get("/ai/briefing", managers, handle(async (req, res) => res.json(await shopAi.briefing(req.user, req.query.refresh === "1"))));
+router.post("/ai/ask", managers, handle(async (req, res) => res.json(await shopAi.ask(req.body.question, req.user))));
+router.post("/ai/message", managers, handle(async (req, res) => res.json(await shopAi.draftMessage(req.body, req.user))));
+router.post("/ai/read-bill", managers, upload.single("image"), handle(async (req, res) => res.json({ draft: await shopAi.readSupplierBill(req.file, req.user) })));
+router.post("/ai/job-draft", managers, handle(async (req, res) => res.json({ draft: await shopAi.draftJob(req.body.text, req.user) })));
 
 module.exports = router;
