@@ -4,7 +4,8 @@
 
 ### Superadmin
 - The vendor account is now a hidden **superadmin**. It sees everything, is left out of member lists, pickers, search,
-  reports and the security log, gets none of the alerts sent to all admins, and shows as "System" on old records.
+  member reports and the security log, gets none of the alerts sent to all admins, and shows as "System" on old records
+  (tasks and leads it already owns are still counted, under that name).
 - **Only the superadmin appoints admins**: adding one, changing someone to or from admin (a role picker on the Team
   page), deactivating an admin or resetting an admin's password. Other admins can no longer do these.
 - After updating an existing install, sign in as the superadmin and check there is a visible admin on the Team page

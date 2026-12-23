@@ -16,21 +16,23 @@ const fail = (res, error) => {
 };
 
 // Everyone who could be the company WhatsApp sender, and whether their phone is linked yet.
-const people = async () => (await User.find({ active: { $ne: false } }).select('name email role waPhone').sort({ name: 1 }).lean())
+// The superadmin is offered to itself only.
+const people = async (viewer) => (await User.find({ active: { $ne: false } }).select('name email role waPhone')
+    .setOptions({ withSuperadmin: Boolean(viewer.superadmin) }).sort({ name: 1 }).lean())
     .map((u) => ({ _id: u._id, name: u.name, email: u.email, role: u.role, linked: Boolean(u.waPhone) }));
 
-const reply = async (settings = appSettings.view()) => ({
+const reply = async (viewer, settings = appSettings.view()) => ({
     settings,
     alerts: companyTable(),
     ai: { configured: ai.configured() },
-    whatsapp: { gateway: whatsappEnabled, people: await people() },
+    whatsapp: { gateway: whatsappEnabled, people: await people(viewer) },
 });
 
 // GET /api/settings (admin)
 const getSettings = async (req, res) => {
     try {
         await appSettings.load();
-        res.json(await reply());
+        res.json(await reply(req.user));
     } catch (error) { fail(res, error); }
 };
 
@@ -38,13 +40,14 @@ const getSettings = async (req, res) => {
 const putSettings = async (req, res) => {
     try {
         const who = req.body?.whatsapp?.companyUser;
-        if (who) {
-            const person = mongoose.isValidObjectId(who) && await User.exists({ _id: who, active: { $ne: false } });
+        // An unchanged sender needs no check, so saving the other fields never trips over the hidden account.
+        if (who && String(who) !== String(appSettings.view().whatsapp?.companyUser || '')) {
+            const person = mongoose.isValidObjectId(who) && await User.findOne({ _id: who, active: { $ne: false } }).select('_id').setOptions({ withSuperadmin: Boolean(req.user.superadmin) });
             if (!person) return res.status(400).json({ message: 'Pick an active person to send company WhatsApp messages' });
         }
         const { settings, error } = await appSettings.save(req.body);
         if (error) return res.status(400).json({ message: error });
-        res.json(await reply(settings));
+        res.json(await reply(req.user, settings));
     } catch (error) { fail(res, error); }
 };
 

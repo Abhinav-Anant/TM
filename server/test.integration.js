@@ -3408,6 +3408,14 @@ const waitForServer = async () => {
             assert.strictEqual(seen.body.comments[0].user.name, "System");
             assert.ok(!seen.text.includes("boss@example.test"));
             assert.ok((await call("GET", "/api/audit", { token: A })).text.includes("boss@example.test") === false, "not in the security log");
+            // Records that already point at it stay editable, and its email cannot be taken or imitated.
+            await mongoose.connection.collection("projects").insertOne({ name: "Old project", manager: boss._id && new mongoose.Types.ObjectId(boss._id), members: [new mongoose.Types.ObjectId(boss._id)], status: "Active", createdBy: new mongoose.Types.ObjectId(admin._id), createdAt: new Date(), updatedAt: new Date() });
+            const old = await mongoose.connection.collection("projects").findOne({ name: "Old project" });
+            const kept = await call("PUT", `/api/projects/${old._id}`, { token: A, body: { name: "Old project renamed", manager: id, members: [id] } });
+            assert.strictEqual(kept.status, 200, kept.text);
+            assert.strictEqual((await call("POST", "/api/users", { token: A, body: { name: "Twin", email: "Boss@example.test", password: "secret123", role: "member" } })).status, 409);
+            const sheet = await call("GET", "/api/reports/export/tasks", { token: A });
+            assert.strictEqual(sheet.status, 200);
             pass("Hidden superadmin", "signs in, unlisted everywhere, 404 by id, old records read System, alone manages admins");
         }
 

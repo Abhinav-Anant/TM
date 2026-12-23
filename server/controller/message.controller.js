@@ -218,7 +218,7 @@ const acknowledge = async (req, res) => {
 
         const populated = await populateAll(Message.findById(updated._id));
         const where = populated.task ? `on task "${populated.task.title}"` : populated.lead ? `on lead ${populated.lead.company}` : "";
-        const sender = await User.findById(updated.from).select("role memberships");
+        const sender = await User.findById(updated.from).select("role memberships").setOptions({ withSuperadmin: true });
         await notify({
             userIds: [updated.from],
             actor: req.user,

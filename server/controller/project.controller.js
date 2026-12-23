@@ -82,15 +82,19 @@ const cleanProject = async (body, user, existing) => {
     const due = "dueDate" in data ? data.dueDate : existing?.dueDate;
     if (start && due && due < start) return bad("The due date cannot be before the start date");
 
+    // People already on the project are kept without a lookup: one of them may be the hidden superadmin, and the
+    // form sends everybody back.
+    const kept = new Set([existing?.manager, ...(existing?.members || [])].filter(Boolean).map((p) => String(p._id || p)));
     if ("manager" in body) {
-        if (body.manager && (!mongoose.isValidObjectId(body.manager) || !(await User.exists({ _id: body.manager })))) {
+        if (body.manager && !kept.has(String(body.manager)) && (!mongoose.isValidObjectId(body.manager) || !(await User.exists({ _id: body.manager })))) {
             return bad("Project manager not found", 404);
         }
         data.manager = body.manager || null;
     }
     if ("members" in body) {
         const ids = [...new Set((Array.isArray(body.members) ? body.members : []).map(String))];
-        if (ids.some((id) => !mongoose.isValidObjectId(id)) || (await User.countDocuments({ _id: { $in: ids } })) !== ids.length) {
+        const added = ids.filter((id) => !kept.has(id));
+        if (added.some((id) => !mongoose.isValidObjectId(id)) || (await User.countDocuments({ _id: { $in: added } })) !== added.length) {
             return bad("One of the members does not exist", 404);
         }
         data.members = ids;

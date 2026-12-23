@@ -43,7 +43,8 @@ const exportTasksReport = async (req, res) => {
         // Loop through tasks and add rows to the worksheet
         tasks.forEach((task) => {
             const assignedTo = task.assignedTo
-                .map((user) => `${user.name} (${user.email})`)
+                // No email on the hidden superadmin's references.
+                .map((user) => (user.email ? `${user.name} (${user.email})` : user.name))
                 .join(", ");
 
             worksheet.addRow({

@@ -117,7 +117,7 @@ const importMembers = async (req, res) => {
         }
 
         // One query instead of one per row; the unique index is still the real guard.
-        const existing = await User.find({ email: { $in: rows.map((r) => r.email) } }).select("email");
+        const existing = await User.find({ email: { $in: rows.map((r) => r.email) } }).select("email").setOptions({ withSuperadmin: true });
         const taken = new Set(existing.map((user) => user.email.toLowerCase()));
 
         const fresh = rows.filter((row) => !taken.has(row.email));
@@ -198,7 +198,7 @@ const createUser = async (req, res) => {
 
         // Emails from signup were never lowercased, so match case-insensitively.
         const escaped = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        if (await User.exists({ email: new RegExp(`^${escaped}$`, "i") })) {
+        if (await User.findOne({ email: new RegExp(`^${escaped}$`, "i") }).select("_id").setOptions({ withSuperadmin: true })) {
             return res.status(409).json({ message: "A user with that email already exists" });
         }
 
