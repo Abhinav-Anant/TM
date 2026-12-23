@@ -37,7 +37,7 @@ const ShopHome = ({ navigation }) => {
                     {RATES.map(([key, label]) => <Field key={key} label={`${label}, ₹ per gram`} keyboardType="decimal-pad" value={String(rates[key] ?? '')} onChangeText={(v) => setRates((r) => ({ ...r, [key]: v }))} />)}
                     <Button title="Save rate" onPress={saveRates} />
                 </Card>
-            ) : <Button title="Set today's rate" kind="secondary" style={{ marginTop: 12 }} onPress={() => setRates({ ...data.rate })} />)}
+            ) : <Button title="Set today's rate" kind="secondary" style={{ marginTop: 12 }} onPress={() => setRates(Object.fromEntries(RATES.map(([key]) => [key, data.rate?.[key] ?? ''])))} />)}
 
             <Section title="At the counter">
                 <View style={{ gap: 8 }}>

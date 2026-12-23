@@ -12,21 +12,23 @@ const load = async (query) => {
     const { from, to } = range(query);
     const between = { date: { $gte: from, $lte: to } };
     const [bills, returns] = await Promise.all([
-        Bill.find({ ...between, status: "Active" }).sort({ date: 1, createdAt: 1 }).populate("customer", "name gstin").lean(),
+        Bill.find(between).sort({ date: 1, createdAt: 1 }).populate("customer", "name gstin").lean(),
         Return.find(between).sort({ date: 1, createdAt: 1 }).populate("customer", "name gstin").lean(),
     ]);
-    return { from, to, bills, returns };
+    return { from, to, bills: bills.filter((b) => b.status === "Active"), cancelled: bills.filter((b) => b.status !== "Active"), returns };
 };
 
 /** One row per bill, and one negative row per credit note. */
 const salesRegister = async (query) => {
-    const { bills, returns } = await load(query);
+    const { bills, cancelled, returns } = await load(query);
     const row = (d, sign, type) => ({
         date: d.date, type, number: d.number, customer: d.customer?.name || "", gstin: d.customer?.gstin || "",
         taxable: sign * d.taxable, cgst: sign * (d.cgst || 0), sgst: sign * (d.sgst || 0), igst: sign * (d.igst || 0),
         oldGold: sign * (d.oldGoldValue || 0), total: sign * d.total,
     });
-    return [...bills.map((b) => row(b, 1, "Sale")), ...returns.map((r) => row(r, -1, "Credit note"))];
+    // A cancelled bill keeps its line, at zero, so the invoice numbers have no unexplained gaps.
+    const sales = [...bills.map((b) => row(b, 1, "Sale")), ...cancelled.map((b) => row(b, 0, "Cancelled"))].sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number));
+    return [...sales, ...returns.map((r) => row(r, -1, "Credit note"))];
 };
 
 /** Tax by rate, net of credit notes, for the accountant's return. */

@@ -95,6 +95,7 @@ const Return = model("JwReturn", new Schema({
     lines: [lineShape],
     gstRate: Number, taxable: Number, gst: Number, cgst: Number, sgst: Number, igst: Number, total: Number,
     refund: Number, refundMode: { type: String, enum: PAY_MODES },
+    bonusKept: Number, // scheme bonus taken out of the money paid back
     reason: { type: String, maxlength: 300 },
     createdBy: ref("User"),
 }, { timestamps: true }).index({ date: -1 }));
@@ -114,6 +115,8 @@ const Bill = model("JwBill", new Schema({
     total: Number,
     payments: [{ _id: false, mode: { type: String, enum: [...PAY_MODES, "Advance", "Scheme"] }, amount: Number, date: String }],
     job: ref("JwJob"),
+    schemeBonus: Number,
+    cashBefore: Number, // cash taken for this sale before the bill: a job's advance
     paid: Number, balance: Number,
     status: { type: String, enum: ["Active", "Cancelled"], default: "Active" },
     createdBy: ref("User"),
@@ -138,6 +141,7 @@ const Job = model("JwJob", new Schema({
     karigar: ref("JwKarigar"),
     advanceMode: { type: String, enum: PAY_MODES },
     advanceDate: String,
+    refund: { amount: Number, mode: String, date: String }, // advance paid back
     photos: [String],
     stones: [{ _id: false, name: String, count: Number, carat: Number }],
     readyToldAt: { type: Date, default: null },
@@ -169,7 +173,7 @@ models.Lot = model("JwLot", new Schema({
 }, { timestamps: true }));
 // A stock count: what should be there, what was scanned, and who checked it.
 models.Count = model("JwCount", new Schema({
-    date: String, tray: String, expected: [String], scanned: [String], missing: [String], unexpected: [String],
+    date: String, tray: String, expected: [String], scanned: [String], scanners: [ref("User")], missing: [String], unexpected: [String],
     startedBy: ref("User"), finishedAt: { type: Date, default: null }, verifiedBy: ref("User"), verifiedAt: Date,
 }, { timestamps: true }));
 models.Checklist = model("JwChecklist", new Schema({

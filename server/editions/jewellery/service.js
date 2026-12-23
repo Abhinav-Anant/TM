@@ -7,7 +7,8 @@ const schemes = require("./schemes.js");
 const { OldGold, Scheme, Shop, Estimate, Return, Rate, Item, Bill, Customer, GoldEntry, Karigar, Job, nextNumber, PAY_MODES, ENTRY_TYPES } = require("./models.js");
 const { PURITIES, ratePerGram, priceItem, totals, fineWeight, grams, money } = require("./calc.js");
 const rules = require("./invoicing.js");
-const { cashOf, takeCash, giveBackCash } = require("./cash.js");
+const { CASH_LIMIT } = rules;
+const { cashOf, takeCash, giveBackCash, underLimit, refuse } = require("./cash.js");
 const appSettings = require("../../utils/appSettings.js");
 const { Invalid, text, number, oneOf, date, id, found, escapeRegex, today } = require("./input.js");
 
@@ -55,6 +56,8 @@ const quoteBill = async (body = {}, user) => {
     if (exchange && exchange.settlement !== "Exchange") throw new Invalid("That old gold was paid for in money", 409);
     if (exchange && exchange.bill) throw new Invalid(`${exchange.number} is already used on a bill`, 409);
     if (exchange && body.customer && String(exchange.customer) !== String(body.customer)) throw new Invalid("That old gold belongs to another customer");
+    // Counter staff cannot type a value: the old gold has to be weighed, identified and recorded first.
+    if (!exchange && user?.role === "member" && Number(body.oldGoldValue) > 0) throw new Invalid("Record the old gold under Buying first, then choose it on the bill", 403);
     const oldGoldValue = exchange ? exchange.value : number(body.oldGoldValue, "Old gold value", { fallback: 0 });
     const payments = (Array.isArray(body.payments) ? body.payments : [])
         .map((p) => ({ mode: oneOf(p?.mode, PAY_MODES, "Payment mode"), amount: number(p?.amount, "Payment amount") }))
@@ -63,13 +66,15 @@ const quoteBill = async (body = {}, user) => {
     const scheme = body.schemeId ? await schemes.get(body.schemeId) : null;
     if (scheme && scheme.status !== "Active") throw new Invalid(`That scheme is already ${scheme.status.toLowerCase()}`, 409);
     if (scheme && body.customer && String(scheme.customer) !== String(body.customer)) throw new Invalid("That scheme belongs to another customer");
-    if (scheme && schemes.value(scheme) > 0) payments.unshift({ mode: "Scheme", amount: schemes.value(scheme), date: day });
+    if (scheme && !(schemes.value(scheme) > 0)) throw new Invalid("That scheme has nothing paid in to use", 409);
+    if (scheme) payments.unshift({ mode: "Scheme", amount: schemes.value(scheme), date: day });
+    const used = scheme ? { instalments: scheme.instalments.length, bonus: money(schemes.value(scheme) - schemes.paidIn(scheme)) } : undefined;
     const figures = totals(lines, { discount, oldGoldValue, paid: payments.reduce((sum, p) => sum + p.amount, 0) });
     if (figures.taxable < 0) throw new Invalid("The discount is more than the bill");
     if (figures.total < 0) throw new Invalid("The old gold is worth more than the bill");
     if (figures.balance < 0) throw new Invalid("The payments are more than the amount due");
     const oldGold = exchange ? { weight: exchange.netWt, purity: `${exchange.purityPct}%`, record: exchange._id } : oldGoldValue > 0 ? { weight: number(body.oldGold?.weight, "Old gold weight", { fallback: 0 }), purity: text(body.oldGold?.purity, "Purity", { max: 4 }) } : undefined;
-    return { date: day, rateDate: rate.date, lines, ...figures, oldGold, payments };
+    return { date: day, rateDate: rate.date, lines, ...figures, oldGold, payments, scheme: used };
 };
 
 /** PAN and address, which the law asks of the buyer on larger bills. */
@@ -94,6 +99,7 @@ const numbered = async (prefix, date) => {
  * cash, takes what it must (`claim`) and saves. If anything fails, `undo` and the cash reservation put it all back.
  */
 const issueBill = async ({ customer, body, user, date: day, lines, figures, payments, cash, claim, undo, extra = {} }) => {
+    underLimit((extra.cashBefore || 0) + cash);
     const buyer = buyerChecks(customer, figures, body);
     const shop = await getShop();
     const tax = rules.splitTax(figures.gst, rules.isInterState(shop.gstin, customer.gstin));
@@ -117,7 +123,7 @@ const issueBill = async ({ customer, body, user, date: day, lines, figures, paym
  */
 const createBill = async (body, user) => {
     const customer = found(await Customer.findById(id(body?.customer, "Customer")).lean(), "Customer");
-    const { rateDate, date: day, lines, payments, oldGold, ...figures } = await quoteBill(body, user);
+    const { rateDate, date: day, lines, payments, oldGold, scheme: used, ...figures } = await quoteBill(body, user);
     const taken = [];
     // Everything a bill uses up (pieces, old gold, a scheme) is claimed one by one and can all be released.
     const release = async (billId) => {
@@ -127,7 +133,7 @@ const createBill = async (body, user) => {
     };
     let billNo;
     return issueBill({
-        customer, body, user, date: day, lines, figures, payments, cash: cashOf(payments), extra: { oldGold },
+        customer, body, user, date: day, lines, figures, payments, cash: cashOf(payments), extra: { oldGold, schemeBonus: used?.bonus },
         claim: async (billId) => {
             billNo = billId;
             const lose = async (message) => { await release(billId); throw new Invalid(message, 409); };
@@ -137,7 +143,7 @@ const createBill = async (body, user) => {
                 taken.push(line.item);
             }
             if (body.oldGoldId && !(await OldGold.updateOne({ _id: body.oldGoldId, bill: null }, { bill: billId })).modifiedCount) await lose("That old gold is already used on a bill");
-            if (body.schemeId && !(await Scheme.updateOne({ _id: body.schemeId, status: "Active" }, { bill: billId, status: "Redeemed" })).modifiedCount) await lose("That scheme was just redeemed");
+            if (body.schemeId && !(await Scheme.updateOne({ _id: body.schemeId, status: "Active", instalments: { $size: used.instalments } }, { bill: billId, status: "Redeemed" })).modifiedCount) await lose("That scheme was just changed; price the bill again");
         },
         undo: () => release(billNo),
     });
@@ -160,7 +166,7 @@ const cancelBill = async (billId) => {
 
 const createEstimate = async (body, user) => {
     const customer = found(await Customer.findById(id(body?.customer, "Customer")).lean(), "Customer");
-    const { rateDate, payments, oldGold, ...quote } = await quoteBill({ ...body, payments: [], schemeId: undefined, oldGoldId: undefined }, user);
+    const { rateDate, payments, oldGold, scheme, ...quote } = await quoteBill({ ...body, payments: [], schemeId: undefined, oldGoldId: undefined }, user);
     return Estimate.create({ ...quote, number: await nextNumber("estimate", "EST-"), customer: customer._id, createdBy: user?._id });
 };
 
@@ -187,18 +193,24 @@ const returnItems = async (billId, body = {}, user) => {
     const share = bill.subtotal ? bill.taxable / bill.subtotal : 1;
     const taxable = money(lines.reduce((n, l) => n + l.amount, 0) * share);
     const gst = money(taxable * bill.gstRate / 100);
-    const total = Math.round(taxable + gst);
+    // The last piece back takes whatever is left, so the credit notes add up to the sale exactly.
+    const sold = Math.round(bill.taxable + bill.gst);
+    const last = bill.lines.every((l) => !l.item || l.returned || ids.includes(String(l.item)));
+    const total = last ? sold - (bill.returned || 0) : Math.round(taxable + gst);
     const tax = rules.splitTax(gst, bill.igst > 0);
     // What is still owed is cleared first; the update is atomic against a payment landing at the same moment.
     const before = await Bill.findOneAndUpdate({ _id: bill._id }, [{ $set: {
         returned: { $add: [{ $ifNull: ["$returned", 0] }, total] },
         balance: { $round: [{ $max: [{ $subtract: ["$balance", total] }, 0] }, 2] },
     } }]).lean();
-    const refund = money(Math.max(0, total - before.balance));
+    const owedBack = money(Math.max(0, total - before.balance));
+    // A scheme's bonus was never paid in, so it is not paid out: the returned share of it is held back.
+    const bonusKept = bill.schemeBonus && sold ? money(Math.min(owedBack, bill.schemeBonus * total / sold)) : 0;
+    const refund = money(owedBack - bonusKept);
     await Item.updateMany({ _id: { $in: lines.map((l) => l.item) }, status: "Sold" }, { status: "In stock" });
     const day = today();
     return Return.create({ number: await numbered("CN", day), date: day, bill: bill._id, billNumber: bill.number, customer: bill.customer,
-        lines, gstRate: bill.gstRate, taxable, gst, ...tax, total, refund, refundMode, reason: text(body.reason, "Reason", { max: 300 }), createdBy: user?._id });
+        lines, gstRate: bill.gstRate, taxable, gst, ...tax, total, refund, bonusKept, refundMode, reason: text(body.reason, "Reason", { max: 300 }), createdBy: user?._id });
 };
 
 /** Money taken later against a balance. One conditional update, so a bill is never collected twice. */
@@ -207,8 +219,11 @@ const addPayment = async (billId, body = {}) => {
     const known = found(await Bill.findById(id(billId, "Bill")).lean(), "Bill");
     const cash = cashOf([payment]);
     await takeCash(known.customer, payment.date, cash);
+    // Cash already taken on this sale, so the whole of it stays under the limit too.
+    const cashSoFar = { $add: [{ $ifNull: ["$cashBefore", 0] }, { $sum: { $map: {
+        input: { $filter: { input: "$payments", cond: { $eq: ["$$this.mode", "Cash"] } } }, in: "$$this.amount" } } }] };
     const bill = await Bill.findOneAndUpdate(
-        { _id: billId, status: "Active", balance: { $gte: payment.amount } },
+        { _id: billId, status: "Active", balance: { $gte: payment.amount }, ...(cash && { $expr: { $lt: [cashSoFar, CASH_LIMIT - cash] } }) },
         [{ $set: {
             payments: { $concatArrays: ["$payments", [{ $literal: payment }]] },
             paid: { $round: [{ $add: ["$paid", payment.amount] }, 2] },
@@ -220,6 +235,7 @@ const addPayment = async (billId, body = {}) => {
     await giveBackCash(known.customer, payment.date, cash);
     const current = await Bill.findById(billId).lean();
     if (current.status !== "Active") throw new Invalid("This bill is cancelled", 409);
+    if (current.balance >= payment.amount) throw refuse();
     throw new Invalid(`Only ${current.balance} is due on this bill`, 409);
 };
 

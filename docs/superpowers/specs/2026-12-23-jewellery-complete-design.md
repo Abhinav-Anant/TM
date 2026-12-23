@@ -32,3 +32,13 @@ the missed-recurring-task sweep (both switched on by the edition).
 
 ## Not doing
 Hindi/Marathi, multi-branch, e-invoicing/GSTR filing (Tally does filing), payment gateway, loyalty points.
+
+## Tightened after code review
+
+- The ₹2,00,000 cash limit also applies to one bill, one job (with its advance) and one scheme, not only per day.
+- A scheme takes one instalment a month (missed ones can be caught up), nothing after a year, and its bonus is never
+  paid out as money on a return.
+- An advance above the job's bill, or on a cancelled job, is recorded as paid back.
+- Counter staff: old gold only from a recorded purchase at the card's 24K rate; only their own bills and estimates in a
+  customer's history.
+

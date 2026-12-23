@@ -159,7 +159,11 @@ const seedRest = async ({ owner, manager, sales1, sales2, workshop, customers, g
     for (const [i, paidMonths] of [[1, 7], [4, 11], [8, 3], [12, 1]].entries()) {
         const [customer, months] = paidMonths;
         const scheme = await schemes.join({ customer: who(customer), monthly: 3000 + i * 1000, months: 11, bonus: 2000 }, sales1);
+        // Joined months ago, one instalment a month since.
+        await models.Scheme.updateOne({ _id: scheme._id }, { startDate: today(-30 * months) });
         for (let n = 0; n < months; n += 1) await schemes.pay(String(scheme._id), { mode: "UPI" });
+        const dated = (await schemes.get(String(scheme._id))).instalments.map((p, n) => ({ ...p, date: today(-30 * (months - n)) }));
+        await models.Scheme.updateOne({ _id: scheme._id }, { instalments: dated });
     }
 
     for (const [customer, grossWt, netWt, purityPct, settlement] of [[2, 14.2, 13.6, 91.4, "Exchange"], [9, 8, 7.5, 75, "Bank transfer"], [15, 22.5, 21.9, 88, "Exchange"]]) {

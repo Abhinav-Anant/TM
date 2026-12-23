@@ -23,7 +23,7 @@ const oneOf = (v, list, label) => {
 };
 const date = (v, label, { required = false } = {}) => {
     if (!v && !required) return undefined;
-    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) throw new Invalid(`${label} must be a date`);
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)) || new Date(v).toISOString().slice(0, 10) !== v) throw new Invalid(`${label} must be a date`);
     return v;
 };
 const id = (v, label) => {

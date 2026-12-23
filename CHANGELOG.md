@@ -13,6 +13,21 @@
   number; only an admin can date a bill in the past.
 - GST is charged at `GST_RATE` (default 3%) on the bill. Have an accountant confirm it before real billing.
 - A new server is installed as a jewellery one with `EDITION=jewellery` passed to the install script.
+- **Billing:** GST tax invoice (shop GSTIN, HSN, CGST/SGST or IGST), estimates, returns with printable credit notes,
+  5% job work on repairs, PAN or Form 97 above ₹2,00,000. Cash stays under ₹2,00,000 per buyer per day, and per bill,
+  job or scheme.
+- **Stock and workshop:** photos, barcode tags, loose metal and stones, tray counts checked by a second person, opening
+  and closing checklists, hallmarking batches; job cards with photos and stones, a WhatsApp message when ready, billing
+  from the card, and any advance paid back recorded.
+- **Buying and schemes:** old gold with seller ID, suppliers and purchases, savings schemes of up to eleven months.
+- **Customers and reports:** past orders, enquiries with follow-ups, season invites; sales register and GST summary
+  (Excel/CSV), Tally file, stock value and ageing.
+- **AI for management only:** morning briefing, questions about the shop, message drafts, reading a supplier bill photo,
+  turning a spoken order into a job card. Needs the firm's own API key.
+- **Phone app** (`EDITION=jewellery` build): tag scanning, billing, job cards, customers, stock count, assistant.
+- **Per-firm installs:** nightly backup, restore, install from a package or on a machine at the shop.
+- Counter staff now record old gold under Buying before using it on a bill, and see only their own bills and estimates
+  in a customer's history. A repeating task that was missed gets its next copy, and the digest also goes on Sundays.
 
 ### Superadmin
 - The vendor account is now a hidden **superadmin**. It sees everything, is left out of member lists, pickers, search,

@@ -11,6 +11,8 @@ const num = (v) => Number(v) || 0;
 
 /** A new bill: pick a customer and tags; the server prices it, so the screen never does its own arithmetic. */
 const NewBill = ({ onClose, onSaved }) => {
+  // Counter staff use a recorded old-gold purchase; only management may type a value.
+  const staff = useContext(UserContext).user?.role === 'member';
   const [customers] = useData('/customers');
   const [tag, setTag] = useState('');
   const [stock] = useData('/items', { status: 'In stock', q: tag });
@@ -95,7 +97,7 @@ const NewBill = ({ onClose, onSaved }) => {
               {openGold.purchases.map((p) => <option key={p._id} value={p._id}>{p.number} · {rupees(p.value)}</option>)}
             </select></div>
         )}
-        {!form.oldGoldId && <>
+        {!form.oldGoldId && !staff && <>
           <div><label className="field-label" htmlFor="b-ow">Old gold weight (g)</label><input id="b-ow" type="number" min="0" step="any" className="field" value={form.oldWeight} onChange={set('oldWeight')} /></div>
           <div><label className="field-label" htmlFor="b-purity">Old gold purity</label><select id="b-purity" className="field" value={form.oldPurity} onChange={set('oldPurity')}>{['24K', '22K', '18K'].map((p) => <option key={p}>{p}</option>)}</select></div>
           <div><label className="field-label" htmlFor="b-ov">Old gold value (₹)</label><input id="b-ov" type="number" min="0" step="any" className="field" value={form.oldGoldValue} onChange={set('oldGoldValue')} /></div>
@@ -114,6 +116,7 @@ const NewBill = ({ onClose, onSaved }) => {
           <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={form.form97} onChange={(e) => setForm((f) => ({ ...f, form97: e.target.checked }))} /> Form 97 taken (no PAN)</label>
         </>}
       </div>
+      {staff && !form.oldGoldId && <p className="text-[11px] text-dusk">Taking old gold in exchange? Record it under Buying first, then choose it here.</p>}
       {problem && <p className="text-sm text-alert" role="alert">{problem}</p>}
       {quote && quote.rateDate !== quote.date && <p className="text-sm text-alert" role="alert">No rate has been set for {day(quote.date)}. This bill uses the rate of {day(quote.rateDate)}.</p>}
       {quote && (
@@ -254,10 +257,39 @@ const Estimate = ({ estimate, onClose }) => {
         <Lines lines={estimate.lines} />
         <dl className="grid grid-cols-2 gap-y-1 ml-auto max-w-xs num">
           <dt>Subtotal</dt><dd className="text-right">{rupees(estimate.subtotal)}</dd>
+          {estimate.discount > 0 && <><dt>Discount</dt><dd className="text-right">−{rupees(estimate.discount)}</dd></>}
           <dt>GST {estimate.gstRate}%</dt><dd className="text-right">{rupees(estimate.gst)}</dd>
           <dt className="text-beam">Total</dt><dd className="text-right text-beam">{rupees(estimate.total)}</dd>
         </dl>
         <p className="text-dusk">Prices follow the metal rate of the day of purchase.</p>
+      </div>
+      <div className="flex justify-end gap-2 mt-4 no-print">
+        <button type="button" className="btn" onClick={onClose}>Close</button>
+        <button type="button" className="btn btn-primary" onClick={() => window.print()}><LuPrinter /> Print</button>
+      </div>
+    </div>
+  );
+};
+
+const CreditNote = ({ note, onClose }) => {
+  const [shop] = useData('/shop');
+  return (
+    <div className="text-[13px]">
+      <div id="invoice" className="space-y-3">
+        <ShopHeader shop={shop?.shop} title="Credit note" />
+        <div className="flex justify-between gap-3">
+          <div><p className="text-beam text-base">{note.number}</p><p className="text-dusk">{day(note.date)}</p><p className="text-dusk">Against {note.billNumber}</p></div>
+          <div className="text-right"><p className="text-beam">{note.customer?.name}</p><p className="text-dusk">{note.customer?.phone}</p></div>
+        </div>
+        <Lines lines={note.lines.map((l) => ({ ...l, returned: false }))} />
+        <dl className="grid grid-cols-2 gap-y-1 ml-auto max-w-xs num">
+          <dt>Taxable value</dt><dd className="text-right">{rupees(note.taxable)}</dd>
+          <Tax doc={note} />
+          <dt className="text-beam">Credit</dt><dd className="text-right text-beam">{rupees(note.total)}</dd>
+          {note.bonusKept > 0 && <><dt>Scheme bonus held back</dt><dd className="text-right">−{rupees(note.bonusKept)}</dd></>}
+          <dt>Refunded{note.refund > 0 && ` by ${note.refundMode}`}</dt><dd className="text-right">{rupees(note.refund)}</dd>
+        </dl>
+        {note.reason && <p className="text-dusk">Reason: {note.reason}</p>}
       </div>
       <div className="flex justify-end gap-2 mt-4 no-print">
         <button type="button" className="btn" onClick={onClose}>Close</button>
@@ -282,6 +314,7 @@ const Billing = () => {
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState(null);
   const [offer, setOffer] = useState(null);
+  const [note, setNote] = useState(null);
   const [editingShop, setEditingShop] = useState(null);
   const saveShop = async (form) => {
     const ok = await send('put', '/shop', form, 'Shop details saved');
@@ -318,10 +351,11 @@ const Billing = () => {
         </Table>
       )}
       {tab === 'Returns' && (
-        <Table head={['Credit note', 'Date', 'Against', 'Customer', 'Value', 'Refunded', 'Reason']} empty={returns && !returns.returns.length ? 'No returns.' : ''}>
+        <Table head={['Credit note', 'Date', 'Against', 'Customer', 'Value', 'Refunded', 'Reason', '']} empty={returns && !returns.returns.length ? 'No returns.' : ''}>
           {returns?.returns.map((r) => (
             <tr key={r._id}><Cell className="num text-beam">{r.number}</Cell><Cell>{day(r.date)}</Cell><Cell>{r.billNumber}</Cell><Cell>{r.customer?.name}</Cell>
-              <Cell className="num">{rupees(r.total)}</Cell><Cell className="num">{rupees(r.refund)}{r.refund > 0 && ` · ${r.refundMode}`}</Cell><Cell>{r.reason}</Cell></tr>
+              <Cell className="num">{rupees(r.total)}</Cell><Cell className="num">{rupees(r.refund)}{r.refund > 0 && ` · ${r.refundMode}`}</Cell><Cell>{r.reason}</Cell>
+              <Cell className="text-right"><button type="button" className="btn btn-sm" onClick={() => setNote(r)}>Open</button></Cell></tr>
           ))}
         </Table>
       )}
@@ -333,6 +367,9 @@ const Billing = () => {
       </Modal>
       <Modal isOpen={Boolean(offer)} onClose={() => setOffer(null)} title="Estimate">
         {offer && <Estimate estimate={offer} onClose={() => setOffer(null)} />}
+      </Modal>
+      <Modal isOpen={Boolean(note)} onClose={() => setNote(null)} title="Credit note">
+        {note && <CreditNote note={note} onClose={() => setNote(null)} />}
       </Modal>
       <FormModal open={editingShop} title="Shop details" fields={SHOP_FIELDS} onClose={() => setEditingShop(null)} onSave={saveShop} />
     </Page>

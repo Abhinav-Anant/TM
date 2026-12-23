@@ -20,7 +20,11 @@ fi
 APP="$APP" KEEP=100000 bash "$(dirname "$0")/backup.sh"
 
 service=false
-if command -v systemctl >/dev/null && systemctl is-active --quiet taskmanager; then service=true; systemctl stop taskmanager; fi
+# The app is started again even if a step below fails.
+restart() { if [ "$service" = true ]; then systemctl start taskmanager; fi; }
+if command -v systemctl >/dev/null && systemctl is-active --quiet taskmanager; then service=true; systemctl stop taskmanager; trap restart EXIT; fi
+# Emptied first: --drop alone would keep anything created since the backup.
+mongosh "$MONGO_URI" --quiet --eval 'db.dropDatabase()' >/dev/null
 mongorestore --uri="$MONGO_URI" --archive="$from/database.gz" --gzip --drop --quiet
 if [ -f "$from/uploads.tar.gz" ]; then
     rm -rf "$APP/server/uploads"
@@ -30,5 +34,4 @@ fi
 # Keep this machine's settings, but take the backup's secret so saved passwords and sessions still work.
 secret=$(sed -n 's/^JWT_SECRET=//p' "$from/env" 2>/dev/null || true)
 if [ -n "$secret" ]; then sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$secret/" "$APP/.env"; fi
-if [ "$service" = true ]; then systemctl start taskmanager; fi
 echo "restored from $from"

@@ -1,5 +1,5 @@
 /** What the shop buys: old gold from customers, and metal or goods from suppliers. */
-const { Customer, OldGold, Supplier, Purchase, nextNumber, PAY_MODES } = require("./models.js");
+const { Customer, Rate, OldGold, Supplier, Purchase, nextNumber, PAY_MODES } = require("./models.js");
 const { grams, money } = require("./calc.js");
 const rules = require("./invoicing.js");
 const { takeCash } = require("./cash.js");
@@ -20,7 +20,12 @@ const buyOldGold = async (body = {}, user) => {
     const purityPct = number(body.purityPct, "Tested purity %", { min: 1 });
     const deductionPct = number(body.deductionPct, "Deduction %", { fallback: 0 });
     if (purityPct > 100 || deductionPct >= 100) throw new Invalid("Purity and deduction are percentages");
-    const rate = number(body.rate, "24K rate", { min: 1 });
+    // Counter staff buy at the card's rate; management can agree another one.
+    let rate;
+    if (user?.role === "member") {
+        rate = (await Rate.findOne({ date: { $lte: today() } }).sort({ date: -1 }).lean())?.gold24;
+        if (!rate) throw new Invalid("Set the gold and silver rate first");
+    } else rate = number(body.rate, "24K rate", { min: 1 });
     const value = Math.round(netWt * purityPct / 100 * rate * (1 - deductionPct / 100));
     const settlement = oneOf(body.settlement, SETTLEMENTS, "Settlement");
 

@@ -2,6 +2,7 @@
  * /api/jewellery - mounted only when EDITION=jewellery. Everyone signed in serves customers, bills and takes job cards;
  * rates and cancelling a bill are the admin's; stock and the karigar gold ledger are for admins and heads.
  */
+const rules = require("./invoicing.js");
 const router = require("express").Router();
 const { protect, adminOnly, allowRoles } = require("../../middleware/authMiddleware.js");
 const { normalizePhone } = require("../../utils/phone.js");
@@ -42,11 +43,14 @@ router.put("/rates", adminOnly, handle(async (req, res) => {
 const customerFields = (body) => {
     const phone = normalizePhone(body.phone);
     if (!phone) throw new Invalid("Enter a valid mobile number");
+    // A GSTIN decides CGST/SGST or IGST, so a made-up one is not accepted.
+    const gstin = text(body.gstin, "GSTIN", { max: 15 }).toUpperCase();
+    if (gstin && !rules.GSTIN_PATTERN.test(gstin)) throw new Invalid("That GSTIN is not valid");
     return {
         name: text(body.name, "Name", { required: true, max: 80 }), phone,
         address: text(body.address, "Address", { max: 300 }), birthday: date(body.birthday, "Birthday"), anniversary: date(body.anniversary, "Anniversary"),
         ringSize: text(body.ringSize, "Ring size", { max: 10 }), bangleSize: text(body.bangleSize, "Bangle size", { max: 10 }),
-        gstin: text(body.gstin, "GSTIN", { max: 15 }).toUpperCase(), notes: text(body.notes, "Notes"),
+        gstin, notes: text(body.notes, "Notes"),
     };
 };
 router.get("/customers", handle(async (req, res) => {
@@ -117,7 +121,7 @@ router.post("/jobs", handle(async (req, res) => res.status(201).json({ job: awai
 router.put("/jobs/:id", handle(async (req, res) => {
     // A status change sends just the status; an edit sends the whole card.
     let job = req.body.customer !== undefined ? await workshop.saveJob(req.params.id, req.body, req.user) : null;
-    if (req.body.status !== undefined && req.body.status !== job?.status) job = await workshop.setStatus(req.params.id, req.body.status, req.user);
+    if (req.body.status !== undefined && req.body.status !== job?.status) job = await workshop.setStatus(req.params.id, req.body.status, req.user, req.body.refundMode);
     res.json({ job: found(job, "Job card") });
 }));
 router.post("/jobs/:id/bill", handle(async (req, res) => res.status(201).json({ bill: await workshop.billJob(req.params.id, req.body, req.user) })));
@@ -164,7 +168,7 @@ router.get("/counts", handle(async (req, res) => {
     res.json({ counts: counts.map((c) => (c.finishedAt ? c : { ...c, expected: c.expected.length })) });
 }));
 router.post("/counts", handle(async (req, res) => res.status(201).json({ count: await stock.startCount(req.body, req.user) })));
-router.post("/counts/:id/scan", handle(async (req, res) => { const count = await stock.scan(req.params.id, req.body.tag); res.json({ scanned: count.scanned }); }));
+router.post("/counts/:id/scan", handle(async (req, res) => { const count = await stock.scan(req.params.id, req.body.tag, req.user); res.json({ scanned: count.scanned }); }));
 router.post("/counts/:id/finish", handle(async (req, res) => res.json({ count: await stock.finishCount(req.params.id) })));
 router.post("/counts/:id/verify", handle(async (req, res) => res.json({ count: await stock.verifyCount(req.params.id, req.user) })));
 router.get("/checklists/:type", handle(async (req, res) => res.json({ checklist: await stock.checklist(req.params.type) })));

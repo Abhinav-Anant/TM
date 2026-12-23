@@ -20,7 +20,7 @@ const PRICE_IN = Number(process.env.AI_PRICE_INPUT_PER_M ?? 0.10);
 const PRICE_OUT = Number(process.env.AI_PRICE_OUTPUT_PER_M ?? 0.50);
 const PER_HOUR = Number(process.env.AI_REQUESTS_PER_HOUR) || 30;
 // The shop helpers exist only in the jewellery edition, so other editions' settings and status are unchanged.
-const FEATURES = ['briefing', 'health', 'reports', ...(process.env.EDITION === 'jewellery' ? ['shop'] : [])];
+const FEATURES = ['briefing', 'health', 'reports', ...(String(process.env.EDITION || '').trim().toLowerCase() === 'jewellery' ? ['shop'] : [])];
 
 let client = null;
 const configured = () => Boolean(process.env.ANTHROPIC_API_KEY);

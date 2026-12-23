@@ -70,7 +70,7 @@ const Buying = () => {
       <FormModal open={buying} title="Buy old gold" onClose={() => setBuying(null)} onSave={buy}
         fields={[['customer', 'Seller', 'select', (customers?.customers || []).map((c) => [c._id, `${c.name} · ${c.phone}`])], ['description', 'What it is'],
           ['grossWt', 'Gross weight (g)', 'number'], ['netWt', 'Net weight (g)', 'number'], ['purityPct', 'Tested purity (%)', 'number'], ['deductionPct', 'Deduction (%)', 'number'],
-          ['rate', '24K rate (₹ per gram)', 'number'], ['settlement', 'Settled as', 'select', options?.settlements || []], ['idType', 'ID seen', 'select', options?.idTypes || []], ['idNumber', 'ID number']]} />
+          ...(manager ? [['rate', '24K rate (₹ per gram)', 'number']] : []), ['settlement', 'Settled as', 'select', options?.settlements || []], ['idType', 'ID seen', 'select', options?.idTypes || []], ['idNumber', 'ID number']]} />
       <FormModal open={supplier} title="Supplier" onClose={() => setSupplier(null)}
         onSave={(form) => done(send(form._id ? 'put' : 'post', form._id ? `/suppliers/${form._id}` : '/suppliers', form, 'Supplier saved'), reloadSuppliers)}
         fields={[['name', 'Name'], ['phone', 'Phone', 'tel'], ['gstin', 'GSTIN'], ['address', 'Address', 'textarea']]} />

@@ -39,7 +39,11 @@ const Workshop = () => {
     if (ok) reloadJobs();
     return ok;
   };
-  const move = async (id, status) => { if (await send('put', `/jobs/${id}`, { status }, `Marked ${status.toLowerCase()}`)) reloadJobs(); };
+  const move = async (job, status) => {
+    const held = (job.advance || 0) - (job.refund?.amount || 0);
+    if (status === 'Cancelled' && !window.confirm(`Cancel ${job.number}?${held > 0 ? ` Pay the advance of ${rupees(held)} back to the customer (${job.advanceMode || 'UPI'}).` : ''}`)) return;
+    if (await send('put', `/jobs/${job._id}`, { status }, `Marked ${status.toLowerCase()}`)) reloadJobs();
+  };
   const saveGold = async (form) => {
     const ok = await send('post', '/gold-entries', form, 'Gold recorded');
     if (ok) { reloadKarigars(); reloadEntries(); }
@@ -53,7 +57,10 @@ const Workshop = () => {
   const saveBill = async (form) => {
     const paid = Number(form.paid) || 0;
     const ok = await send('post', `/jobs/${billing._id}/bill`, { ...form, payments: paid ? [{ mode: form.mode, amount: paid }] : [] }, 'Bill made. Open it under Billing.');
-    if (ok) reloadJobs();
+    if (ok) {
+      reloadJobs();
+      if (ok.bill?.refundDue > 0) window.alert(`The advance is more than the bill. Pay ${rupees(ok.bill.refundDue)} back to the customer.`);
+    }
     return ok;
   };
   /** The assistant turns a typed or dictated order into a card for checking; an unknown customer is added first. */
@@ -88,10 +95,10 @@ const Workshop = () => {
             <Cell>{j.description}<br /><span className="text-dusk text-[11px]">{j.purity} {j.estWeight ? grams(j.estWeight) : ''}</span>
               {j.photos?.length > 0 && <span className="flex gap-1 mt-1">{j.photos.map((url) => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt="Job" className="size-10 rounded object-cover" /></a>)}</span>}
             </Cell>
-            <Cell className="num">{rupees(j.estimate)} / {rupees(j.advance)}</Cell><Cell>{j.karigar?.name}</Cell>
+            <Cell className="num">{rupees(j.estimate)} / {rupees(j.advance)}{j.refund?.amount > 0 && <p className="text-[11px] text-dusk">{rupees(j.refund.amount)} paid back ({j.refund.mode})</p>}</Cell><Cell>{j.karigar?.name}</Cell>
             <Cell className={j.dueDate < todayKey() && !['Delivered', 'Cancelled'].includes(j.status) ? 'text-alert' : ''}>{day(j.dueDate)}</Cell>
             <Cell>
-              <select className="field !w-36 py-1 text-xs" aria-label={`Status of ${j.number}`} value={j.status} disabled={Boolean(j.bill)} onChange={(e) => move(j._id, e.target.value)}>{(options?.jobStatuses || [j.status]).map((s) => <option key={s}>{s}</option>)}</select>
+              <select className="field !w-36 py-1 text-xs" aria-label={`Status of ${j.number}`} value={j.status} disabled={Boolean(j.bill) || j.status === 'Cancelled'} onChange={(e) => move(j, e.target.value)}>{(options?.jobStatuses || [j.status]).map((s) => <option key={s}>{s}</option>)}</select>
               {j.readyToldAt && <p className="text-[11px] text-dusk mt-1">Customer told it is ready</p>}
             </Cell>
             <Cell className="whitespace-nowrap text-right">

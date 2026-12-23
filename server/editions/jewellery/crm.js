@@ -11,8 +11,13 @@ const MAX_RECIPIENTS = 50;
 
 const history = async (customerId, user) => {
     const customer = found(await Customer.findById(id(customerId, "Customer")).lean(), "Customer");
-    const of = (model) => model.find({ customer: customer._id }).sort({ createdAt: -1 }).limit(100).lean();
-    const [bills, returns, jobs, estimates, schemes, oldGold] = await Promise.all([of(Bill), of(Return), of(Job), of(Estimate), of(Scheme), of(OldGold)]);
+    const of = (model, more) => model.find({ customer: customer._id, ...more }).sort({ createdAt: -1 }).limit(100).lean();
+    // Counter staff see the bills and estimates they made; credit notes and sellers' IDs are for management.
+    const staff = user?.role === "member";
+    const mine = staff ? { createdBy: user._id } : {};
+    const none = Promise.resolve([]);
+    const [bills, returns, jobs, estimates, schemes, oldGold] = await Promise.all(
+        [of(Bill, mine), staff ? none : of(Return), of(Job), of(Estimate, mine), of(Scheme), staff ? none : of(OldGold)]);
     const out = { customer, bills, returns, jobs, estimates, schemes, oldGold };
     if (user?.role !== "member") {
         out.spent = money(bills.filter((b) => b.status === "Active").reduce((n, b) => n + b.total - (b.returned || 0), 0));

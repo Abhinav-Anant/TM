@@ -22,8 +22,15 @@ const takeCash = async (customer, date, amount) => {
         if (!modifiedCount) throw refuse();
     }
 };
+/** Undoes a `giveBackCash`: the money was already counted, so no limit applies. */
+const putBackCash = async (customer, date, amount) => {
+    if (amount > 0) await CashDay.updateOne({ _id: `${customer}:${date}` }, { $inc: { total: amount } }, { upsert: true });
+};
 const giveBackCash = async (customer, date, amount) => {
     if (amount > 0) await CashDay.updateOne({ _id: `${customer}:${date}` }, { $inc: { total: -amount } });
 };
 
-module.exports = { cashOf, takeCash, giveBackCash };
+/** The limit also applies to one sale, job or scheme as a whole, however many days it is paid over. */
+const underLimit = (total) => { if (total >= CASH_LIMIT) throw refuse(); };
+
+module.exports = { cashOf, takeCash, giveBackCash, putBackCash, underLimit, refuse };

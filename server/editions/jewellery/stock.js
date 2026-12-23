@@ -38,11 +38,11 @@ const startCount = async (body = {}, user) => {
     const expected = (await Item.find({ status: "In stock", ...(tray && { tray }) }).select("tag").lean()).map((i) => i.tag);
     return Count.create({ tray, date: today(), expected, scanned: [], startedBy: user?._id });
 };
-const scan = async (countId, raw) => {
+const scan = async (countId, raw, user) => {
     const tag = text(raw, "Tag", { required: true, max: 30 }).toUpperCase();
     const item = await Item.findOne({ tag: new RegExp(`^${escapeRegex(tag)}$`, "i") }).select("tag").lean();
     if (!item) throw new Invalid(`No piece has the tag ${tag}`, 404);
-    return found(await Count.findOneAndUpdate({ _id: id(countId, "Count"), finishedAt: null }, { $addToSet: { scanned: item.tag } }, { new: true }), "Open count");
+    return found(await Count.findOneAndUpdate({ _id: id(countId, "Count"), finishedAt: null }, { $addToSet: { scanned: item.tag, ...(user && { scanners: user._id }) } }, { new: true }), "Open count");
 };
 const finishCount = async (countId) => {
     const count = found(await Count.findOne({ _id: id(countId, "Count"), finishedAt: null }), "Open count");
@@ -58,7 +58,7 @@ const finishCount = async (countId) => {
 const verifyCount = async (countId, user) => {
     const count = found(await Count.findById(id(countId, "Count")), "Count");
     if (!count.finishedAt) throw new Invalid("Finish the count first", 409);
-    if (String(count.startedBy) === String(user._id)) throw new Invalid("A count is checked by someone else than the person who counted", 403);
+    if ([count.startedBy, ...count.scanners].some((who) => String(who) === String(user._id))) throw new Invalid("A count is checked by someone else than the person who counted", 403);
     count.set({ verifiedBy: user._id, verifiedAt: new Date() });
     return count.save();
 };

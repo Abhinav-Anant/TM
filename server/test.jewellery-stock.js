@@ -75,6 +75,7 @@ const { MongoMemoryServer } = require("mongodb-memory-server");
         // Savings scheme: at most eleven months; the bonus only when all are paid; redeemed on a bill, once.
         await assert.rejects(schemes.join({ customer: String(c._id), monthly: 1000, months: 12 }, owner), /11/);
         const s = await schemes.join({ customer: String(c._id), monthly: 1000, months: 2, bonus: 500 }, owner);
+        await m.Scheme.updateOne({ _id: s._id }, { startDate: service.today(-40) });
         await schemes.pay(String(s._id), { mode: "Cash" });
         assert.strictEqual(schemes.value(await schemes.get(String(s._id))), 1000);
         await schemes.pay(String(s._id), { mode: "UPI" });
