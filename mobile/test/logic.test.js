@@ -130,3 +130,21 @@ assert.strictEqual(recurrenceText('custom', { every: 3, unit: 'month', monthMode
 assert.strictEqual(recurrenceText('custom', null), 'Repeats on a custom schedule');
 
 console.log('Mobile logic checks passed.');
+
+// --- jewellery shop ------------------------------------------------------------
+import { hasShop, tagFromScan, rupees, grams, matchCustomers, billBody } from '../src/lib/shop.js';
+
+assert.strictEqual(hasShop({ modules: ['jewellery'] }), true);
+assert.strictEqual(hasShop({ modules: ['sales'] }), false);
+assert.strictEqual(hasShop(null), false);
+assert.strictEqual(tagFromScan('  gr-0012\n'), 'GR-0012');
+assert.strictEqual(tagFromScan(''), '');
+assert.strictEqual(rupees(1234567.5), '₹12,34,567.5');
+assert.strictEqual(grams(10.25), '10.25 g');
+const shoppers = [{ name: 'Anita Sharma', phone: '919000000001' }, { name: 'Ravi', phone: '919812345678' }];
+assert.deepStrictEqual(matchCustomers(shoppers, 'ani').map((c) => c.name), ['Anita Sharma']);
+assert.deepStrictEqual(matchCustomers(shoppers, '9812').map((c) => c.name), ['Ravi']);
+assert.deepStrictEqual(matchCustomers(shoppers, ''), []);
+assert.deepStrictEqual(billBody({ customer: 'c1', pieces: [{ _id: 'i1' }], discount: '', paid: '500', mode: 'UPI', pan: ' ' }),
+    { customer: 'c1', items: ['i1'], discount: 0, pan: undefined, payments: [{ mode: 'UPI', amount: 500 }] });
+console.log('Jewellery shop helper checks passed.');

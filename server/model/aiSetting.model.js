@@ -12,6 +12,8 @@ const aiSettingSchema = new mongoose.Schema({
     briefing: { type: Boolean, default: true },
     health: { type: Boolean, default: true },
     reports: { type: Boolean, default: true },
+    // Jewellery edition: shop briefing, questions, message drafts, reading bills and orders.
+    shop: { type: Boolean, default: true },
     // The morning briefing as a WhatsApp / email / push message to every manager (each person's
     // notification preferences still decide which channels). Off until an admin turns it on.
     briefingMessage: { type: Boolean, default: false },

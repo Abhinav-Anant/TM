@@ -8,3 +8,6 @@ server/uploads/
 # Android APK served at /download (copied onto the server)
 download/
 *.apk
+
+# firm install packages
+dist/

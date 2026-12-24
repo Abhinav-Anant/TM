@@ -23,6 +23,14 @@ import CalendarScreen from './src/screens/CalendarScreen';
 import AnalyticsScreen from './src/screens/AnalyticsScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
 import PersonTasksScreen from './src/screens/PersonTasksScreen';
+import ShopHome from './src/screens/shop/ShopHome';
+import PieceScreen from './src/screens/shop/PieceScreen';
+import BillScreen from './src/screens/shop/BillScreen';
+import JobsScreen from './src/screens/shop/JobsScreen';
+import CustomersScreen from './src/screens/shop/CustomersScreen';
+import CountScreen from './src/screens/shop/CountScreen';
+import AssistantScreen from './src/screens/shop/AssistantScreen';
+import { hasShop } from './src/lib/shop';
 import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator();
@@ -37,11 +45,14 @@ const tabIcon = (glyph) => ({ color }) => <Text style={{ fontSize: 18, color }}>
 // Primary navigation, as specified: Home, My Work, Projects, Notifications, Profile.
 const AppTabs = () => {
     const { unread } = useUnread();
+    // A jewellery installation opens on the shop.
+    const shop = hasShop(useAuth().user);
     return (
         <Tab.Navigator screenOptions={{ tabBarActiveTintColor: colors.primary, tabBarInactiveTintColor: colors.muted }}>
+            {shop && <Tab.Screen name="Shop" component={ShopHome} options={{ tabBarIcon: tabIcon('💍') }} />}
             <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarIcon: tabIcon('🏠') }} />
             <Tab.Screen name="MyWork" component={MyWorkScreen} options={{ title: 'My Work', tabBarIcon: tabIcon('✅') }} />
-            <Tab.Screen name="Projects" component={ProjectsScreen} options={{ tabBarIcon: tabIcon('📁') }} />
+            {!shop && <Tab.Screen name="Projects" component={ProjectsScreen} options={{ tabBarIcon: tabIcon('📁') }} />}
             <Tab.Screen
                 name="Alerts" component={NotificationsScreen}
                 options={{ title: 'Notifications', tabBarLabel: 'Alerts', tabBarIcon: tabIcon('🔔'), tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined }}
@@ -62,6 +73,12 @@ const AppStack = () => (
         <Stack.Screen name="Reports" component={ReportsScreen} />
         <Stack.Screen name="PersonTasks" component={PersonTasksScreen} options={{ title: 'Tasks' }} />
         <Stack.Screen name="NotificationSettings" component={NotificationSettingsScreen} options={{ title: 'Notification settings' }} />
+        <Stack.Screen name="ShopBill" component={BillScreen} options={{ title: 'New bill' }} />
+        <Stack.Screen name="ShopPiece" component={PieceScreen} options={{ title: 'Look up a piece' }} />
+        <Stack.Screen name="ShopJobs" component={JobsScreen} options={{ title: 'Job cards' }} />
+        <Stack.Screen name="ShopCustomers" component={CustomersScreen} options={{ title: 'Customers' }} />
+        <Stack.Screen name="ShopCount" component={CountScreen} options={{ title: 'Stock count' }} />
+        <Stack.Screen name="ShopAssistant" component={AssistantScreen} options={{ title: 'Assistant' }} />
     </Stack.Navigator>
 );
 

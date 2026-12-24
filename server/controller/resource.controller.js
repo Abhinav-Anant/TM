@@ -18,7 +18,7 @@ const ensureResources = async () => {
  * Validates an admin's create / update body. Returns { fields } or { error }.
  * `partial` (update) only checks what was sent.
  */
-const readFields = async (body = {}, partial = false) => {
+const readFields = async (body = {}, partial = false, keptApprover = null) => {
     const fields = {};
     const has = (key) => body[key] !== undefined;
     if (!partial || has("name")) {
@@ -55,6 +55,8 @@ const readFields = async (body = {}, partial = false) => {
     }
     if (has("approver")) {
         if (!body.approver) fields.approver = null;
+        // Unchanged: it may be the hidden superadmin, which no lookup finds.
+        else if (keptApprover && String(body.approver) === String(keptApprover)) fields.approver = keptApprover;
         else {
             if (!mongoose.isValidObjectId(body.approver)) return { error: "Choose the approver from the list" };
             const approver = await User.findOne({ _id: body.approver, active: { $ne: false } }).select("_id").lean();
@@ -99,7 +101,7 @@ const updateResource = async (req, res) => {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Resource not found" });
         const current = await Resource.findById(req.params.id).lean();
         if (!current) return res.status(404).json({ message: "Resource not found" });
-        const { fields, error } = await readFields(req.body, true);
+        const { fields, error } = await readFields(req.body, true, current.approver);
         if (error) return res.status(400).json({ message: error });
 
         const requiresApproval = fields.requiresApproval ?? current.requiresApproval;

@@ -151,7 +151,7 @@ const scanAckReminders = async (now = new Date()) => {
         const claim = await Message.updateOne({ _id: message._id, remindedAt: null }, { $set: { remindedAt: now } });
         if (claim.modifiedCount !== 1) continue;
         // The record may have been deleted under it; the message still stands on its own.
-        const recipient = await User.findById(message.to).select("role memberships");
+        const recipient = await User.findById(message.to).select("role memberships").setOptions({ withSuperadmin: true });
         const where = message.task ? ` on task "${message.task.title}"` : message.lead ? ` on lead ${message.lead.company}` : "";
         await notify({
             userIds: [message.to],
@@ -284,6 +284,7 @@ const startReminders = () => {
             await scanExpenses();
             await scanBriefings();
             await scanDigests();
+            await require('../editions').current().scan?.();
         } catch (err) {
             console.error("Reminder scan failed:", err.message);
         }

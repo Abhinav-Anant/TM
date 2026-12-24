@@ -10,8 +10,9 @@ const FEATURES = [
   ['briefing', "Today's briefing", 'A written summary on the Dashboard of what needs attention, with the tasks likely to slip and why.'],
   ['health', 'Department and project health', 'A short check of how a department (Dashboard, when you pick its tab) or a project is doing.'],
   ['reports', 'Explain this report', 'A button on Reports that writes what stands out, compared with the period before. It goes into the Excel file too.'],
+  ['shop', 'Shop assistant', 'For management: the shop briefing, questions, message drafts, and reading supplier bills and orders.'],
 ];
-const FEATURE_NAMES = { briefing: "Today's briefing", health: 'Department and project health', reports: 'Explain this report' };
+const FEATURE_NAMES = { shop: 'Shop assistant', briefing: "Today's briefing", health: 'Department and project health', reports: 'Explain this report' };
 
 const usd = (n) => `$${(n || 0).toFixed(n >= 1 ? 2 : 3)}`;
 
@@ -54,8 +55,8 @@ const AiSettings = ({ embedded = false }) => {
     if (!Number.isFinite(limit) || limit < 0 || limit > 1000) return toast.error('The monthly limit must be between $0 and $1000');
     setSaving(true);
     try {
-      const { enabled, briefing, health, reports, briefingMessage, briefingTime } = form;
-      await axiosInstance.put(API_PATHS.AI.SETTINGS, { enabled, briefing, health, reports, briefingMessage, briefingTime, monthlyLimitUsd: limit });
+      const { enabled, briefing, health, reports, shop, briefingMessage, briefingTime } = form;
+      await axiosInstance.put(API_PATHS.AI.SETTINGS, { enabled, briefing, health, reports, shop, briefingMessage, briefingTime, monthlyLimitUsd: limit });
       resetAiStatus();
       toast.success('AI settings saved');
       load();
@@ -92,7 +93,7 @@ const AiSettings = ({ embedded = false }) => {
                 hint="Turn this off to stop every AI summary straight away." />
               <fieldset className="pl-8 border-l border-white/10 ml-2.5" disabled={!form.enabled}>
                 <legend className="sr-only">Features</legend>
-                {FEATURES.map(([key, label, hint]) => (
+                {FEATURES.filter(([key]) => form[key] !== undefined).map(([key, label, hint]) => (
                   <Toggle key={key} id={`ai-${key}`} checked={form[key]} onChange={set(key)} label={label} hint={hint} />
                 ))}
               </fieldset>

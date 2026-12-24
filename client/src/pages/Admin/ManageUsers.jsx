@@ -82,6 +82,20 @@ const ManageUsers = () => {
     }
   };
 
+  // Superadmin only. Making someone an admin also takes them out of their departments, so both ways ask first.
+  const changeRole = async (member, role) => {
+    const warning = role === 'admin' ? `Make ${member.name} an admin? They will see and manage everything and leave their departments.`
+      : member.role === 'admin' ? `Remove ${member.name} as an admin?` : null;
+    if (warning && !window.confirm(warning)) return;
+    try {
+      const { data } = await axiosInstance.put(API_PATHS.USERS.SET_ROLE(member._id), { role });
+      toast.success(data.message);
+      getAllUsers();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Could not change this role. Try again.');
+    }
+  };
+
   // Reactivating is harmless, so only deactivating asks first.
   const toggleActive = (member) => member.active === false ? setActive(member, true) : setPendingDeactivate(member);
 
@@ -197,6 +211,7 @@ const ManageUsers = () => {
             {shownUsers.map((member) => (
               <UserCard key={member._id} userInfo={member} whatsapp={wa?.enabled ? wa.linked[member._id] || null : undefined} email={mail ? mail[member._id] || null : undefined} onToggleActive={user?.role === 'admin' ? toggleActive : undefined}
                 onResetPassword={user?.role === 'admin' ? setResetFor : undefined}
+                onRoleChange={user?.superadmin ? changeRole : undefined}
                 onPhotoChange={user?.role === 'admin' ? (profileImageUrl) => {
                   setAllUsers((list) => list.map((u) => (u._id === member._id ? { ...u, profileImageUrl } : u)));
                   if (member._id === user._id) updatedUser({ ...user, profileImageUrl });

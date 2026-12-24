@@ -118,13 +118,13 @@ const sendMessage = async (req, res) => {
     else if (Array.isArray(userIds) && userIds.length) filter = { _id: { $in: userIds.map(String).filter((id) => mongoose.isValidObjectId(id)) } };
     else return res.status(400).json({ message: "Pick who gets the message." });
 
-    const me = await User.findById(req.user._id).select("name waPhone").lean();
+    const me = await User.findById(req.user._id).select("name waPhone").setOptions({ withSuperadmin: true }).lean();
     const from = me.waPhone ? String(me._id) : null;
     if (!from && !companyNumber()) {
         return res.status(409).json({ message: "Link your WhatsApp on your profile first." });
     }
 
-    const recipients = await User.find({ ...filter, active: { $ne: false }, _id: { ...(filter._id || {}), $ne: me._id } }).select("name phone").lean();
+    const recipients = await User.find({ ...filter, superadmin: { $ne: true }, active: { $ne: false }, _id: { ...(filter._id || {}), $ne: me._id } }).select("name phone").lean();
     const reachable = recipients.filter((u) => u.phone);
     // From the company number the message has to say who wrote it; from the admin's phone it already does.
     const body = from ? text : `*${me.name}:*\n${text}`;
