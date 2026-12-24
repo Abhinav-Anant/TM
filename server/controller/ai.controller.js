@@ -8,6 +8,8 @@
 const mongoose = require('mongoose');
 const ai = require('../utils/ai.js');
 const { briefingFacts, departmentFacts, projectFacts, reportFacts, EXPLAINABLE } = require('../utils/orgFacts.js');
+const assistant = require('../utils/assistant.js');
+const { MAX_QUESTION } = require('../utils/chat.js');
 const { parseRange, IST_OFFSET, istDayKey } = require('../utils/workTime.js');
 
 const fail = (res, error) => {
@@ -95,6 +97,40 @@ const explainReport = async (req, res) => {
     } catch (error) { fail(res, error); }
 };
 
+// ---- "Ask your AI a question" -------------------------------------------------------------------------
+/** "2026-12-24 (Thursday)", India time. */
+const longToday = () => `${today()} (${new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long' })})`;
+
+/** 404 for a person whose admin switched the chat off, with the reason the panel shows. */
+const chatOff = async () => {
+    const blocked = await ai.blockedReason('chat');
+    return blocked && { unavailable: { reason: blocked.reason, message: blocked.message } };
+};
+
+// POST /api/ai/brief { path }
+const getPageBrief = async (req, res) => {
+    try {
+        const off = await chatOff();
+        if (off?.unavailable.reason === 'off' || off?.unavailable.reason === 'not_configured') return res.json(off);
+        res.json(await assistant.brief({ user: req.user, path: String(req.body?.path || '') }));
+    } catch (error) { fail(res, error); }
+};
+
+// POST /api/ai/chat { question, history: [{ role, text }], path }
+const postChat = async (req, res) => {
+    try {
+        const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+        if (!question) return res.status(400).json({ message: 'Type a question' });
+        if (question.length > MAX_QUESTION) return res.status(400).json({ message: `Keep the question under ${MAX_QUESTION} characters` });
+        res.json(await assistant.ask({
+            user: req.user, question, history: req.body.history, path: String(req.body.path || ''), today: longToday(),
+        }));
+    } catch (error) {
+        if (error instanceof ai.AiUnavailable) return res.json({ unavailable: { reason: error.reason, message: error.message } });
+        fail(res, error);
+    }
+};
+
 // GET /api/ai/status - which AI cards a manager's screens should show. No model or key details.
 const getStatus = async (req, res) => {
     try {
@@ -126,4 +162,4 @@ const putSettings = async (req, res) => {
     } catch (error) { fail(res, error); }
 };
 
-module.exports = { getBriefing, getDepartmentHealth, getProjectHealth, explainReport, getStatus, getSettings, putSettings, reportKey, BRIEFING_TASK };
+module.exports = { getPageBrief, postChat, getBriefing, getDepartmentHealth, getProjectHealth, explainReport, getStatus, getSettings, putSettings, reportKey, BRIEFING_TASK };

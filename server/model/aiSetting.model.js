@@ -14,6 +14,7 @@ const aiSettingSchema = new mongoose.Schema({
     reports: { type: Boolean, default: true },
     // The morning briefing as a WhatsApp / email / push message to every manager (each person's
     // notification preferences still decide which channels). Off until an admin turns it on.
+    chat: { type: Boolean, default: true },
     briefingMessage: { type: Boolean, default: false },
     briefingTime: { type: String, default: '09:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ },
     // The IST day the morning message last went out: the claim that stops a second send.

@@ -104,7 +104,11 @@ const startAi = () => {
             const parsed = JSON.parse(body || "{}");
             requests.push({ path: req.url, key: req.headers["x-api-key"] || String(req.headers.authorization || "").replace(/^Bearer /, ""), body: parsed });
             res.writeHead(state.fail ? 400 : 200, { "Content-Type": "application/json" });
-            res.end(JSON.stringify(state.fail
+            const scripted = !state.fail && state.replies?.shift();
+            res.end(JSON.stringify(scripted
+                ? { id: `msg_${requests.length}`, type: "message", role: "assistant", model: parsed.model, stop_reason: "tool_use",
+                    content: scripted.map(([name, input], i) => ({ type: "tool_use", id: `toolu_${requests.length}_${i}`, name, input })), usage: { input_tokens: 2000, output_tokens: 200 } }
+                : state.fail
                 ? { type: "error", error: { type: "invalid_request_error", message: "fake failure" } }
                 : { id: `msg_${requests.length}`, type: "message", role: "assistant", model: parsed.model, stop_reason: "end_turn",
                     content: [{ type: "text", text: state.text }], usage: { input_tokens: 2000, output_tokens: 200 } }));
@@ -3154,7 +3158,7 @@ const waitForServer = async () => {
             // managers only
             assert.strictEqual((await ai("GET", "/briefing", M)).status, 403, "members get no AI");
             assert.strictEqual((await ai("GET", "/status", SM)).status, 403);
-            assert.deepStrictEqual((await ai("GET", "/status", H)).body, { available: true, features: { briefing: true, health: true, reports: true } });
+            assert.deepStrictEqual((await ai("GET", "/status", H)).body, { available: true, features: { briefing: true, health: true, reports: true, chat: true } });
 
             // the head's briefing: their own scope, reasons counted by the app, words from AI
             const before = aiFake.requests.length;
@@ -3212,6 +3216,50 @@ const waitForServer = async () => {
             assert.strictEqual(xlWb.worksheets[1].getRow(2).values[1], "- Sales has one overdue task to chase today.");
 
             // admin settings: admin only, validated, no model or key shown
+            // "Ask your AI a question": lookups run with the asker's own access, and answers are checked
+            const chat = (token, question, extra = {}) => ai("POST", "/chat", token, { question, ...extra });
+            assert.strictEqual((await chat(SM, "What is late?")).status, 403, "members get no chat");
+            assert.strictEqual((await chat(H, " ")).status, 400);
+            const lastSent = () => JSON.stringify(aiFake.requests[aiFake.requests.length - 1].body.messages);
+            aiFake.state.replies = [
+                [["tasks", { status: "overdue" }]],
+                [["give_answer", { status: "answered", answer: 'The overdue work includes "AI GST filing".' }]],
+            ];
+            const asked = await chat(H, "What is late?");
+            assert.strictEqual(asked.status, 200, asked.text);
+            assert.strictEqual(asked.body.grounded, true, asked.text);
+            assert.ok(asked.body.results[0].rows.some((r) => r.title === "AI GST filing"));
+            assert.ok(lastSent().includes("AI GST filing") && !lastSent().includes("AI eng secret"), "a head's lookup stays in their departments");
+
+            aiFake.state.replies = [[["tasks", { assignee: "Eli Elsewhere" }]], [["give_answer", { status: "no_data", answer: "I don't have that data." }]]];
+            assert.strictEqual((await chat(H, "What is Eli doing?")).body.results.length, 0);
+            assert.ok(!lastSent().includes("AI eng secret"), "naming an outsider does not widen scope");
+
+            // every lookup runs against the real database, for an admin and a head, with no private column sent
+            const everyLookup = [["tasks", { group_by: "person" }], ["task_detail", { title: "AI" }], ["projects", {}], ["people", {}], ["departments", {}],
+                ["leads", { group_by: "stage" }], ["bookings", {}], ["expenses", { group_by: "category" }], ["messages", { state: "all" }]];
+            for (const token of [A, H]) {
+                for (const batch of [everyLookup.slice(0, 5), everyLookup.slice(5)]) {
+                    aiFake.state.replies = [batch, [["give_answer", { status: "answered", answer: "Here are the records." }]]];
+                    const all = await chat(token, "Everything");
+                    assert.strictEqual(all.status, 200, all.text);
+                    const outputs = aiFake.requests[aiFake.requests.length - 1].body.messages.at(-1).content;
+                    assert.ok(outputs.every((o) => !o.is_error || /module|no such/i.test(o.content)), JSON.stringify(outputs));
+                }
+            }
+            aiFake.state.replies = [[["people", { name: "Abe" }]], [["give_answer", { status: "answered", answer: "Abe Member is a member." }]]];
+            const abe = await chat(A, "Who is Abe?");
+            assert.strictEqual(abe.body.results[0].rows[0].email, "ai.member@example.test", "the screen gets contact details");
+            assert.ok(!lastSent().includes("ai.member@example.test"), "the AI does not");
+
+            // the page brief: counted by the app, for every page it knows
+            for (const path of ["/admin/dashboard", "/admin/tasks", "/my-work", `/user/task-details/${aiLate._id}`, "/projects", "/sales/leads", "/bookings", "/expenses", "/reports", "/admin/users", "/admin/departments", "/profile"]) {
+                const brief = await ai("POST", "/brief", A, { path });
+                assert.strictEqual(brief.status, 200, `${path}: ${brief.text}`);
+                assert.ok(brief.body.title && brief.body.text, `${path}: ${brief.text}`);
+            }
+            assert.ok(!(await ai("POST", "/brief", H, { path: `/user/task-details/${aiEng._id}` })).text.includes("AI eng secret"), "brief keeps scope");
+
             assert.strictEqual((await ai("GET", "/settings", H)).status, 403);
             const st = await ai("GET", "/settings", A);
             assert.strictEqual(st.status, 200);
