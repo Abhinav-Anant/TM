@@ -3,7 +3,7 @@
     "version": "1.0.0",
     "main": "index.js",
     "scripts": {
-        "test": "node server/test.smoke.js && node server/test.jobs.js && node server/test.settings.js && node server/test.digest.js && node --no-warnings mobile/test/logic.test.js && node client/test/dates.test.mjs && node client/test/recurrence.test.mjs && node server/test.expense.js && node server/test.chat.js",
+        "test": "node server/test.smoke.js && node server/test.jobs.js && node server/test.settings.js && node server/test.superadmin.js && node server/test.jewellery.js && node server/test.jewellery-money.js && node server/test.jewellery-workshop.js && node server/test.jewellery-stock.js && node server/test.jewellery-crm.js && node server/test.jewellery-ai.js && node server/test.jewellery-review.js && node server/test.digest.js && node --no-warnings mobile/test/logic.test.js && node client/test/dates.test.mjs && node client/test/recurrence.test.mjs && node server/test.expense.js && node server/test.chat.js",
         "start": "node server/index.js",
         "dev": "nodemon server/index.js",
         "build": "npm install && npm install --prefix client && npm run build --prefix client",

@@ -70,7 +70,7 @@ const setAvatar = async (req, res) => {
         if (String(req.user._id) !== req.params.id && req.user.role !== 'admin') {
             return res.status(403).json({ message: "Not authorized" });
         }
-        const user = mongoose.isValidObjectId(req.params.id) ? await User.findById(req.params.id) : null;
+        const user = mongoose.isValidObjectId(req.params.id) ? await User.findById(req.params.id).setOptions({ withSuperadmin: String(req.user._id) === req.params.id }) : null;
         if (!user) return res.status(404).json({ message: "User not found" });
         if (req.method === 'PUT' && !req.file) return res.status(400).json({ message: "No file uploaded" });
 
@@ -114,7 +114,8 @@ const setLogo = async (req, res) => {
 
 /** May `user` read this file? Same rule as the task that references it. */
 const canReadFile = async (user, file) => {
-    if (file.kind === 'avatar' || file.kind === 'logo' || user.role === 'admin') return true;
+    // Jewellery photos (stock, job cards) are for everyone signed in, like the screens that show them.
+    if (file.kind === 'avatar' || file.kind === 'logo' || file.kind === 'jewellery' || user.role === 'admin') return true;
     if (String(file.uploadedBy) === String(user._id)) return true;
 
     // A lead's proposal: readable by whoever can see the lead.
@@ -235,7 +236,7 @@ const fileLinkAuth = async (req, res, next) => {
     try {
         const payload = jwt.verify(String(req.query.ft), process.env.JWT_SECRET);
         if (payload.purpose !== "file" || payload.fid !== req.params.id) throw new Error("wrong file");
-        const user = await User.findById(payload.uid).select("-password");
+        const user = await User.findById(payload.uid).select("-password").setOptions({ withSuperadmin: true });
         if (!user || user.active === false) throw new Error("no user");
         req.user = user;
         next();

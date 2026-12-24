@@ -8,6 +8,43 @@
   have the data. Heads see only their departments. Phone numbers, emails and ID numbers are never sent to the AI.
 - Read-only. Uses the existing AI key, hourly limit and monthly spending limit; admins can switch it off in AI settings.
 
+### Jewellery edition
+- An installation set to `EDITION=jewellery` gets five screens: **Showroom** (today's rate, sales, dues, gold with
+  karigars, jobs due, birthdays and anniversaries), **Billing** (bills from tagged pieces with making charge, GST,
+  old gold and part payment; print and cancel), **Stock**, **Customers** and **Workshop** (job cards and each karigar's
+  gold account). ISP installations (the default) are unchanged.
+- Demo data for showing customers, on an empty database only:
+  `EDITION=jewellery node server/editions/jewellery/seed-demo.js`, then sign in as `owner@demo.example` / `demo1234`.
+- A balance can be collected later from the invoice. Counter staff see the bills they made, and open any other by its
+  number; only an admin can date a bill in the past.
+- GST is charged at `GST_RATE` (default 3%) on the bill. Have an accountant confirm it before real billing.
+- A new server is installed as a jewellery one with `EDITION=jewellery` passed to the install script.
+- **Billing:** GST tax invoice (shop GSTIN, HSN, CGST/SGST or IGST), estimates, returns with printable credit notes,
+  5% job work on repairs, PAN or Form 97 above ₹2,00,000. Cash stays under ₹2,00,000 per buyer per day, and per bill,
+  job or scheme.
+- **Stock and workshop:** photos, barcode tags, loose metal and stones, tray counts checked by a second person, opening
+  and closing checklists, hallmarking batches; job cards with photos and stones, a WhatsApp message when ready, billing
+  from the card, and any advance paid back recorded.
+- **Buying and schemes:** old gold with seller ID, suppliers and purchases, savings schemes of up to eleven months.
+- **Customers and reports:** past orders, enquiries with follow-ups, season invites; sales register and GST summary
+  (Excel/CSV), Tally file, stock value and ageing.
+- **AI for management only:** morning briefing, questions about the shop, message drafts, reading a supplier bill photo,
+  turning a spoken order into a job card. Needs the firm's own API key.
+- **Phone app** (`EDITION=jewellery` build): tag scanning, billing, job cards, customers, stock count, assistant.
+- **Per-firm installs:** nightly backup, restore, install from a package or on a machine at the shop.
+- Counter staff now record old gold under Buying before using it on a bill, and see only their own bills and estimates
+  in a customer's history. A repeating task that was missed gets its next copy, and the digest also goes on Sundays.
+
+### Superadmin
+- The vendor account is now a hidden **superadmin**. It sees everything, is left out of member lists, pickers, search,
+  member reports and the security log, gets none of the alerts sent to all admins, and shows as "System" on old records
+  (tasks and leads it already owns are still counted, under that name).
+- **Only the superadmin appoints admins**: adding one, changing someone to or from admin (a role picker on the Team
+  page), deactivating an admin or resetting an admin's password. Other admins can no longer do these.
+- After updating an existing install, sign in as the superadmin and check there is a visible admin on the Team page
+  (add one, or change someone's role to Admin).
+- A new install can have its own superadmin password: pass `SUPERADMIN_PASSWORD=...` to the install script.
+
 ### Daily digest
 - Every morning, Monday to Saturday at 8:00 AM India time, each active person gets one message with their day:
   **Due today** (their open tasks due today), **Overdue** (their open tasks past due, with the date) and

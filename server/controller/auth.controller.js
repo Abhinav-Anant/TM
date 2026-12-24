@@ -63,7 +63,7 @@ const registerUser = async (req, res) => {
         }
 
         // Check if user exists
-        const userExist = await User.findOne({ email });
+        const userExist = await User.findOne({ email }).setOptions({ withSuperadmin: true });
         if (userExist) {
             return res.status(400).json({ message: "User already exists" });
         }
@@ -93,6 +93,7 @@ const registerUser = async (req, res) => {
             name: user.name,
             email: user.email,
             role: user.role,
+            superadmin: user.superadmin,
             modules: await modulesFor(user),
             phone: user.phone,
             profileImageUrl: user.profileImageUrl,
@@ -119,7 +120,7 @@ const loginUser = async (req, res) => {
             return res.status(429).json({ message: "Too many failed attempts. Try again in a few minutes." });
         }
 
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email }).setOptions({ withSuperadmin: true });
         // For the security log (utils/audit.js): who this sign-in was for, known account or not.
         req.auditUser = user || { email, name: email };
         if (!user) {
@@ -144,6 +145,7 @@ const loginUser = async (req, res) => {
             name: user.name,
             email: user.email,
             role: user.role,
+            superadmin: user.superadmin,
             modules: await modulesFor(user),
             phone: user.phone,
             profileImageUrl: user.profileImageUrl,
@@ -160,7 +162,7 @@ const loginUser = async (req, res) => {
 // Get User Profile 
 const getUserProfile = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id).select('-password');
+        const user = await User.findById(req.user.id).select('-password').setOptions({ withSuperadmin: true });
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
@@ -176,15 +178,16 @@ const getUserProfile = async (req, res) => {
 // Update User Profile 
 const updateUserProfile = async (req, res) => {
     try {
-        const user = await User.findById(req.user.id);
+        const user = await User.findById(req.user.id).setOptions({ withSuperadmin: true });
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
 
         const { name, email, phone, profileImageUrl, password, currentPassword } = req.body;
 
-        if (name) user.name = name;
-        if (email) user.email = email;
+        // The superadmin keeps its name ("System" on old records) and its email, which the server looks it up by.
+        if (name && !user.superadmin) user.name = name;
+        if (email && !user.superadmin) user.email = email;
         if (isOwnFileUrl(profileImageUrl)) user.profileImageUrl = profileImageUrl;
 
         // Rejecting loudly matters here: silently discarding a typo'd number
@@ -222,6 +225,7 @@ const updateUserProfile = async (req, res) => {
             name: user.name,
             email: user.email,
             role: user.role,
+            superadmin: user.superadmin,
             modules: await modulesFor(user),
             phone: user.phone,
             profileImageUrl: user.profileImageUrl,
@@ -242,7 +246,7 @@ const logoutUser = async (req, res) => {
         const header = req.headers.authorization;
         const token = header?.startsWith("Bearer ") ? header.split(" ")[1] : readCookie(req, AUTH_COOKIE);
         const decoded = token && jwt.verify(token, process.env.JWT_SECRET);
-        if (decoded?.id) req.auditUser = await User.findById(decoded.id).select("name email role").lean();
+        if (decoded?.id) req.auditUser = await User.findById(decoded.id).select("name email role").setOptions({ withSuperadmin: true }).lean();
         if (decoded?.id) await User.updateOne({ _id: decoded.id, tokenVersion: { $in: [decoded.tv || 0, null] } }, { $inc: { tokenVersion: 1 } });
     } catch { /* no/expired token: nothing to revoke */ }
     clearAuthCookie(res);

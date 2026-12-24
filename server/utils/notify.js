@@ -78,7 +78,7 @@ const notify = async ({ userIds, actor, type, title, message = "", task, lead, b
     if (ids.length === 0) return [];
 
     const ev = eventFor(type, event);
-    const users = await User.find({ _id: { $in: ids }, active: { $ne: false } }).select("name email phone pushTokens notificationPrefs").lean();
+    const users = await User.find({ _id: { $in: ids }, active: { $ne: false } }).select("name email phone pushTokens notificationPrefs").setOptions({ withSuperadmin: true }).lean();
     const byId = new Map(users.map((u) => [String(u._id), u]));
 
     const inAppIds = ids.filter((id) => wants(byId.get(id), ev, "inApp"));
@@ -111,7 +111,7 @@ const notify = async ({ userIds, actor, type, title, message = "", task, lead, b
     // dead gateway degrades reach, never delivery of the in-app alert that already landed.
     const link = linkTo || (task ? `${CLIENT_URL}/user/task-details/${task}` : lead ? `${CLIENT_URL}/sales/leads/${lead}` : booking ? `${CLIENT_URL}/bookings` : expense ? `${CLIENT_URL}/expenses` : CLIENT_URL);
     // WhatsApp and email go from the actor's own phone / mailbox where personalReach allows, else the company's.
-    const sender = actorId ? await User.findById(actorId).select("role memberships waPhone mailbox").lean() : null;
+    const sender = actorId ? await User.findById(actorId).select("role memberships waPhone mailbox").setOptions({ withSuperadmin: true }).lean() : null;
     const phoneOn = Boolean(whatsappEnabled && sender?.waPhone);
     const mailboxOn = Boolean(sender?.mailbox && !sender.mailbox.broken);
     const reach = phoneOn || mailboxOn ? await personalReach(sender) : undefined;

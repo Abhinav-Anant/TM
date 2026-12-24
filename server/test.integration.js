@@ -13,6 +13,10 @@ const fs = require("fs");
 const { spawn } = require("child_process");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 const { dayBounds, IST_OFFSET } = require("./utils/workTime.js");
+const mongoose = require("mongoose");
+const bcrypt = require("bcryptjs");
+const User = require("./model/user.model.js");
+const { ensureSuperadmin } = require("./utils/superadmin.js");
 
 const PORT = 4321;
 const BLASTUP_PORT = 4325;
@@ -351,6 +355,7 @@ const waitForServer = async () => {
         smtp.server.close();
         expo.server.close();
         aiFake.server.close();
+        await mongoose.disconnect();
         await mongo.stop();
         // remove only what this run uploaded
         if (fs.existsSync(UPLOAD_DIR)) {
@@ -368,6 +373,11 @@ const waitForServer = async () => {
             body: { name: "Ada Admin", email: "admin@example.test", password: "pw123456" },
         })).body;
         const A0 = admin.token;
+        // The hidden superadmin. Boot seeding is skipped under test, so it is made the way boot makes it.
+        await mongoose.connect(mongo.getUri("taskmanager_e2e"));
+        await ensureSuperadmin(User, { email: "boss@example.test", hash: await bcrypt.hash("boss-pass1", 10) });
+        const boss = (await call("POST", "/api/auth/login", { body: { email: "boss@example.test", password: "boss-pass1" } })).body;
+        const S = boss.token;
         // Accounts are admin-created now: sign-up is closed once the first admin exists.
         const signUp = async ({ name, email, password, phone, role = "member" }) => {
             const made = await call("POST", "/api/users", { token: A0, body: { name, email, password, phone, role } });
@@ -520,10 +530,14 @@ const waitForServer = async () => {
         const doomed = liveList.body.notifications.find((n) => !n.read);
         const removed = await call("DELETE", `/api/notifications/${doomed._id}`, { token: M });
         assert.strictEqual(removed.status, 200);
-        assert.strictEqual(
-            removed.body.unreadCount,
-            liveList.body.unreadCount - 1,
-            "deleting an unread notification must return the decremented count"
+        // The reminder scan runs every 3s here, so an alert can land between these calls; count any that did.
+        const after = await call("GET", "/api/notifications", { token: M });
+        const known = new Set(liveList.body.notifications.map((n) => n._id));
+        const arrived = after.body.notifications.filter((n) => !n.read && !known.has(n._id)).length;
+        assert.strictEqual(after.body.unreadCount, liveList.body.unreadCount - 1 + arrived, "deleting an unread notification must decrement the count");
+        assert.ok(
+            removed.body.unreadCount >= liveList.body.unreadCount - 1 && removed.body.unreadCount <= after.body.unreadCount,
+            `deleting an unread notification must return the decremented count, got ${removed.body.unreadCount}`
         );
         pass("Notifications (unread count)", `server-authoritative across ${streamCounts.length} pushes + delete`);
 
@@ -706,9 +720,9 @@ const waitForServer = async () => {
         // A deadline reminder can land between the two calls, so count only what was in the inbox when it was read.
         const seen = new Set(inbox.body.notifications.map((n) => n._id));
         const unreadSeen = (list) => list.filter((n) => seen.has(n._id) && !n.read).length;
-        const after = await call("GET", "/api/notifications?limit=100", { token: M });
-        assert.strictEqual(unreadSeen(after.body.notifications), unreadSeen(inbox.body.notifications) - 1);
-        assert.ok(read.body.unreadCount >= unreadSeen(after.body.notifications));
+        const afterRead = await call("GET", "/api/notifications?limit=100", { token: M });
+        assert.strictEqual(unreadSeen(afterRead.body.notifications), unreadSeen(inbox.body.notifications) - 1);
+        assert.ok(read.body.unreadCount >= unreadSeen(afterRead.body.notifications));
 
         const foreign = await call("PUT", `/api/notifications/${first._id}/read`, { token: O });
         assert.strictEqual(foreign.status, 404, "you cannot touch another user's notifications");
@@ -1222,7 +1236,8 @@ const waitForServer = async () => {
         const madeHead = await newUser({ name: "Otto Ops", email: "otto@e2e.test", role: "head", department: ops._id, head: true });
         assert.strictEqual(madeHead.status, 201, `create head status ${madeHead.status}`);
         assert.strictEqual(madeHead.body.user.memberships[0].head, true, "a head can be created as head of a department");
-        const madeAdmin = await newUser({ name: "Ada Admin", email: "ada@e2e.test", role: "admin" });
+        assert.strictEqual((await newUser({ name: "Ada Admin", email: "ada@e2e.test", role: "admin" })).status, 403, "an admin cannot add an admin");
+        const madeAdmin = await call("POST", "/api/users", { token: S, body: { name: "Ada Admin", email: "ada@e2e.test", password: "secret123", role: "admin" } });
         assert.strictEqual(madeAdmin.status, 201, `create admin status ${madeAdmin.status}`);
 
         for (const [email, role] of [["mia.member@e2e.test", "member"], ["otto@e2e.test", "head"], ["ada@e2e.test", "admin"]]) {
@@ -1237,7 +1252,7 @@ const waitForServer = async () => {
         assert.strictEqual((await newUser({ name: "Phone", email: "phone@e2e.test", role: "member", phone: "12345" })).status, 400, "junk phone is rejected, not dropped");
         assert.strictEqual((await newUser({ name: "Rep", email: "rep2@e2e.test", role: "member", department: ops._id, head: true })).status, 400, "a member cannot be made head");
         assert.strictEqual((await newUser({ name: "Two", email: "two@e2e.test", role: "head", department: ops._id, head: true })).status, 409, "a department keeps one head");
-        assert.strictEqual((await newUser({ name: "Adm", email: "adm2@e2e.test", role: "admin", department: ops._id })).status, 400, "admins do not belong to a department");
+        assert.strictEqual((await call("POST", "/api/users", { token: S, body: { name: "Adm", email: "adm2@e2e.test", password: "secret123", role: "admin", department: ops._id } })).status, 400, "admins do not belong to a department");
         assert.strictEqual((await newUser({ name: "Gone", email: "gone@e2e.test", role: "member", department: "64b000000000000000000000" })).status, 404, "unknown department");
         assert.strictEqual((await call("POST", "/api/auth/login", { body: { email: "two@e2e.test", password: "secret123" } })).status, 401, "a rejected create leaves no account behind");
         assert.strictEqual((await call("POST", "/api/users", { token: M, body: { name: "X", email: "x2@e2e.test", password: "secret123", role: "admin" } })).status, 403, "members cannot create users");
@@ -2937,7 +2952,9 @@ const waitForServer = async () => {
         // ---------- 9. WHATSAPP FROM EVERYONE'S OWN PHONE ----------
         const p9_field = (await call("POST", "/api/departments", { token: A, body: { name: "Field" } })).body.department;
         const p9_make = async (name, email, role, phone, head = false) => {
-            const made = await newUser({ name, email, role, phone, head, ...(role === "admin" ? {} : { department: p9_field._id }) });
+            const made = role === "admin"
+                ? await call("POST", "/api/users", { token: S, body: { name, email, role, phone, password: "secret123" } })
+                : await newUser({ name, email, role, phone, head, department: p9_field._id });
             assert.strictEqual(made.status, 201, `create ${email}: ${made.status}`);
             const session = await call("POST", "/api/auth/login", { body: { email, password: "secret123" } });
             return { id: made.body.user._id, token: session.body.token, gw: `tm-${made.body.user._id}@taskmanager.local` };
@@ -3392,6 +3409,71 @@ const waitForServer = async () => {
             assert.strictEqual(reset.body.settings.sources.smtp, "env");
             assert.strictEqual(reset.body.settings.companyName, "Task Manager");
             pass("Admin settings", "admin only, branding name, write-only mailbox password + test email, reminders, company sender, alert defaults, .env fallback");
+        }
+
+        // --- the hidden superadmin ---------------------------------------
+        {
+            assert.strictEqual(boss.superadmin, true, "sign-in says who they are");
+            assert.strictEqual(boss.name, "System");
+            assert.strictEqual((await call("GET", "/api/auth/profile", { token: S })).body.superadmin, true);
+            assert.strictEqual((await call("GET", "/api/notifications/preferences", { token: S })).status, 200, "own settings still load");
+            assert.strictEqual((await call("GET", "/api/email/me", { token: S })).status, 200);
+            const renamed = await call("PUT", "/api/auth/profile", { token: S, body: { name: "Someone", email: "other@example.test" } });
+            assert.deepStrictEqual([renamed.body.name, renamed.body.email], ["System", "boss@example.test"], "name and email are fixed");
+
+            // Nowhere a portal admin looks: every listing, search and picker.
+            const id = String(boss._id);
+            const listings = ["/api/users?includeInactive=true", "/api/search?q=system", "/api/search?q=boss", "/api/whatsapp/accounts",
+                "/api/email/accounts", "/api/settings", "/api/departments", "/api/tasks/company-dashboard", "/api/tasks/dashboard-data",
+                "/api/reports/employees", "/api/reports/performance", "/api/leads/assignees", "/api/audit", "/api/ai/settings"];
+            let checked = 0;
+            for (const url of listings) {
+                const res = await call("GET", url, { token: A });
+                if (res.status === 404) continue;
+                checked += 1;
+                assert.ok(!res.text.includes("boss@example.test") && !res.text.includes(id), `${url} shows the superadmin`);
+            }
+            assert.ok(checked >= 10, `only ${checked} listings exist - fix the URLs`);
+            const csv = await call("GET", "/api/reports/export/users", { token: A });
+            assert.ok(!csv.text.includes("boss@example.test"));
+
+            // By id it does not exist, to anyone else.
+            assert.strictEqual((await call("GET", `/api/users/${id}`, { token: A })).status, 404);
+            assert.strictEqual((await call("PUT", `/api/users/${id}/active`, { token: A, body: { active: false } })).status, 404);
+            assert.strictEqual((await call("PUT", `/api/users/${id}/password`, { token: A, body: { password: "taken-over1" } })).status, 404);
+            assert.strictEqual((await call("PUT", `/api/users/${id}/role`, { token: A, body: { role: "member" } })).status, 403);
+
+            // Admins are the superadmin's to manage.
+            const ada = madeAdmin.body.user._id, mia = madeMember.body.user._id;
+            const role = (who, to, token) => call("PUT", `/api/users/${who}/role`, { token, body: { role: to } });
+            assert.strictEqual((await role(mia, "admin", A)).status, 403, "an admin cannot promote");
+            assert.strictEqual((await call("PUT", `/api/users/${ada}/active`, { token: A, body: { active: false } })).status, 403, "an admin cannot deactivate an admin");
+            assert.strictEqual((await role(mia, "admin", S)).status, 200);
+            const promoted = (await call("GET", `/api/users/${mia}`, { token: S })).body;
+            assert.deepStrictEqual([promoted.role, promoted.memberships], ["admin", []], "admins belong to no department");
+            assert.strictEqual((await role(mia, "member", S)).status, 200);
+            assert.ok((await call("GET", "/api/users", { token: S })).body.some((u) => u._id === ada), "the superadmin sees admins on the Team page");
+            assert.strictEqual((await call("PUT", `/api/users/${ada}/password`, { token: S, body: { password: "reset-by-boss" } })).status, 200);
+            assert.strictEqual((await call("PUT", `/api/users/${ada}/active`, { token: S, body: { active: false } })).status, 200);
+            assert.strictEqual((await call("PUT", `/api/users/${ada}/active`, { token: S, body: { active: true } })).status, 200);
+
+            // Records it touches still read sensibly.
+            const made = await call("POST", "/api/tasks", { token: S, body: { title: "From the vendor", description: "d", priority: "Low", dueDate: day(3), assignedTo: [member._id] } });
+            assert.strictEqual(made.status, 201, made.text);
+            await call("POST", `/api/tasks/${made.body.task._id}/comments`, { token: S, body: { text: "hello" } });
+            const seen = await call("GET", `/api/tasks/${made.body.task._id}`, { token: A });
+            assert.strictEqual(seen.body.comments[0].user.name, "System");
+            assert.ok(!seen.text.includes("boss@example.test"));
+            assert.ok((await call("GET", "/api/audit", { token: A })).text.includes("boss@example.test") === false, "not in the security log");
+            // Records that already point at it stay editable, and its email cannot be taken or imitated.
+            await mongoose.connection.collection("projects").insertOne({ name: "Old project", manager: boss._id && new mongoose.Types.ObjectId(boss._id), members: [new mongoose.Types.ObjectId(boss._id)], status: "Active", createdBy: new mongoose.Types.ObjectId(admin._id), createdAt: new Date(), updatedAt: new Date() });
+            const old = await mongoose.connection.collection("projects").findOne({ name: "Old project" });
+            const kept = await call("PUT", `/api/projects/${old._id}`, { token: A, body: { name: "Old project renamed", manager: id, members: [id] } });
+            assert.strictEqual(kept.status, 200, kept.text);
+            assert.strictEqual((await call("POST", "/api/users", { token: A, body: { name: "Twin", email: "Boss@example.test", password: "secret123", role: "member" } })).status, 409);
+            const sheet = await call("GET", "/api/reports/export/tasks", { token: A });
+            assert.strictEqual(sheet.status, 200);
+            pass("Hidden superadmin", "signs in, unlisted everywhere, 404 by id, old records read System, alone manages admins");
         }
 
         console.log("\n  FEATURE VERIFICATION\n  " + "=".repeat(74));

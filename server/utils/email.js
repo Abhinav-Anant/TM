@@ -95,7 +95,7 @@ const sendEmail = async ({ to, subject, text, from }) => {
  * login is refused, which also marks it broken so their profile asks them to reconnect. Other errors throw.
  */
 const sendFromMailbox = async ({ to, subject, text, from }) => {
-    const sender = await User.findById(from).select('+mailPass name mailbox').lean();
+    const sender = await User.findById(from).select('+mailPass name mailbox').setOptions({ withSuperadmin: true }).lean();
     const box = sender?.mailbox;
     const pass = box && !box.broken && sender.mailPass && open(sender.mailPass);
     if (!pass) return 'not-connected';

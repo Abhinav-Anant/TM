@@ -74,29 +74,31 @@ export const API_PATHS = {
     WHATSAPP_UNLINK: '/api/whatsapp/me/unlink',
 };
 
-/**
- * Uploads picked files (camera shots, gallery photos or documents) and returns their urls.
- * Each asset is { uri, name, mimeType } from expo-image-picker / expo-document-picker.
- */
-export const uploadFiles = async (assets) => {
+export const uploadForm = async (url, field, assets, timeout = 120000) => {
     const form = new FormData();
     for (const asset of assets) {
         const name = asset.name || asset.fileName || `photo-${Date.now()}.jpg`;
         const type = asset.mimeType || asset.type || 'image/jpeg';
         if (Platform.OS === 'web') {
             // The browser needs a real Blob; React Native takes the { uri, name, type } shape.
-            form.append('files', await (await fetch(asset.uri)).blob(), name);
+            form.append(field, await (await fetch(asset.uri)).blob(), name);
         } else {
-            form.append('files', { uri: asset.uri, name, type });
+            form.append(field, { uri: asset.uri, name, type });
         }
     }
-    const { data } = await api.post(API_PATHS.UPLOAD, form, {
+    const { data } = await api.post(url, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 120000,
+        timeout,
         transformRequest: (body) => body, // keep RN's FormData intact
     });
-    return data.urls;
+    return data;
 };
+
+/**
+ * Uploads picked files (camera shots, gallery photos or documents) and returns their urls.
+ * Each asset is { uri, name, mimeType } from expo-image-picker / expo-document-picker.
+ */
+export const uploadFiles = async (assets) => (await uploadForm(API_PATHS.UPLOAD, 'files', assets)).urls;
 
 /** Uploads one picked file and attaches it to a task. */
 export const uploadAndAttach = async (taskId, asset) => {

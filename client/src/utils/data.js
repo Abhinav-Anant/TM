@@ -1,11 +1,22 @@
-import {
-  LuLayoutDashboard, LuClipboardCheck, LuSquarePlus, LuLogOut, LuUsers,
-  LuCalendarDays, LuChartColumnBig, LuBuilding2, LuSmartphone,
-  LuTrendingUp, LuContact, LuFolderKanban, LuListTodo, LuColumns3, LuFileChartColumn,
-  LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes, LuSettings, LuReceiptIndianRupee,
-} from 'react-icons/lu';
+import { LuLayoutDashboard, LuClipboardCheck, LuSquarePlus, LuLogOut, LuUsers, LuCalendarDays, LuChartColumnBig, LuBuilding2, LuSmartphone, LuTrendingUp, LuContact, LuFolderKanban, LuListTodo, LuColumns3, LuFileChartColumn, LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes, LuSettings, LuReceiptIndianRupee, LuGem, LuPackage, LuHammer, LuBookUser, LuPiggyBank, LuScale, LuChartPie, LuSparkles } from "react-icons/lu";
+
+// Jewellery installations only (the server grants the "jewellery" module there).
+const JEWELLERY_MENU = [
+  { id: "j1", label: "Showroom", icon: LuGem, path: "/jewellery", module: "jewellery" },
+  { id: "j2", label: "Billing", icon: LuReceiptIndianRupee, path: "/jewellery/billing", module: "jewellery" },
+  { id: "j3", label: "Stock", icon: LuPackage, path: "/jewellery/stock", module: "jewellery" },
+  { id: "j4", label: "Customers", icon: LuBookUser, path: "/jewellery/customers", module: "jewellery" },
+  { id: "j5", label: "Workshop", icon: LuHammer, path: "/jewellery/workshop", module: "jewellery" },
+  { id: "j6", label: "Schemes", icon: LuPiggyBank, path: "/jewellery/schemes", module: "jewellery" },
+  { id: "j7", label: "Buying", icon: LuScale, path: "/jewellery/buying", module: "jewellery" },
+  { id: "j8", label: "Shop reports", icon: LuChartPie, path: "/jewellery/reports", module: "jewellery", management: true },
+  { id: "j9", label: "Assistant", icon: LuSparkles, path: "/jewellery/assistant", module: "jewellery", management: true },
+];
+// Counter staff do not get the shop's money reports or AI.
+const JEWELLERY_STAFF_MENU = JEWELLERY_MENU.filter((item) => !item.management);
 
 export const SIDE_MENU_DATA = [
+  ...JEWELLERY_MENU,
   {
     id: "01",
     label: "Dashboard",
@@ -142,6 +153,7 @@ export const SIDE_MENU_DATA = [
 // Heads get the same screens as an admin, minus anything org-wide: the API
 // scopes every one of these to their own department.
 export const SIDE_MENU_HEAD_DATA = [
+  ...JEWELLERY_MENU,
   { id: "01", label: "Dashboard", icon: LuLayoutDashboard, path: "/head/dashboard" },
   { id: "02", label: "Manage Tasks", icon: LuClipboardCheck, path: "/head/tasks" },
   { id: "03", label: "Create Task", icon: LuSquarePlus, path: "/head/create-task", module: "createTask" },
@@ -161,6 +173,7 @@ export const SIDE_MENU_HEAD_DATA = [
 ];
 
 export const SIDE_MENU_USER_DATA = [
+  ...JEWELLERY_STAFF_MENU,
   {
     id: "01",
     label: "Dashboard",

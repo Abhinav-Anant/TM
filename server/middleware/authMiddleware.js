@@ -15,7 +15,7 @@ const protect = async (req, res, next) => {
         }
 
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        const user = await User.findById(decoded.id).select("-password");
+        const user = await User.findById(decoded.id).select("-password").setOptions({ withSuperadmin: true });
 
         // A correctly signed token can still name a user that no longer exists.
         // Without this guard req.user is null and every route downstream throws a 500.
