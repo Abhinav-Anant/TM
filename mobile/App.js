@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View, Text, StyleSheet } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -32,6 +32,7 @@ import CountScreen from './src/screens/shop/CountScreen';
 import AssistantScreen from './src/screens/shop/AssistantScreen';
 import { hasShop } from './src/lib/shop';
 import { colors } from './src/theme';
+import AskAi from './src/AskAi';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -84,6 +85,7 @@ const AppStack = () => (
 
 const Root = () => {
     const { user, loading } = useAuth();
+    const [route, setRoute] = useState(null);
 
     // Tapping a push opens the task it is about.
     useEffect(() => {
@@ -102,9 +104,16 @@ const Root = () => {
     }
 
     return (
-        <NavigationContainer ref={navigationRef}>
-            {user ? <AppStack /> : <LoginScreen />}
-        </NavigationContainer>
+        <View style={{ flex: 1 }}>
+            <NavigationContainer
+                ref={navigationRef}
+                onReady={() => setRoute(navigationRef.getCurrentRoute())}
+                onStateChange={() => setRoute(navigationRef.getCurrentRoute())}
+            >
+                {user ? <AppStack /> : <LoginScreen />}
+            </NavigationContainer>
+            {user && <AskAi route={route} />}
+        </View>
     );
 };
 

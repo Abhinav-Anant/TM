@@ -20,7 +20,7 @@ const PRICE_IN = Number(process.env.AI_PRICE_INPUT_PER_M ?? 0.10);
 const PRICE_OUT = Number(process.env.AI_PRICE_OUTPUT_PER_M ?? 0.50);
 const PER_HOUR = Number(process.env.AI_REQUESTS_PER_HOUR) || 30;
 // The shop helpers exist only in the jewellery edition, so other editions' settings and status are unchanged.
-const FEATURES = ['briefing', 'health', 'reports', ...(String(process.env.EDITION || '').trim().toLowerCase() === 'jewellery' ? ['shop'] : [])];
+const FEATURES = ['briefing', 'health', 'reports', 'chat', ...(String(process.env.EDITION || '').trim().toLowerCase() === 'jewellery' ? ['shop'] : [])];
 
 let client = null;
 const configured = () => Boolean(process.env.ANTHROPIC_API_KEY);
@@ -217,6 +217,60 @@ const extract = ({ feature, user, system, content, schema }) => call({
     },
 });
 
+const CHAT_ROUNDS = 6;
+
+/**
+ * A question answered with tools: the model asks, `onTool` runs it, until `onTool` says it is done.
+ * Returns what `onTool` finished with, or { status: 'answered', answer } if the model just replied.
+ * One usage row per question, so the hourly limit counts questions, not rounds. Throws AiUnavailable.
+ */
+const run = async ({ feature, user, system, messages, tools, onTool }) => {
+    const blocked = await blockedReason(feature);
+    if (blocked) throw blocked;
+    const lastHour = await AiUsage.countDocuments({ user: user._id, createdAt: { $gte: new Date(Date.now() - 60 * MINUTE) } });
+    if (lastHour >= PER_HOUR) throw new AiUnavailable('busy', 'Too many questions in the last hour. Try again a little later.');
+
+    const failed = () => new AiUnavailable('failed', "Couldn't answer just now. Try again in a minute.");
+    const spent = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+    const thread = [...messages];
+    let ok = false;
+    try {
+        for (let round = 0; round < CHAT_ROUNDS; round += 1) {
+            let message;
+            try {
+                message = await getClient().messages.create({
+                    model: MODEL, max_tokens: 4000, output_config: { effort: 'low' }, system, tools, messages: thread,
+                });
+            } catch (error) {
+                console.error(`AI ${feature} call failed:`, error.status || '', error.message);
+                throw failed();
+            }
+            const cost = costOf(message.usage);
+            spent.inputTokens += cost.input;
+            spent.outputTokens += cost.output;
+            spent.costUsd += cost.costUsd;
+
+            if (message.stop_reason !== 'tool_use') {
+                const answer = message.stop_reason === 'end_turn' ? textOf(message) : '';
+                if (!answer) throw failed();
+                ok = true;
+                return { status: 'answered', answer };
+            }
+            const outputs = [];
+            for (const block of message.content.filter((b) => b.type === 'tool_use')) {
+                const out = await onTool(block.name, block.input);
+                if (out.done) { ok = true; return out.value; }
+                outputs.push({ type: 'tool_result', tool_use_id: block.id, content: out.content, ...(out.isError && { is_error: true }) });
+            }
+            // The reply goes back as it came (thinking blocks included), then every result together.
+            thread.push({ role: 'assistant', content: message.content }, { role: 'user', content: outputs });
+        }
+        throw failed();
+    } finally {
+        if (spent.inputTokens || !ok) await AiUsage.create({ user: user._id, feature, ...spent, ok });
+    }
+};
+
 /** A cached summary if there is one, without ever calling the AI (used by the Excel export). */
 const cachedText = async (cacheKey) => {
     const hit = await AiSummary.findOne({ key: cacheKey, expireAt: { $gt: new Date() } }).lean();
@@ -238,5 +292,5 @@ const tryWrite = async (options) => {
 
 module.exports = {
     FEATURES, configured, getSettings, updateSettings, monthUsage, monthStart, blockedReason,
-    write, extract, tryWrite, cachedText, costOf, AiUnavailable, SYSTEM,
+    write, extract, run, tryWrite, cachedText, costOf, AiUnavailable, SYSTEM,
 };

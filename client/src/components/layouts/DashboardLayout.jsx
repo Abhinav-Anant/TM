@@ -2,6 +2,7 @@ import React, { useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LuSmartphone, LuX } from 'react-icons/lu';
 import { UserContext } from '../../context/userContext';
+import AskAi from '../AskAi';
 import Navbar from './Navbar';
 import SideMenu from './SideMenu';
 
@@ -66,8 +67,9 @@ const DashboardLayout = ({ children, activeMenu }) => {
 
             {/* The stage: one perspective origin, so every panel inside tilts
                 against the same camera instead of each inventing its own. */}
-            <main className="stage grow min-w-0 px-5 md:px-8 pb-16">{children}</main>
+            <main className="stage grow min-w-0 px-5 md:px-8 pb-24">{children}</main>
           </div>
+          <AskAi />
         </>
       )}
     </div>

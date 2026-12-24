@@ -2,6 +2,12 @@
 
 ## Unreleased — SOHO redesign
 
+### Ask your AI a question
+- A button on every page (web and phone) for admins and heads. It opens a short brief of the page, then a chat that
+  answers only from the company's records, shows those records and what was searched, and says when the app does not
+  have the data. Heads see only their departments. Phone numbers, emails and ID numbers are never sent to the AI.
+- Read-only. Uses the existing AI key, hourly limit and monthly spending limit; admins can switch it off in AI settings.
+
 ### Jewellery edition
 - An installation set to `EDITION=jewellery` gets five screens: **Showroom** (today's rate, sales, dues, gold with
   karigars, jobs due, birthdays and anniversaries), **Billing** (bills from tagged pieces with making charge, GST,
