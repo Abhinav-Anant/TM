@@ -85,6 +85,8 @@ export const API_PATHS = {
         DEPARTMENT_HEALTH: (id) => `/api/ai/departments/${id}/health`,
         PROJECT_HEALTH: (id) => `/api/ai/projects/${id}/health`,
         EXPLAIN_REPORT: (kind) => `/api/ai/reports/${kind}/explain`, // POST { from, to, refresh }
+        BRIEF: "/api/ai/brief",                            // POST { path } - { title, text, suggestions }
+        CHAT: "/api/ai/chat",                              // POST { question, history, path }
         SETTINGS: "/api/ai/settings",                      // GET / PUT - admin
     },
     SEARCH: "/api/search",                                 // ?q= tasks, projects, people, departments

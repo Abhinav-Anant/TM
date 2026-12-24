@@ -10,8 +10,9 @@ const FEATURES = [
   ['briefing', "Today's briefing", 'A written summary on the Dashboard of what needs attention, with the tasks likely to slip and why.'],
   ['health', 'Department and project health', 'A short check of how a department (Dashboard, when you pick its tab) or a project is doing.'],
   ['reports', 'Explain this report', 'A button on Reports that writes what stands out, compared with the period before. It goes into the Excel file too.'],
+  ['chat', 'Ask your AI a question', 'A button on every page for managers: a brief of the page, then questions answered only from your records.'],
 ];
-const FEATURE_NAMES = { briefing: "Today's briefing", health: 'Department and project health', reports: 'Explain this report' };
+const FEATURE_NAMES = { briefing: "Today's briefing", health: 'Department and project health', reports: 'Explain this report', chat: 'Ask your AI' };
 
 const usd = (n) => `$${(n || 0).toFixed(n >= 1 ? 2 : 3)}`;
 

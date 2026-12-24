@@ -187,7 +187,7 @@ const projects = {
         });
         const summary = a.id && rows[0]
             ? [`"${rows[0].name}" is ${rows[0].status}, ${rows[0].progress} done${rows[0].due ? `, due ${rows[0].due}` : ""}.`, `${rows[0].tasks} tasks: ${rows[0].overdue} overdue, ${rows[0].blocked} blocked.`]
-            : [`${K.plural(total, "project")}.`];
+            : [`${K.plural(total, `${status ? `${status.toLowerCase()} ` : ""}project`)}.`];
         return {
             columns: K.columns(["name", "Project"], ["status", "Status"], ["due", "Due"], ["manager", "Manager"], ["department", "Department"],
                 ["progress", "Progress"], ["tasks", "Tasks"], ["overdue", "Overdue"], ["blocked", "Blocked"]),
