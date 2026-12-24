@@ -703,7 +703,12 @@ const waitForServer = async () => {
         const first = inbox.body.notifications[0];
         const read = await call("PUT", `/api/notifications/${first._id}/read`, { token: M });
         assert.strictEqual(read.status, 200);
-        assert.strictEqual(read.body.unreadCount, inbox.body.unreadCount - 1);
+        // A deadline reminder can land between the two calls, so count only what was in the inbox when it was read.
+        const seen = new Set(inbox.body.notifications.map((n) => n._id));
+        const unreadSeen = (list) => list.filter((n) => seen.has(n._id) && !n.read).length;
+        const after = await call("GET", "/api/notifications?limit=100", { token: M });
+        assert.strictEqual(unreadSeen(after.body.notifications), unreadSeen(inbox.body.notifications) - 1);
+        assert.ok(read.body.unreadCount >= unreadSeen(after.body.notifications));
 
         const foreign = await call("PUT", `/api/notifications/${first._id}/read`, { token: O });
         assert.strictEqual(foreign.status, 404, "you cannot touch another user's notifications");
