@@ -68,7 +68,10 @@ fi
 cd "$APP"
 npm ci --omit=dev --no-audit --no-fund
 npm ci --prefix client --no-audit --no-fund
-npm run build --prefix client
+# Build beside the live files and swap at the end, so a failed build leaves the running site alone. The larger
+# memory limit is for small servers, where Node's default is too little for this build.
+NODE_OPTIONS=--max-old-space-size=2048 npm run build --prefix client -- --outDir dist-new
+rm -rf client/dist && mv client/dist-new client/dist
 
 if [ ! -f .env ]; then
     cat > .env <<EOF
