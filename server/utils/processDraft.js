@@ -37,6 +37,7 @@ const SYSTEM = [
     'How a process works:',
     '- Each step becomes a task when it is reached. `key` is a short unique id such as "survey".',
     '- `next` lists the steps that follow. Every path that applies runs side by side, and a step that several paths lead to waits for all of them. Paths only go forwards: never make a loop. An approver can already send work back.',
+    '- An approval is a rule in `approvals` on the step whose work is being approved, such as a survey that records the cost. Never add a separate step just to approve something. "Admin approval" means approver "admin", not a named person.',
     '- A conditional path or approval names a form field (`field` = its key) from that step or an earlier one, with `op` and `value`. For yes/no fields the value is "yes" or "no". Leave `field`, `op` and `value` empty when there is no condition. `otherwise` means "only when no other condition held".',
     '- When paths depend on a choice, cover every answer, so the process cannot stop half way. A field a condition uses must be required.',
     '- `assignee`: "starter" is whoever starts the process; "departmentHead" may name a department, or leave it empty for the department the process is started for; "user" names a person.',
