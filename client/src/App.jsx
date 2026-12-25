@@ -30,6 +30,9 @@ const ProjectDetail = lazy(() => import('./pages/Projects/ProjectDetail'));
 const Leads = lazy(() => import('./pages/Sales/Leads'));
 const LeadDetail = lazy(() => import('./pages/Sales/LeadDetail'));
 const SalesDashboard = lazy(() => import('./pages/Sales/SalesDashboard'));
+const Processes = lazy(() => import('./pages/Processes/Processes'));
+const ProcessDesigner = lazy(() => import('./pages/Processes/ProcessDesigner'));
+const ProcessRun = lazy(() => import('./pages/Processes/ProcessRun'));
 const Analytics = lazy(() => import('./pages/Analytics'));
 const Profile = lazy(() => import('./pages/Profile'));
 const TeamPerformance = lazy(() => import('./pages/Admin/TeamPerformance'));
@@ -67,12 +70,14 @@ const App = () => {
                   <Route path="/admin/security-log" element={<SecurityLog />} />
                   <Route path="/admin/resources" element={<ManageResources />} />
                   <Route path="/admin/settings" element={<Settings />} />
+                  <Route path="/processes/design/:id" element={<ProcessDesigner />} />
                   <Route path="/admin/ai-settings" element={<Navigate to="/admin/settings?tab=ai" replace />} />
                 </Route>
 
                 {/* Reports: admin = company, head = their department. The API refuses members. */}
                 <Route element={<PrivateRoute allowedRoles={['admin', 'head']} />}>
                   <Route path="/reports" element={<Reports />} />
+                  <Route path="/processes" element={<Processes />} />
                 </Route>
 
                 {/* Head of Department Routes (Protected).
@@ -102,6 +107,7 @@ const App = () => {
                   <Route path="/board" element={<Board />} />
                   <Route path="/analytics" element={<Analytics />} />
                   <Route path="/profile" element={<Profile />} />
+                  <Route path="/processes/runs/:id" element={<ProcessRun />} />
                 </Route>
 
                 {/* Sales and Leads are granted per department (Department.modules).

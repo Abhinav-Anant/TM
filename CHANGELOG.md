@@ -2,6 +2,17 @@
 
 ## Unreleased — SOHO redesign
 
+### Processes (BPM)
+- A **Processes** page: admins design repeatable jobs as steps joined by paths, on a drag-and-drop canvas; admins and
+  department heads start them and follow them.
+- Each step is an ordinary task with an owner, a time limit, a checklist and a form (text, numbers, dates, choices,
+  yes/no, photos). Finishing it creates the next step's task and tells its owner. Paths can depend on the answers, and
+  paths that apply together run side by side.
+- Approval rules per step (by department and by an answer such as an amount) choose who signs it off.
+- A late step alerts the department head, then the admins.
+- **Reports → Processes**: time per step against its limit, late finishes and what is waiting now.
+- The step form is in the web app (it works in a phone's browser); the Android app does not show it yet.
+
 ### Ask your AI a question
 - A button on every page (web and phone) for admins and heads. It opens a short brief of the page, then a chat that
   answers only from the company's records, shows those records and what was searched, and says when the app does not

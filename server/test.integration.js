@@ -3476,6 +3476,152 @@ const waitForServer = async () => {
             pass("Hidden superadmin", "signs in, unlisted everywhere, 404 by id, old records read System, alone manages admins");
         }
 
+        // --- processes (BPM) ---------------------------------------------
+        {
+            const person = async (name, email, role) => signUp({ name, email, password: "pw123456", role });
+            const head = await person("Hema Head", "hema@example.test", "head");
+            const tech = await person("Tej Tech", "tej@example.test", "member");
+            const desk = await person("Dev Desk", "desk@example.test", "member");
+            const dept = await call("POST", "/api/departments", { token: A, body: { name: "Field ops" } });
+            assert.strictEqual(dept.status, 201, dept.text);
+            const D = (dept.body.department || dept.body)._id;
+            for (const [who, isHead] of [[head, true], [tech, false], [desk, false]]) {
+                const added = await call("POST", `/api/departments/${D}/members`, { token: A, body: { userId: who._id, head: isHead } });
+                assert.ok(added.status < 300, added.text);
+            }
+            const H = head.token, T = tech.token, K = desk.token;
+
+            const to = (u) => ({ type: "user", user: u._id });
+            const template = {
+                name: "New connection",
+                steps: [
+                    { key: "survey", name: "Site survey", assignee: to(tech), dueHours: 24, checklist: ["Meet the customer"],
+                        fields: [{ label: "Feasible", type: "yesno", required: true }, { label: "Cost", type: "number", required: true }, { label: "Photo", type: "file" }],
+                        approvals: [{ when: { field: "cost", op: "gt", value: 1000 }, approver: { type: "departmentHead" } }],
+                        next: [{ to: "fibre", when: { field: "feasible", op: "eq", value: "yes" } }, { to: "router", when: { field: "feasible", op: "eq", value: "yes" } }, { to: "sorry", otherwise: true }] },
+                    { key: "fibre", name: "Lay fibre", assignee: to(tech), next: [{ to: "bill" }] },
+                    { key: "router", name: "Install router", assignee: to(desk), next: [{ to: "bill" }] },
+                    { key: "sorry", name: "Tell the customer", assignee: { type: "starter" }, next: [{ to: "bill" }] },
+                    { key: "bill", name: "Billing", assignee: { type: "departmentHead" }, dueHours: 0.001, escalateHours: 0.001 },
+                ],
+            };
+            assert.strictEqual((await call("POST", "/api/processes/templates", { token: H, body: template })).status, 403, "only admins design processes");
+            assert.strictEqual((await call("POST", "/api/processes/templates", { token: A, body: { name: "Loop", steps: [{ name: "a", next: [{ to: "b" }] }, { name: "b", next: [{ to: "a" }] }] } })).status, 400);
+            const made = await call("POST", "/api/processes/templates", { token: A, body: template });
+            assert.strictEqual(made.status, 201, made.text);
+            const TPL = made.body._id;
+            assert.strictEqual((await call("GET", "/api/processes/templates", { token: T })).status, 403);
+            assert.strictEqual((await call("GET", "/api/processes/templates", { token: H })).body.templates.length, 1);
+
+            const start = async (token, title) => {
+                const res = await call("POST", `/api/processes/templates/${TPL}/start`, { token, body: { title, department: D } });
+                assert.strictEqual(res.status, 201, res.text);
+                return res.body._id;
+            };
+            const runView = async (id, token = A) => (await call("GET", `/api/processes/runs/${id}`, { token })).body;
+            const stepOf = async (id, key) => (await runView(id)).steps.find((s) => s.key === key);
+            const status = (task, token, to = "Completed") => call("PUT", `/api/tasks/${task}/status`, { token, body: { status: to } });
+            const form = (task, token, values) => call("PUT", `/api/processes/steps/${task}`, { token, body: { values } });
+
+            const R = await start(H, "Sharma Traders");
+            const survey = await stepOf(R, "survey");
+            assert.strictEqual(survey.state, "active");
+            assert.ok(survey.task && survey.dueAt, "the first step has a task and a due time");
+            assert.strictEqual((await stepOf(R, "fibre")).task, null, "later steps wait");
+            const ST = survey.task;
+            assert.ok((await call("GET", "/api/notifications", { token: T })).body.notifications.some((n) => n.task?._id === ST && /Your step/.test(n.title)));
+
+            // the step cannot be handed in, cancelled or deleted around the rules
+            let res = await status(ST, T);
+            assert.strictEqual(res.status, 409);
+            assert.match(res.body.message, /Fill in the step form first: Feasible, Cost/);
+            const todo = (await call("GET", `/api/tasks/${ST}`, { token: T })).body.todoChecklist;
+            res = await call("PUT", `/api/tasks/${ST}/todo`, { token: T, body: { todoChecklist: todo.map((t) => ({ ...t, completed: true })) } });
+            assert.strictEqual(res.body.task.status, "In Progress", "ticking the last box does not finish a step");
+            assert.strictEqual((await status(ST, A, "Cancelled")).status, 409);
+            assert.strictEqual((await call("DELETE", `/api/tasks/${ST}`, { token: A })).status, 409);
+
+            // the form, with a photo
+            assert.strictEqual((await form(ST, K, { feasible: "yes" })).status, 404, "not their step");
+            assert.strictEqual((await form(ST, T, { cost: "a lot" })).status, 400);
+            const photo = await uploadFiles(T, [{ name: "pole.png", type: "image/png", content: "png" }]);
+            assert.strictEqual(photo.status, 200, photo.text);
+            res = await form(ST, T, { feasible: "yes", cost: "5000", photo: photo.body.urls });
+            assert.strictEqual(res.status, 200, res.text);
+            assert.strictEqual(res.body.values.cost, 5000);
+            assert.strictEqual(res.body.values.photo[0].name, "pole.png");
+
+            // the cost rule sends it to the department head
+            res = await status(ST, T);
+            assert.strictEqual(res.status, 200, res.text);
+            assert.strictEqual(res.body.updatedTask.status, "In Review");
+            assert.strictEqual((await form(ST, T, { cost: "1" })).status, 409, "answers are locked while being approved");
+            assert.deepStrictEqual((await call("GET", `/api/processes/steps/${ST}`, { token: T })).body.approvers, ["Hema Head"]);
+            assert.strictEqual((await stepOf(R, "fibre")).task, null);
+            res = await call("PUT", `/api/tasks/${ST}/review`, { token: T, body: { action: "approve" } });
+            assert.strictEqual(res.status, 403, "not their own work");
+            res = await call("PUT", `/api/tasks/${ST}/review`, { token: H, body: { action: "approve" } });
+            assert.strictEqual(res.status, 200, res.text);
+
+            // both parallel steps start, the other branch is skipped, and billing waits for both
+            let view = await runView(R);
+            const state = () => Object.fromEntries(view.steps.map((s) => [s.key, s.state]));
+            assert.deepStrictEqual(state(), { survey: "done", fibre: "active", router: "active", sorry: "skipped", bill: "waiting" });
+            assert.strictEqual((await status(ST, T, "To Do")).status, 409, "no reopening once it moved on");
+            const fibre = view.steps[1].task, router = view.steps[2].task;
+            // the next person can see what was recorded, photo included
+            const earlier = (await call("GET", `/api/processes/steps/${router}`, { token: K })).body.earlier;
+            assert.strictEqual(earlier[0].values.cost, 5000);
+            assert.strictEqual((await call("GET", photo.body.urls[0], { token: K })).status, 200);
+            assert.strictEqual((await call("GET", photo.body.urls[0], { token: O })).status, 404);
+            assert.strictEqual((await call("GET", `/api/processes/runs/${R}`, { token: O })).status, 404);
+
+            const [one, two] = await Promise.all([status(fibre, T), status(router, K)]);
+            assert.strictEqual(one.status, 200, one.text);
+            assert.strictEqual(two.status, 200, two.text);
+            view = await runView(R);
+            assert.strictEqual(state().bill, "active", "finishing both at once still starts billing, once");
+            const bill = view.steps[4].task;
+            assert.strictEqual((await call("GET", "/api/tasks?search=Billing%3A%20Sharma", { token: A })).body.tasks.length, 1);
+
+            // billing has a tiny time limit: head (who holds it) then admins
+            const late = async (token) => (await call("GET", "/api/notifications?limit=100", { token })).body.notifications.some((n) => n.task?._id === bill && /Late step/.test(n.title));
+            for (let i = 0; i < 40 && !(await late(A)); i += 1) await sleep(500);
+            assert.ok(await late(A), "admins are told about a late step");
+
+            assert.strictEqual((await status(bill, H)).status, 200);
+            view = await runView(R);
+            assert.strictEqual(view.status, "completed");
+
+            // the other branch, then cancel
+            const R2 = await start(A, "Far away farm");
+            const s2 = (await stepOf(R2, "survey")).task;
+            const t2 = (await call("GET", `/api/tasks/${s2}`, { token: T })).body.todoChecklist;
+            await call("PUT", `/api/tasks/${s2}/todo`, { token: T, body: { todoChecklist: t2.map((t) => ({ ...t, completed: true })) } });
+            await form(s2, T, { feasible: "no", cost: "0" });
+            res = await status(s2, T);
+            assert.strictEqual(res.body.updatedTask.status, "Completed", "cheap enough to need nobody");
+            view = await runView(R2);
+            assert.deepStrictEqual([state().sorry, state().fibre], ["active", "skipped"]);
+            assert.strictEqual((await call("POST", `/api/processes/runs/${R2}/cancel`, { token: T })).status, 403);
+            assert.strictEqual((await call("POST", `/api/processes/runs/${R2}/cancel`, { token: A })).status, 200);
+            view = await runView(R2);
+            assert.strictEqual(view.status, "cancelled");
+            assert.strictEqual(view.steps[3].taskStatus, "Cancelled");
+
+            const runs = await call("GET", "/api/processes/runs", { token: H });
+            assert.strictEqual(runs.body.runs.length, 2);
+            const report = await call("GET", "/api/reports/processes", { token: H });
+            assert.strictEqual(report.status, 200, report.text);
+            const row = report.body.rows.find((r) => r.step === "Billing");
+            assert.deepStrictEqual([row.done, row.late], [1, 1]);
+            const csv = await call("GET", "/api/reports/processes?format=csv", { token: A });
+            assert.match(csv.text, /Site survey/);
+            assert.strictEqual((await call("DELETE", `/api/processes/templates/${TPL}`, { token: A })).status, 200);
+            assert.strictEqual((await runView(R)).status, "completed", "runs outlive their template");
+            pass("Processes", "templates, hand-off, parallel and branching paths, forms with files, approval rules, late steps, report, cancel");
+        }
+
         console.log("\n  FEATURE VERIFICATION\n  " + "=".repeat(74));
         results.forEach((r) => console.log(`  [PASS] ${r.feature.padEnd(28)} ${r.detail}`));
         console.log("  " + "=".repeat(74));

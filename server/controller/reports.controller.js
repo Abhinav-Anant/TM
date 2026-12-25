@@ -16,6 +16,7 @@ const Resource = require('../model/resource.model.js');
 const Booking = require('../model/booking.model.js');
 const { officeHours, clippedMs, HOUR } = require('../utils/booking.js');
 const Expense = require('../model/expense.model.js');
+const ProcessRun = require('../model/processRun.model.js');
 const { istDayKey } = require('../utils/workTime.js');
 
 // Export Task Report as an Excel file
@@ -506,7 +507,51 @@ const expenseReport = async (user, range) => {
     };
 };
 
-const REPORTS = { tasks: taskReport, employees: employeeReport, departments: departmentReport, projects: projectReport, sales: salesReport, resources: resourceReport, expenses: expenseReport };
+// Where work gets stuck: per step, how often it ran, how long it took against its limit, and what is waiting now.
+const processReport = async (user, range) => {
+    const scope = user.role === "admin" ? {} : { $or: [{ department: { $in: headedDepartmentIds(user) } }, { startedBy: user._id }] };
+    const runs = await ProcessRun.find({ ...scope, $and: [{ $or: [{ status: "running" }, { createdAt: { $lte: range.to }, completedAt: { $gte: range.from } }, { createdAt: { $gte: range.from, $lte: range.to } }] }] })
+        .select("templateName status steps.key steps.def.name steps.def.dueHours steps.state steps.activatedAt steps.completedAt steps.dueAt").lean();
+    const now = new Date();
+    const buckets = new Map();
+    for (const run of runs) {
+        for (const step of run.steps) {
+            if (!step.activatedAt) continue;
+            const key = `${run.templateName}\u0000${step.key}`;
+            const b = buckets.get(key) || { name: run.templateName, step: step.def.name, limitHours: step.def.dueHours, done: 0, late: 0, hours: 0, openNow: 0, overdueNow: 0 };
+            buckets.set(key, b);
+            if (step.state === "done" && inRange(step.completedAt, range)) {
+                b.done += 1;
+                b.hours += (step.completedAt - step.activatedAt) / HOUR;
+                if (step.completedAt > step.dueAt) b.late += 1;
+            } else if (step.state === "active" && run.status === "running") {
+                b.openNow += 1;
+                if (step.dueAt < now) b.overdueNow += 1;
+            }
+        }
+    }
+    const round = (n) => Math.round(n * 10) / 10;
+    const rows = [...buckets.values()].sort((a, b) => a.name.localeCompare(b.name))
+        .map(({ hours, ...b }) => ({ ...b, avgHours: b.done ? round(hours / b.done) : null }));
+    const sum = (key) => rows.reduce((n, r) => n + r[key], 0);
+    return {
+        title: "Process report",
+        columns: [
+            { key: "name", header: "Process", width: 28 },
+            { key: "step", header: "Step", width: 28 },
+            { key: "done", header: "Finished", width: 10 },
+            { key: "avgHours", header: "Average hours", width: 14 },
+            { key: "limitHours", header: "Time limit (hours)", width: 18 },
+            { key: "late", header: "Finished late", width: 14 },
+            { key: "openNow", header: "Waiting now", width: 12 },
+            { key: "overdueNow", header: "Overdue now", width: 12 },
+        ],
+        rows,
+        totals: { name: "Total", done: sum("done"), late: sum("late"), openNow: sum("openNow"), overdueNow: sum("overdueNow") },
+    };
+};
+
+const REPORTS = { processes: processReport, tasks: taskReport, employees: employeeReport, departments: departmentReport, projects: projectReport, sales: salesReport, resources: resourceReport, expenses: expenseReport };
 
 // GET /api/reports/:kind?from=&to=&tzOffset=&format=csv|xlsx   (admin / head; route-gated)
 const getReport = async (req, res) => {

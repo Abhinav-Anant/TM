@@ -1,4 +1,4 @@
-import { LuLayoutDashboard, LuClipboardCheck, LuSquarePlus, LuLogOut, LuUsers, LuCalendarDays, LuChartColumnBig, LuBuilding2, LuSmartphone, LuTrendingUp, LuContact, LuFolderKanban, LuListTodo, LuColumns3, LuFileChartColumn, LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes, LuSettings, LuReceiptIndianRupee, LuGem, LuPackage, LuHammer, LuBookUser, LuPiggyBank, LuScale, LuChartPie, LuSparkles } from "react-icons/lu";
+import { LuLayoutDashboard, LuClipboardCheck, LuSquarePlus, LuLogOut, LuUsers, LuCalendarDays, LuChartColumnBig, LuBuilding2, LuSmartphone, LuTrendingUp, LuContact, LuFolderKanban, LuListTodo, LuColumns3, LuFileChartColumn, LuActivity, LuShieldCheck, LuCalendarCheck, LuBoxes, LuSettings, LuReceiptIndianRupee, LuGem, LuPackage, LuHammer, LuBookUser, LuPiggyBank, LuScale, LuChartPie, LuSparkles, LuWorkflow } from "react-icons/lu";
 
 // Jewellery installations only (the server grants the "jewellery" module there).
 const JEWELLERY_MENU = [
@@ -42,6 +42,12 @@ export const SIDE_MENU_DATA = [
     icon: LuFolderKanban,
     path: "/projects",
     module: "projects",
+  },
+  {
+    id: "03p",
+    label: "Processes",
+    icon: LuWorkflow,
+    path: "/processes",
   },
   {
     id: "03b",
@@ -158,6 +164,7 @@ export const SIDE_MENU_HEAD_DATA = [
   { id: "02", label: "Manage Tasks", icon: LuClipboardCheck, path: "/head/tasks" },
   { id: "03", label: "Create Task", icon: LuSquarePlus, path: "/head/create-task", module: "createTask" },
   { id: "03a", label: "Projects", icon: LuFolderKanban, path: "/projects", module: "projects" },
+  { id: "03p", label: "Processes", icon: LuWorkflow, path: "/processes" },
   { id: "03b", label: "My Work", icon: LuListTodo, path: "/my-work" },
   { id: "03c", label: "Board", icon: LuColumns3, path: "/board" },
   { id: "04", label: "Calendar", icon: LuCalendarDays, path: "/calendar" },

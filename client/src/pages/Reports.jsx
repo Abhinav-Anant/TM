@@ -19,6 +19,7 @@ const KINDS = [
   ['sales', 'Sales'],
   ['resources', 'Resources'],
   ['expenses', 'Expenses'],
+  ['processes', 'Processes'],
 ];
 
 const PRESETS = [
@@ -29,7 +30,7 @@ const PRESETS = [
   ['lastmonth', 'Last month'],
 ];
 
-const TEXT_COLUMNS = ['name', 'email', 'departments', 'department', 'status', 'manager', 'dueDate', 'type', 'location']; // the rest are numbers
+const TEXT_COLUMNS = ['name', 'email', 'departments', 'department', 'status', 'manager', 'dueDate', 'type', 'location', 'step']; // the rest are numbers
 /**
  * Where each report number leads: the tasks or leads it counts. Returns a URL, or nothing
  * for a number with no list behind it (rates, on-time, the "No department" bucket).
@@ -200,7 +201,7 @@ const Reports = () => {
         {/* AI is for viewing the organisation, so the sales pipeline report has no summary. */}
         {report && !loading && kind !== 'sales' && (
           <div className="mt-4 flex">
-            <ExplainReport kind={kind} from={range.from} to={range.to} enabled={kind !== 'expenses'} />
+            <ExplainReport kind={kind} from={range.from} to={range.to} enabled={kind !== 'expenses' && kind !== 'processes'} />
           </div>
         )}
 

@@ -108,6 +108,7 @@ app.use('/api/bookings', bookingRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/processes', require('./routes/process.route.js'));
 
 // The industry this installation is for (EDITION in .env): its own screens' API, if it has any.
 const edition = require('./editions').current();

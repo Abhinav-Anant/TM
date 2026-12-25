@@ -39,8 +39,8 @@ const digestFor = async (user, now = new Date()) => {
     const people = isAdmin ? [] : await departmentMemberIds(headedDepartmentIds(user));
     const candidates = await Task.find({
         status: 'In Review',
-        ...(isAdmin ? {} : { $or: [{ createdBy: user._id }, { assignedTo: { $in: people } }] }),
-    }).select('title assignedTo createdBy dueDate').sort({ dueDate: 1 }).lean();
+        ...(isAdmin ? {} : { $or: [{ createdBy: user._id }, { assignedTo: { $in: people } }, { 'flow.approvers': user._id }] }),
+    }).select('title assignedTo createdBy dueDate flow').sort({ dueDate: 1 }).lean();
     const reviews = [];
     for (const task of candidates) if (await canReview(user, task)) reviews.push(task);
 

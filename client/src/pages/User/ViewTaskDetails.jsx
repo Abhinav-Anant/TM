@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react'
+import React, { useContext, useEffect, useState, useRef } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { API_PATHS } from '../../utils/apiPaths';
 import axiosInstance from '../../utils/axiosInstance';
@@ -9,6 +9,7 @@ import Progress from '../../components/layouts/Progress';
 import TaskComments from '../../components/TaskComments';
 import RecordMessages from '../../components/RecordMessages';
 import { categoryColor, statusChip, priorityChip, SETTABLE_STATUS_DATA } from '../../utils/data';
+import ProcessStepPanel from '../../components/ProcessStepPanel';
 import { TagChips, WaitingBanner, WatchButton, Subtasks, BlockedBy, ActivityTimeline, TimeTracker } from '../../components/TaskExtras';
 import { reminderLabel } from '../../utils/helper';
 import { describeRecurrence } from '../../utils/recurrence';
@@ -79,6 +80,8 @@ const ViewTaskDetails = () => {
   const [reviewNote, setReviewNote] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [attaching, setAttaching] = useState(false);
+  // A process step's form saves itself before the step is handed in (ProcessStepPanel fills this).
+  const saveForm = useRef(null);
 
   // The server re-checks permission; canReview only decides whether to show the buttons.
   const review = async (action) => {
@@ -101,6 +104,7 @@ const ViewTaskDetails = () => {
   const finish = async () => {
     setReviewing(true);
     try {
+      if (saveForm.current && !(await saveForm.current())) return;
       const { data } = await axiosInstance.put(API_PATHS.TASKS.UPDATE_TASK_STATUS(id), { status: "Completed" });
       await getTaskDetailsById();
       toast.success(data.updatedTask?.status === "In Review" ? "Submitted for review" : "Marked as done");
@@ -176,7 +180,9 @@ const ViewTaskDetails = () => {
         { todoChecklist }
       );
       if (response.status === 200) {
-        setTask((prev) => ({ ...(response.data?.task || prev), canReview: prev.canReview }));
+        // Only what ticking changes: the reply does not carry the department, project or blockers in full.
+        const { todoChecklist: items, progress, status, completedAt } = response.data.task;
+        setTask((prev) => ({ ...prev, todoChecklist: items, progress, status, completedAt }));
       }
     } catch (error) {
       console.error("Error updating checklist", error);
@@ -241,6 +247,8 @@ const ViewTaskDetails = () => {
             )}
 
             <div className="mt-4"><TagChips tags={task.tags} /></div>
+
+            {task.flow?.run && <ProcessStepPanel key={`${id}-${['In Review', 'Completed', 'Cancelled'].includes(task.status)}`} taskId={id} saveRef={saveForm} />}
 
             <div className="mt-8">
               <div className="flex items-baseline justify-between mb-3">

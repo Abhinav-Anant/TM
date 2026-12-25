@@ -14,6 +14,7 @@ const { formatDateTime } = require('./workTime.js');
 const { scanBriefings } = require('./briefing.js');
 const Expense = require('../model/expense.model.js');
 const { scanDigests } = require('./digest.js');
+const { scanProcesses } = require('./processEngine.js');
 
 const MINUTE = 60 * 1000;
 const appSettings = require('./appSettings.js');
@@ -81,7 +82,8 @@ const scanEscalations = async (now = new Date()) => {
     const escalateAfterDays = reminderSettings().escalateAfterDays;
     const cutoff = new Date(now.getTime() - escalateAfterDays * DAY);
     const windowStart = new Date(now.getTime() - (escalateAfterDays + ESCALATION_WINDOW_DAYS) * DAY);
-    const tasks = await Task.find({ status: OPEN, dueDate: { $lt: cutoff, $gte: windowStart } })
+    // Process steps escalate on their own time limits (utils/processEngine.js).
+    const tasks = await Task.find({ status: OPEN, "flow.run": null, dueDate: { $lt: cutoff, $gte: windowStart } })
         .select("title dueDate assignedTo createdBy");
 
     let sentCount = 0;
@@ -278,6 +280,7 @@ const startReminders = () => {
             if (!lock.ok) return;
             await scanDeadlines();
             await scanEscalations();
+            await scanProcesses();
             await scanReminders();
             await scanAckReminders();
             await scanBookings();
