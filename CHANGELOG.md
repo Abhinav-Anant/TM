@@ -2,6 +2,15 @@
 
 ## Unreleased — SOHO redesign
 
+### 3D look (web)
+- A moving 3D network behind every screen and a larger one on sign-in; raised cards, press-down buttons, and page
+  blocks that swing into place. Follows the light and dark themes, stops for people who turn motion off, and is left
+  out of print.
+- 3D views you can turn and click: team workload and departments (Dashboard), process progress, a project's task
+  blockers, the sales pipeline funnel, an office plan for bookings, a lead map, person-by-day on Team performance, and
+  a Year view on the Calendar. Each can be hidden, and starts hidden on a phone.
+- Uses Three.js. The Android app is unchanged.
+
 ### Processes (BPM)
 - A **Processes** page: admins design repeatable jobs as steps joined by paths, on a drag-and-drop canvas; admins and
   department heads start them and follow them.

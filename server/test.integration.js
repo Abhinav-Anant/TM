@@ -1536,6 +1536,9 @@ const waitForServer = async () => {
             "today's range counts every lead the rep owns, by current stage");
         assert.strictEqual(repRowWhw.leads.Lost, repLeads.filter((l) => l.stage === "Lost").length);
         assert.ok("open" in repRowWhw && "overdue" in repRowWhw, "task columns stay");
+        const crmTab = crmView.body.departments.find((d) => String(d._id) === String(crm._id));
+        assert.strictEqual(crmTab.open, crmView.body.employees.reduce((n, e) => n + e.open, 0), "a department's open work is its people's");
+        assert.ok(crmView.body.departments.every((d) => typeof d.overdue === "number"), "...and every department has its late count, whichever tab is open");
         const pastView = await whw(A, `&department=${crm._id}&from=2020-01-01&to=2020-01-31`);
         assert.ok(pastView.body.employees.every((e) => Object.values(e.leads).every((c) => c === 0)),
             "leads created outside the range are not counted");
@@ -1716,6 +1719,7 @@ const waitForServer = async () => {
         const repPerf = perf.body.employees.find((e) => String(e._id) === String(rep._id));
         assert.ok(repPerf && repPerf.leadsNew >= 1 && repPerf.won >= 1, "per-person lead numbers are filled in");
         assert.ok(perf.body.feed.length > 0 && Array.isArray(perf.body.trend), "the feed and per-day trend come back");
+        assert.ok(perf.body.daily.every((d) => d.user && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.completed > 0), "completed tasks come back per person per day");
         assert.strictEqual((await call("GET", "/api/reports/performance", { token: MH })).status, 403, "team performance is admin only");
 
         await sleep(200); // log lines are written after each response finishes

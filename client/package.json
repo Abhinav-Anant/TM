@@ -21,7 +21,8 @@
     "react-spinners": "^0.17.0",
     "recharts": "^2.15.1",
     "server": "file:..",
-    "tailwindcss": "^4.0.17"
+    "tailwindcss": "^4.0.17",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.21.0",

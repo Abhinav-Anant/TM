@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatDate } from '../../utils/dates';
 import toast from 'react-hot-toast';
@@ -18,6 +18,8 @@ import { API_PATHS } from '../../utils/apiPaths';
 import { projectStatusChip, priorityChip } from '../../utils/data';
 import { basePathFor, canAssignTasks, hasModule } from '../../utils/roles';
 import { HealthCard } from '../../components/AiSummary';
+import View3D from '../../three/View3D';
+import { blockerMap } from '../../three/layouts';
 
 const PAGE_SIZE = 12;
 
@@ -57,6 +59,16 @@ const ProjectDetail = () => {
 
   useEffect(() => { loadProject(); }, [loadProject]);
   useEffect(() => { loadTasks(); }, [loadTasks]);
+
+  // The map wants every task, not just the page of cards shown below.
+  const [allTasks, setAllTasks] = useState([]);
+  const [mapTotal, setMapTotal] = useState(0);
+  useEffect(() => {
+    axiosInstance.get(API_PATHS.TASKS.GET_ALL_TASKS, { params: { project: id, limit: 120, sortBy: 'dueDate', sortOrder: 'asc' } })
+      .then(({ data }) => { setAllTasks(data.tasks || []); setMapTotal(data.pagination?.total || 0); })
+      .catch(() => setAllTasks([]));
+  }, [id]);
+  const blockers3d = useMemo(() => blockerMap(allTasks), [allTasks]);
 
   const remove = async () => {
     try {
@@ -130,6 +142,12 @@ const ProjectDetail = () => {
 
           <HealthCard url={API_PATHS.AI.PROJECT_HEALTH(id)} title="How this project is doing" />
         </div>
+
+        <View3D
+          name="blockers" title="Task blocker map" scene={blockers3d} height={360} view={[0.1, 0.95, 1]}
+          hint={`Arrows run from a task to the one waiting on it. A taller block is holding up more work. Click to open.${mapTotal > allTasks.length ? ` Shows the first ${allTasks.length} of ${mapTotal} tasks by due date.` : ''}`}
+          onPick={(taskId) => navigate(`/user/task-details/${taskId}`, { viewTransition: true })}
+        />
 
         <div className="flex items-center justify-between pt-2">
           <h3 className="font-display text-lg text-beam">Tasks</h3>

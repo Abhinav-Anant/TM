@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { LuCalendarCheck, LuPlus, LuCheck, LuX, LuBan } from 'react-icons/lu';
 import DashboardLayout from '../components/layouts/DashboardLayout';
@@ -7,6 +7,9 @@ import { spanText } from '../utils/bookings';
 import axiosInstance from '../utils/axiosInstance';
 import { API_PATHS } from '../utils/apiPaths';
 import { NotificationContext } from '../context/notificationContext';
+import View3D from '../three/View3D';
+import { floorPlan } from '../three/layouts';
+import { formatDate } from '../utils/dates';
 
 const STATUS_CHIP = {
   pending: ['chip-pending', 'Awaiting approval'],
@@ -35,7 +38,22 @@ const Bookings = () => {
   const [rejecting, setRejecting] = useState(null); // booking id with the note box open
   const [note, setNote] = useState('');
 
+  // The floor plan shows every room's state now, whichever tab the list below is on.
+  const [resources, setResources] = useState([]);
+  const [upcoming, setUpcoming] = useState([]);
+  const [picked, setPicked] = useState(undefined);
+  const loadPlan = useCallback(() => Promise.all([
+    axiosInstance.get(API_PATHS.RESOURCES.BASE),
+    axiosInstance.get(API_PATHS.BOOKINGS.BASE, { params: { view: 'upcoming' } }),
+  ]).then(([r, b]) => { setResources(r.data.resources || []); setUpcoming(b.data.bookings || []); })
+    .catch(() => {}), []);
+  const plan3d = useMemo(
+    () => floorPlan(resources, upcoming, (at) => formatDate(at, { hour: 'numeric', minute: '2-digit' })),
+    [resources, upcoming],
+  );
+
   const load = useCallback(async () => {
+    loadPlan();
     setLoading(true);
     try {
       const [list, count] = await Promise.all([
@@ -49,7 +67,7 @@ const Bookings = () => {
     } finally {
       setLoading(false);
     }
-  }, [tab]);
+  }, [tab, loadPlan]);
 
   // Reload on a new alert too: an approval or rejection lands while the page is open.
   const latest = notifications?.[0]?._id;
@@ -76,7 +94,15 @@ const Bookings = () => {
             <h2 className="flex items-center gap-2.5 font-display text-2xl text-beam"><LuCalendarCheck className="text-ice" /> Bookings</h2>
             <p className="text-sm text-mist mt-1.5">Meeting rooms, equipment and vehicles. A resource can only be booked once for any time.</p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={() => setBooking(true)}><LuPlus /> Book a resource</button>
+          <button type="button" className="btn btn-primary" onClick={() => { setPicked(undefined); setBooking(true); }}><LuPlus /> Book a resource</button>
+        </div>
+
+        <div className="mt-5">
+          <View3D
+            name="floorplan" title="Office plan" scene={plan3d} height={440} view={[0.15, 1.1, 1]}
+            hint="One strip per location. Green is free now, red is in use, purple is awaiting approval. Click to book it."
+            onPick={(resourceId) => { setPicked(resourceId); setBooking(true); }}
+          />
         </div>
 
         <div className="flex p-1 rounded-xl panel-sunken w-fit mt-5" role="tablist" aria-label="Bookings">
@@ -146,7 +172,7 @@ const Bookings = () => {
         </ul>
       </div>
 
-      <BookingForm isOpen={booking} onClose={() => setBooking(false)} onBooked={() => { setTab('mine'); load(); }} />
+      <BookingForm isOpen={booking} resourceId={picked} onClose={() => setBooking(false)} onBooked={() => { setTab('mine'); load(); }} />
     </DashboardLayout>
   );
 };

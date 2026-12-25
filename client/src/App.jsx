@@ -7,6 +7,8 @@ import NotificationProvider from './context/notificationContext';
 import { Toaster } from 'react-hot-toast';
 
 // One chunk per page: the login screen no longer ships charts and admin screens.
+// The 3D network behind every screen. One instance, so it carries on across page changes; loaded after the page.
+const Backdrop = lazy(() => import('./three/Backdrop'));
 const Login = lazy(() => import('./pages/Auth/Login'));
 const SignUp = lazy(() => import('./pages/Auth/SignUp'));
 const DashBoard = lazy(() => import('./pages/Admin/Dashboard'));
@@ -47,11 +49,19 @@ const Buying = lazy(() => import('./editions/jewellery/Buying'));
 const ShopReports = lazy(() => import('./editions/jewellery/Reports'));
 const Assistant = lazy(() => import('./editions/jewellery/Assistant'));
 
+/** Decoration only: if it cannot load, the app carries on without it. */
+class Quietly extends React.Component {
+  state = { broken: false };
+  static getDerivedStateFromError() { return { broken: true }; }
+  render() { return this.state.broken ? null : this.props.children; }
+}
+
 const App = () => {
   return (
     <UserProvider>
       <NotificationProvider>
         <div>
+          <Quietly><Suspense fallback={null}><Backdrop /></Suspense></Quietly>
           <Router>
             <Suspense fallback={<PageLoader />}>
               <Routes>

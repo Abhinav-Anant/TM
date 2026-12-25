@@ -11,6 +11,8 @@ import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
 import { CHART_INK } from '../../utils/data';
 import { formatRupees } from '../../utils/leadFormat';
+import View3D from '../../three/View3D';
+import { teamGrid } from '../../three/layouts';
 
 const PRESETS = {
   yesterday: ['Yesterday', () => { const d = dayKey(addDays(new Date(), -1)); return { from: d, to: d }; }],
@@ -109,6 +111,10 @@ const TeamPerformance = () => {
       ? { createdAfter: dayStart(day), createdBefore: dayEnd(day), label: `tasks added on ${formatDate(day)}` }
       : { status: 'Completed', completedAfter: dayStart(day), completedBefore: dayEnd(day), label: `tasks completed on ${formatDate(day)}` }), { viewTransition: true });
   };
+  const grid3d = useMemo(
+    () => teamGrid(data?.employees || [], data?.daily || [], (data?.trend || []).map((d) => d.date)),
+    [data],
+  );
   const trend = (data?.trend || []).map((d) => ({ ...d, day: formatDate(d.date, { weekday: 'short', day: 'numeric', month: 'short' }) }));
 
   return (
@@ -171,6 +177,12 @@ const TeamPerformance = () => {
                 </ResponsiveContainer>
               </section>
             )}
+
+            <View3D
+              name="team" title="Person by day" scene={grid3d} height={440} view={[0.2, 0.9, 1]}
+              hint="One row per person, one column per day; height is tasks completed. Choose a longer period to see more days. Click a block to open them."
+              onPick={({ person, day }) => navigate(tasksUrl(user, { assignee: person._id, name: person.name, status: 'Completed', completedAfter: dayStart(day), completedBefore: dayEnd(day), label: `tasks ${person.name} completed on ${formatDate(day)}` }), { viewTransition: true })}
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <section className="panel p-6">

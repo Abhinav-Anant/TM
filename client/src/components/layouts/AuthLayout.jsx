@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import ThemeToggle from './ThemeToggle';
 import Logo from '../Logo';
 import useCompanyName from '../../hooks/useCompanyName';
+
+const Backdrop = lazy(() => import('../../three/Backdrop'));
 
 /**
  * The hero is the product, not a picture of one: a slice of work suspended in
@@ -29,6 +31,7 @@ const AuthLayout = ({ children }) => {
       </div>
 
       <div className="hidden md:flex md:w-[45%] lg:w-[50%] relative items-center justify-center overflow-hidden border-l border-white/6">
+        <Suspense fallback={null}><Backdrop hero /></Suspense>
         <div
           className="relative w-[330px] h-[300px] -translate-y-8"
           style={{ perspective: '1400px' }}

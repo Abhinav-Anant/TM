@@ -616,7 +616,7 @@ const getPerformance = async (req, res) => {
         const missed = { $and: [hasDue, { $gte: ["$dueDate", from] }, { $lt: ["$dueDate", missedBefore] }, { $ne: ["$status", "Cancelled"] }, { $not: [finishedOnTime] }] };
         const closedAs = (stage) => ({ $and: [{ $eq: ["$stage", stage] }, inR("$closedAt")] });
 
-        const [people, perTask, perActivity, perComment, perLead, trendReport, created, completed, missedTotal, overdueNow, taskFeed, leadFeed] = await Promise.all([
+        const [people, perTask, perActivity, perComment, perLead, trendReport, created, completed, missedTotal, overdueNow, taskFeed, leadFeed, daily] = await Promise.all([
             User.find({ role: { $ne: "admin" } }).select("name email role memberships").populate("memberships.department", "name").sort({ name: 1 }).limit(500).lean(),
             Task.aggregate([
                 { $unwind: "$assignedTo" },
@@ -672,6 +672,12 @@ const getPerformance = async (req, res) => {
                 { $limit: FEED_LIMIT },
                 { $project: { _id: 0, lead: "$_id", title: "$company", user: "$history.by", type: "lead", text: "$history.text", at: "$history.at" } },
             ]),
+            // Completed per person per IST day, for the person-by-day view.
+            Task.aggregate([
+                { $match: { status: "Completed", completedAt: { $gte: from, $lte: to }, lead: { $nin: openLeads } } },
+                { $unwind: "$assignedTo" },
+                { $group: { _id: { user: "$assignedTo", date: { $dateToString: { format: "%Y-%m-%d", date: "$completedAt", timezone: "Asia/Kolkata" } } }, completed: { $sum: 1 } } },
+            ]),
         ]);
 
         const byId = (list) => new Map(list.map((r) => [String(r._id), r]));
@@ -708,6 +714,7 @@ const getPerformance = async (req, res) => {
                 active: employees.filter((e) => e.actions || e.comments || e.completed).length,
             },
             trend: trendReport.trend,
+            daily: daily.map((d) => ({ user: d._id.user, date: d._id.date, completed: d.completed })),
             employees,
             feed,
         });
