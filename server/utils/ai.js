@@ -20,7 +20,7 @@ const PRICE_IN = Number(process.env.AI_PRICE_INPUT_PER_M ?? 0.10);
 const PRICE_OUT = Number(process.env.AI_PRICE_OUTPUT_PER_M ?? 0.50);
 const PER_HOUR = Number(process.env.AI_REQUESTS_PER_HOUR) || 30;
 // The shop helpers exist only in the jewellery edition, so other editions' settings and status are unchanged.
-const FEATURES = ['briefing', 'health', 'reports', 'chat', ...(String(process.env.EDITION || '').trim().toLowerCase() === 'jewellery' ? ['shop'] : [])];
+const FEATURES = ['briefing', 'health', 'reports', 'chat', 'processes', ...(String(process.env.EDITION || '').trim().toLowerCase() === 'jewellery' ? ['shop'] : [])];
 
 let client = null;
 const configured = () => Boolean(process.env.ANTHROPIC_API_KEY);
@@ -202,11 +202,11 @@ const write = async ({ feature, user = null, task, data, cacheKey, ttlMs = 24 * 
 };
 
 /** Reads something (typed words, a photo) into fields that match `schema`. The caller still checks every value. */
-const extract = ({ feature, user, system, content, schema }) => call({
+const extract = ({ feature, user, system, content, schema, maxTokens = 8000 }) => call({
     feature,
     user,
     params: {
-        max_tokens: 8000,
+        max_tokens: maxTokens,
         system,
         messages: [{ role: 'user', content }],
         output_config: { format: { type: 'json_schema', schema } },

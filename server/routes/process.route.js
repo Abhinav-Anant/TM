@@ -5,6 +5,7 @@ const p = require('../controller/process.controller.js');
 
 const managers = allowRoles("admin", "head");
 
+router.post('/draft', protect, adminOnly, p.draftTemplate);
 router.get('/templates', protect, managers, p.listTemplates);
 router.get('/templates/:id', protect, managers, p.getTemplate);
 router.post('/templates', protect, adminOnly, p.saveTemplate);

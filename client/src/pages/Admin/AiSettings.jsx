@@ -11,9 +11,10 @@ const FEATURES = [
   ['health', 'Department and project health', 'A short check of how a department (Dashboard, when you pick its tab) or a project is doing.'],
   ['reports', 'Explain this report', 'A button on Reports that writes what stands out, compared with the period before. It goes into the Excel file too.'],
   ['chat', 'Ask your AI a question', 'A button on every page for managers: a brief of the page, then questions answered only from your records.'],
+  ['processes', 'Draft processes', 'On the process design screen, admins describe a process in words and get a draft to check, or ask for a change.'],
   ['shop', 'Shop assistant', 'For management: the shop briefing, questions, message drafts, and reading supplier bills and orders.'],
 ];
-const FEATURE_NAMES = { shop: 'Shop assistant', briefing: "Today's briefing", health: 'Department and project health', reports: 'Explain this report', chat: 'Ask your AI' };
+const FEATURE_NAMES = { shop: 'Shop assistant', briefing: "Today's briefing", health: 'Department and project health', reports: 'Explain this report', chat: 'Ask your AI', processes: 'Draft processes' };
 
 const usd = (n) => `$${(n || 0).toFixed(n >= 1 ? 2 : 3)}`;
 
@@ -56,8 +57,8 @@ const AiSettings = ({ embedded = false }) => {
     if (!Number.isFinite(limit) || limit < 0 || limit > 1000) return toast.error('The monthly limit must be between $0 and $1000');
     setSaving(true);
     try {
-      const { enabled, briefing, health, reports, shop, briefingMessage, briefingTime } = form;
-      await axiosInstance.put(API_PATHS.AI.SETTINGS, { enabled, briefing, health, reports, shop, briefingMessage, briefingTime, monthlyLimitUsd: limit });
+      const { enabled, briefing, health, reports, processes, shop, briefingMessage, briefingTime } = form;
+      await axiosInstance.put(API_PATHS.AI.SETTINGS, { enabled, briefing, health, reports, processes, shop, briefingMessage, briefingTime, monthlyLimitUsd: limit });
       resetAiStatus();
       toast.success('AI settings saved');
       load();

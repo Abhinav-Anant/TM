@@ -3184,7 +3184,7 @@ const waitForServer = async () => {
             // managers only
             assert.strictEqual((await ai("GET", "/briefing", M)).status, 403, "members get no AI");
             assert.strictEqual((await ai("GET", "/status", SM)).status, 403);
-            assert.deepStrictEqual((await ai("GET", "/status", H)).body, { available: true, features: { briefing: true, health: true, reports: true, chat: true } });
+            assert.deepStrictEqual((await ai("GET", "/status", H)).body, { available: true, features: { briefing: true, health: true, reports: true, chat: true, processes: true } });
 
             // the head's briefing: their own scope, reasons counted by the app, words from AI
             const before = aiFake.requests.length;
@@ -3513,6 +3513,21 @@ const waitForServer = async () => {
             assert.strictEqual((await call("POST", "/api/processes/templates", { token: A, body: { name: "Loop", steps: [{ name: "a", next: [{ to: "b" }] }, { name: "b", next: [{ to: "a" }] }] } })).status, 400);
             const made = await call("POST", "/api/processes/templates", { token: A, body: template });
             assert.strictEqual(made.status, 201, made.text);
+
+            // AI drafting: admins only, sent the names, and nothing is saved by asking.
+            const ask = (token, body) => call("POST", "/api/processes/draft", { token, body });
+            assert.strictEqual((await ask(H, { description: "x" })).status, 403, "only admins draft");
+            assert.strictEqual((await ask(A, { description: "  " })).status, 400);
+            const kept = aiFake.state.text;
+            aiFake.state.text = JSON.stringify({ name: "Repair", description: "", notes: [], steps: [{
+                key: "visit", name: "Visit", instructions: "", assignee: { type: "starter", person: "", department: "" }, dueHours: 4,
+                priority: "High", checklist: [], fields: [], approvals: [], next: [],
+            }] });
+            const drafted = await ask(A, { description: "visit and repair" });
+            aiFake.state.text = kept;
+            assert.strictEqual(drafted.status, 200, drafted.text);
+            assert.strictEqual(drafted.body.template.steps[0].name, "Visit");
+            assert.ok(JSON.stringify(aiFake.requests[aiFake.requests.length - 1]).includes("visit and repair"), "the description reaches the AI");
             const TPL = made.body._id;
             assert.strictEqual((await call("GET", "/api/processes/templates", { token: T })).status, 403);
             assert.strictEqual((await call("GET", "/api/processes/templates", { token: H })).body.templates.length, 1);
