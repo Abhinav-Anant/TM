@@ -14,6 +14,8 @@ const aiSettingSchema = new mongoose.Schema({
     reports: { type: Boolean, default: true },
     // "Ask your AI": the manager chat on every page.
     chat: { type: Boolean, default: true },
+    // Drafting and changing process designs from a plain-words description (admins).
+    processes: { type: Boolean, default: true },
     // Jewellery edition: shop briefing, questions, message drafts, reading bills and orders.
     shop: { type: Boolean, default: true },
     // The morning briefing as a WhatsApp / email / push message to every manager (each person's

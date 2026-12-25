@@ -2,6 +2,14 @@
 
 ## Unreleased — SOHO redesign
 
+### Easier process design (web)
+- Describe a process in plain words and AI drafts it on the designer; ask for a change and it is applied, with what
+  was added, removed or altered listed and an Undo. Nothing is saved until an admin presses Save, and a new draft is
+  not startable until they tick "Can be started". Admins can switch this off in AI settings; it counts towards the
+  monthly AI limit. The description, the current design and the names of active people and departments are sent.
+- A check before saving points out missing owners or time limits, paths that can stop half way and unconnected steps.
+- Ready-made internet-provider designs: new connection, fault repair, disconnection and purchase request.
+
 ### 3D look (web)
 - A moving 3D network behind every screen and a larger one on sign-in; raised cards, press-down buttons, and page
   blocks that swing into place. Follows the light and dark themes, stops for people who turn motion off, and is left

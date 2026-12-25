@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { LuArrowLeft, LuLayoutGrid, LuPlus, LuTrash2 } from 'react-icons/lu';
@@ -6,7 +6,14 @@ import DashboardLayout from '../../components/layouts/DashboardLayout';
 import FlowCanvas, { autoLayout } from '../../components/FlowCanvas';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
-import { EXAMPLE_TEMPLATE, FIELD_TYPES, OPS, hoursLabel, newId } from '../../utils/processes';
+import { FIELD_TYPES, OPS, hoursLabel, newId } from '../../utils/processes';
+import { PROCESS_TEMPLATES } from '../../utils/processTemplates';
+import { checkProcess } from '../../utils/processCheck';
+import { useAiFeature } from '../../hooks/useAi';
+import { UserContext } from '../../context/userContext';
+import { hasModule } from '../../utils/roles';
+import AiDraft from './AiDraft';
+import ProcessCheck from './ProcessCheck';
 
 const blankStep = () => ({
   key: newId('step'), name: '', description: '', position: { x: 0, y: 0 }, assignee: { type: 'starter' },
@@ -98,6 +105,8 @@ const ProcessDesigner = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const isNew = id === 'new';
+  const { user } = useContext(UserContext);
+  const aiOn = useAiFeature('processes');
   const [template, setTemplate] = useState(() => (isNew ? { name: '', description: '', active: true, steps: [{ ...blankStep(), position: { x: 16, y: 16 } }] } : null));
   const [selected, setSelected] = useState(null);
   const [people, setPeople] = useState([]);
@@ -122,6 +131,10 @@ const ProcessDesigner = () => {
 
   const { steps } = template;
   const step = steps.find((s) => s.key === selected);
+  const untouched = steps.length === 1 && !steps[0].name;
+  // The ready-made designs are an internet provider's; a jewellery shop starts blank.
+  const templates = isNew && untouched && !hasModule(user, 'jewellery') ? PROCESS_TEMPLATES : [];
+  const open = (next) => { setTemplate(next); setSelected(null); };
   const setSteps = (change) => setTemplate((t) => ({ ...t, steps: change(t.steps) }));
   const patch = (key, changes) => setSteps((all) => all.map((s) => (s.key === key ? { ...s, ...changes } : s)));
   const edit = (changes) => patch(step.key, changes);
@@ -191,12 +204,31 @@ const ProcessDesigner = () => {
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving' : 'Save process'}</button>
         </div>
 
+        {aiOn && (
+          <AiDraft template={template} blank={untouched} onDraft={(draft) => open(hydrate({ ...draft, steps: autoLayout(draft.steps) }))} onUndo={open} />
+        )}
+
+        {templates.length > 0 && (
+          <section className="mt-4" aria-labelledby="ready-made">
+            <h3 id="ready-made" className="text-[11px] uppercase tracking-wide text-dusk">Or start from a ready-made one</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-2">
+              {templates.map((t) => (
+                <button key={t.name} type="button" className="panel p-4 text-left cursor-pointer hover:bg-white/5"
+                  onClick={() => open(hydrate({ ...t, steps: autoLayout(t.steps.map((s) => ({ ...blankStep(), ...s }))) }))}>
+                  <span className="block text-sm font-medium text-beam">{t.name}</span>
+                  <span className="block text-xs text-mist mt-1">{t.description}</span>
+                  <span className="block text-[11px] text-dusk mt-2">{t.steps.length} steps</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {!(isNew && untouched && !template.name) && <ProcessCheck found={checkProcess(template, people)} onPick={setSelected} />}
+
         <div className="flex flex-wrap items-center gap-2 mt-4">
           <button type="button" className="btn btn-sm" onClick={addStep}><LuPlus /> Add step</button>
           <button type="button" className="btn btn-sm" onClick={() => setSteps(autoLayout)}><LuLayoutGrid /> Tidy up</button>
-          {isNew && !template.name && steps.length === 1 && !steps[0].name && (
-            <button type="button" className="btn btn-sm" onClick={() => { setTemplate(hydrate(EXAMPLE_TEMPLATE)); setSelected(null); }}>Start from the new-connection example</button>
-          )}
           <p className="text-xs text-dusk">Drag a step to move it. Drag its orange dot onto another step to join them.</p>
         </div>
 

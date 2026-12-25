@@ -91,6 +91,7 @@ export const API_PATHS = {
         SETTINGS: "/api/ai/settings",                      // GET / PUT - admin
     },
     PROCESSES: {
+        DRAFT: "/api/processes/draft",                     // POST { description, current? } - admin
         TEMPLATES: "/api/processes/templates",             // GET; POST admin
         TEMPLATE: (id) => `/api/processes/templates/${id}`, // GET; PUT / DELETE admin
         START: (id) => `/api/processes/templates/${id}/start`, // { title, department }

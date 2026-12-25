@@ -6,6 +6,8 @@ const ProcessTemplate = require('../model/processTemplate.model.js');
 const ProcessRun = require('../model/processRun.model.js');
 const engine = require('../utils/processEngine.js');
 const flow = require('../utils/processFlow.js');
+const draft = require('../utils/processDraft.js');
+const ai = require('../utils/ai.js');
 const { canAccessTask, headedDepartmentIds } = require('../utils/scope.js');
 const { resolveOwnUploads, fileUrl } = require('./file.controller.js');
 const { logActivity } = require('../utils/activity.js');
@@ -56,6 +58,37 @@ const saveTemplate = async (req, res) => {
             : await ProcessTemplate.create({ ...template, createdBy: req.user._id });
         res.status(existing ? 200 : 201).json(saved);
     } catch (error) { fail(res, error); }
+};
+
+// POST /draft { description, current? } (admin) - AI writes or changes a design. Nothing is saved here.
+const draftTemplate = async (req, res) => {
+    try {
+        const request = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+        if (!request) return res.status(400).json({ message: "Describe the process first" });
+        if (request.length > draft.MAX_DESCRIPTION) return res.status(400).json({ message: `Keep it under ${draft.MAX_DESCRIPTION} characters` });
+        const current = Array.isArray(req.body.current?.steps) && req.body.current.steps.some((s) => String(s?.name || '').trim())
+            ? req.body.current : null;
+
+        const [people, departments] = await Promise.all([
+            User.find({ active: { $ne: false } }).select("name role").sort({ name: 1 }).lean(),
+            Department.find().select("name").sort({ name: 1 }).lean(),
+        ]);
+        const content = [
+            `People (name, role): ${JSON.stringify(people.map((p) => [p.name, p.role]))}`,
+            `Departments: ${JSON.stringify(departments.map((d) => d.name))}`,
+            current
+                ? `Current process: ${JSON.stringify(draft.toShape(current, { people, departments }))}\n\nChange wanted:\n${request}`
+                : `Process wanted:\n${request}`,
+        ].join('\n');
+
+        const answer = await ai.extract({ feature: 'processes', user: req.user, system: draft.SYSTEM, content, schema: draft.SCHEMA, maxTokens: 16000 });
+        const { template, notes, error } = draft.fromDraft(answer, { people, departments, current });
+        if (error) return res.status(422).json({ message: error });
+        res.json({ template, notes });
+    } catch (error) {
+        if (error instanceof ai.AiUnavailable) return res.json({ unavailable: { reason: error.reason, message: error.message } });
+        fail(res, error);
+    }
 };
 
 // DELETE /templates/:id (admin). Runs keep their own copy of the steps, so they carry on.
@@ -266,4 +299,4 @@ const saveStep = async (req, res) => {
     }
 };
 
-module.exports = { listTemplates, getTemplate, saveTemplate, deleteTemplate, start, listRuns, getRun, cancel, getStep, saveStep, canViewRun };
+module.exports = { draftTemplate, listTemplates, getTemplate, saveTemplate, deleteTemplate, start, listRuns, getRun, cancel, getStep, saveStep, canViewRun };
