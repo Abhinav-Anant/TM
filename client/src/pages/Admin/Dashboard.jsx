@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import { UserContext } from '../../context/userContext';
@@ -16,6 +16,8 @@ import { basePathFor, hasModule } from '../../utils/roles';
 import Drill, { DrillCount } from '../../components/Drill';
 import { tasksUrl, dayStart } from '../../utils/drill';
 import { BriefingCard, HealthCard } from '../../components/AiSummary';
+import View3D from '../../three/View3D';
+import { departments as departmentScene, workload } from '../../three/layouts';
 
 /** "Good morning" at 11pm is a bug people notice. */
 const greet = () => {
@@ -65,6 +67,9 @@ const Dashboard = () => {
     };
     load();
   }, [user?.role]);
+
+  const team3d = useMemo(() => workload(manager?.employees || []), [manager]);
+  const departments3d = useMemo(() => departmentScene(manager?.departments || []), [manager]);
 
   const d = dashboardData || {};
   const pieData = [
@@ -138,6 +143,19 @@ const Dashboard = () => {
                 </Drill>
               ))}
             </section>
+
+            <View3D
+              name="workload" title="Team workload" scene={team3d} height={380}
+              hint="One tower per person: height is open tasks, red is overdue. Click a tower to open the tasks, drag to turn."
+              onPick={(e) => go(tasksLink(e, { open: '1' }))}
+            />
+            {manager?.departments?.length > 1 && (
+              <View3D
+                name="departments" title="Departments" scene={departments3d} height={260} view={[0, 0.45, 1]}
+                hint="A bigger ball is more open work. Red or amber means some of it is late. Click one to see its people."
+                onPick={(dep) => setWhwDept(dep._id)}
+              />
+            )}
 
             <section className="panel p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">

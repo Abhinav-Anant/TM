@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
@@ -10,6 +10,8 @@ import { LuTriangleAlert, LuCalendarClock } from 'react-icons/lu';
 import { UserContext } from '../../context/userContext';
 import Drill, { DrillCount } from '../../components/Drill';
 import { leadsUrl, tasksUrl, dayEnd } from '../../utils/drill';
+import View3D from '../../three/View3D';
+import { funnel } from '../../three/layouts';
 
 const startOfToday = () => startOfDay(); // IST midnight
 
@@ -65,6 +67,8 @@ const SalesDashboard = () => {
     load();
   }, []);
 
+  const funnel3d = useMemo(() => funnel(pipeline?.stages || [], (n) => `₹${formatRupees(n)}`), [pipeline]);
+
   if (!pipeline) {
     return (
       <DashboardLayout activeMenu="Sales">
@@ -87,6 +91,14 @@ const SalesDashboard = () => {
             to={tasksUrl(user, { category: 'Sales', open: '1', dueBefore: dayEnd(dayKey()), label: 'sales follow-ups due by today' })} />
           <Tile label="Pipeline" value={`₹${formatRupees(pipeline.totals.pipelineValue)}`} to={leadsUrl({ open: '1', label: 'open pipeline' })} />
           <Tile label="Won" value={`₹${formatRupees(pipeline.totals.wonValue)}`} to={leadsUrl({ stage: 'Won' })} />
+        </div>
+
+        <div className="mt-4">
+          <View3D
+            name="funnel" title="Pipeline funnel" scene={funnel3d} height={440} view={[0, 0.4, 1]}
+            hint="Each layer is a stage, wider when it is worth more. Won and Lost stand to the sides. Click to open those leads."
+            onPick={(stage) => navigate(`/sales/leads?stage=${stage}`, { viewTransition: true })}
+          />
         </div>
 
         <div className="panel p-5 mt-4">

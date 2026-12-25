@@ -10,21 +10,24 @@ import { API_PATHS } from '../utils/apiPaths';
 import { UserContext } from '../context/userContext';
 import { basePathFor, canAssignTasks } from '../utils/roles';
 import { describeRecurrence } from '../utils/recurrence';
+import YearView from '../three/YearView';
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const VIEWS = [["month", "Month"], ["week", "Week"], ["day", "Day"]];
+const VIEWS = [["month", "Month"], ["week", "Week"], ["day", "Day"], ["year", "Year"]];
 const PRIORITY_DOT = { Urgent: "bg-alert", High: "bg-signal", Medium: "bg-active", Low: "bg-done" };
 const KEY = dayKey;
 
 /** The days a view shows. Month is a stable 42-cell grid starting on the Monday on or before the 1st. */
 const rangeFor = (view, cursor) => {
-    if (view === "day") return [startOfDay(cursor)];
+    // The year view loads its own data in chunks (the calendar API caps a request); this month feeds the rest.
+    if (view === "day" || view === "year") return [startOfDay(cursor)];
     const first = startOfIsoWeek(view === "week" ? cursor : startOfMonth(cursor));
     return Array.from({ length: view === "week" ? 7 : 42 }, (_, i) => addDays(first, i));
 };
 
 const titleFor = (view, cursor, days) => {
     if (view === "month") return formatDate(cursor, { month: "long", year: "numeric" });
+    if (view === "year") return String(ist(cursor).year);
     if (view === "day") return formatDate(cursor, LONG_DATE);
     return `${formatDate(days[0], DAY_MONTH)} – ${formatDate(days[6])}`;
 };
@@ -103,7 +106,7 @@ const CalendarView = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [data, showBookings]);
 
-    const step = (dir) => setCursor((c) => (view === "month" ? addMonths(c, dir) : addDays(c, view === "week" ? 7 * dir : dir)));
+    const step = (dir) => setCursor((c) => (view === "month" ? addMonths(c, dir) : view === "year" ? addMonths(c, 12 * dir) : addDays(c, view === "week" ? 7 * dir : dir)));
     const goToday = () => { setCursor(startOfDay()); setSelectedDay(KEY(new Date())); };
     const pickDay = (key) => { setSelectedDay(key); if (view === "day") setCursor(toDate(key)); };
 
@@ -199,6 +202,10 @@ const CalendarView = () => {
                             );
                         })}
                     </div>
+                )}
+
+                {view === "year" && (
+                    <YearView year={ist(cursor).year} onPick={(key) => { setSelectedDay(key); setCursor(toDate(key)); setView("day"); }} />
                 )}
 
                 {view === "day" && (

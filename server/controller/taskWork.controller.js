@@ -95,6 +95,14 @@ const getManagerDashboard = async (req, res) => {
             .map((u) => ({ ...u, open: numbers.get(String(u._id))?.open || 0, overdue: numbers.get(String(u._id))?.overdue || 0, leads: leadsOf(u._id) }))
             .sort((a, b) => b.overdue - a.overdue || b.open - a.open || a.name.localeCompare(b.name));
 
+        // Open and late work per department (a task shared by two of its people counts for both).
+        const members = await User.find({ "memberships.department": { $in: departments.map((d) => d._id) } }).select("memberships.department").lean();
+        for (const d of departments) {
+            const rows = members.filter((u) => u.memberships.some((m) => String(m.department) === String(d._id))).map((u) => numbers.get(String(u._id)));
+            d.open = rows.reduce((n, r) => n + (r?.open || 0), 0);
+            d.overdue = rows.reduce((n, r) => n + (r?.overdue || 0), 0);
+        }
+
         res.json({ totals, employees, departments });
     } catch (error) { fail(res, error); }
 };

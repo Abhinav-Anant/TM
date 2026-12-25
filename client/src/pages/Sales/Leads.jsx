@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useContext } from 'react';
+import React, { useState, useEffect, useCallback, useContext, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import axiosInstance from '../../utils/axiosInstance';
@@ -12,6 +12,8 @@ import toast from 'react-hot-toast';
 import { DATE_TIME, formatDate, istInputToIso, isoToIstInput } from '../../utils/dates';
 import { LuPlus, LuInbox, LuX } from 'react-icons/lu';
 import { tilt } from '../../utils/tilt';
+import View3D from '../../three/View3D';
+import { leadMap } from '../../three/layouts';
 
 const Leads = () => {
   const navigate = useNavigate();
@@ -60,6 +62,9 @@ const Leads = () => {
     const timer = setTimeout(loadLeads, 250);
     return () => clearTimeout(timer);
   }, [loadLeads]);
+
+  const map3d = useMemo(() => leadMap(leads, (n) => `₹${formatRupees(n)}`), [leads]);
+  const [place, setPlace] = useState(null);
 
   // The API returns exactly the people the caller may assign a lead to.
   useEffect(() => {
@@ -151,6 +156,29 @@ const Leads = () => {
             className="field flex-1 min-w-[200px]"
           />
         </div>
+
+        {leads.length > map3d.unplaced && (
+          <div className="mt-6">
+            <View3D
+              name="leadmap" title="Lead map" scene={map3d} height={460} view={[0, 1, 0.75]}
+              hint="One pin per city, taller for more value. Amber is still open, green won, red lost. Click a pin to list its leads."
+              onPick={(p) => setPlace(p.key)}
+            >
+              {map3d.unplaced > 0 && <p className="text-xs text-dusk mt-2">{map3d.unplaced} without a state are not on the map.</p>}
+              {map3d.items.find((i) => i.id === place) && (
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {map3d.items.find((i) => i.id === place).click.leads.map((l) => (
+                    <li key={l._id}>
+                      <button type="button" className="btn btn-sm" onClick={() => navigate(`/sales/leads/${l._id}`, { viewTransition: true })}>
+                        {l.company} · ₹{formatRupees(l.value)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </View3D>
+          </div>
+        )}
 
         {leads.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mt-6">

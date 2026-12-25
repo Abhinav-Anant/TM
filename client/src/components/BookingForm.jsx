@@ -21,7 +21,8 @@ const defaultSlot = (day) => {
  * Book a resource: pick it, the time and the purpose. Shows what already holds that resource on those days,
  * so people choose a free slot instead of finding out from an error.
  */
-const BookingForm = ({ isOpen, onClose, onBooked, day }) => {
+// `resourceId`: start with this one chosen (clicked on the office plan).
+const BookingForm = ({ isOpen, onClose, onBooked, day, resourceId }) => {
   const [resources, setResources] = useState([]);
   const [form, setForm] = useState({ resource: '', start: '', end: '', purpose: '' });
   const [taken, setTaken] = useState([]);
@@ -36,10 +37,13 @@ const BookingForm = ({ isOpen, onClose, onBooked, day }) => {
         setResources(data.resources || []);
         // Keep the last choice; otherwise start on a room, the thing booked most.
         const first = data.resources.find((r) => r.type === 'Room') || data.resources[0];
-        setForm((f) => ({ ...f, resource: f.resource && data.resources.some((r) => r._id === f.resource) ? f.resource : first?._id || '' }));
+        setForm((f) => {
+          const wanted = [resourceId, f.resource].find((id) => id && data.resources.some((r) => r._id === id));
+          return { ...f, resource: wanted || first?._id || '' };
+        });
       })
       .catch(() => toast.error('Could not load resources'));
-  }, [isOpen, day]);
+  }, [isOpen, day, resourceId]);
 
   const resource = resources.find((r) => r._id === form.resource);
   // Admins and the resource's own approver are confirmed at once.

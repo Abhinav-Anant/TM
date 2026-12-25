@@ -1,9 +1,11 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { LuArrowLeft } from 'react-icons/lu';
 import DashboardLayout from '../../components/layouts/DashboardLayout';
 import FlowCanvas, { autoLayout } from '../../components/FlowCanvas';
+import View3D from '../../three/View3D';
+import { processFlow } from '../../three/layouts';
 import Modal from '../../components/layouts/Modal';
 import axiosInstance from '../../utils/axiosInstance';
 import { API_PATHS } from '../../utils/apiPaths';
@@ -41,7 +43,11 @@ const ProcessRun = () => {
     }
   };
 
-  const drawn = run && (run.steps.every((s) => !s.position?.x && !s.position?.y) ? autoLayout(run.steps) : run.steps);
+  const drawn = useMemo(
+    () => run && (run.steps.every((s) => !s.position?.x && !s.position?.y) ? autoLayout(run.steps) : run.steps),
+    [run],
+  );
+  const flow3d = useMemo(() => processFlow(drawn || []), [drawn]);
   const [chip, chipLabel] = RUN_CHIP[run?.status] || RUN_CHIP.running;
 
   return (
@@ -61,6 +67,14 @@ const ProcessRun = () => {
                 <span className={`chip ${chip}`}>{chipLabel}</span>
                 {run.canCancel && <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirming(true)}>Cancel process</button>}
               </div>
+            </div>
+
+            <div className="mt-4">
+              <View3D
+                name="process" title="Progress in 3D" scene={flow3d} height={340} view={[0.15, 0.85, 1]}
+                hint="The glowing block is waiting now; red means it is late. Click a block to see that step."
+                onPick={(key) => setSelected(key)}
+              />
             </div>
 
             <div className="mt-4">
