@@ -9,6 +9,8 @@ const { OPEN, STATUSES, PRIORITIES, PRIORITY_ORDER } = require('../utils/taskSta
 const { logActivity, logStatusChange } = require('../utils/activity.js');
 const { normalizeTags, openBlockers, waitingForByTask } = require('../utils/taskLinks.js');
 const Project = require('../model/project.model.js');
+const gate = require('../utils/processGate.js');
+const { advance } = require('../utils/processEngine.js');
 const Department = require('../model/department.model.js');
 const { canViewProject } = require('../utils/projectScope.js');
 const { resolveOwnUploads, dropUnreferenced, fileUrl } = require('./file.controller.js');
@@ -131,10 +133,10 @@ const completionWatchers = async (task) => {
 const REQUESTABLE_STATUSES = ["To Do", "In Progress", "Blocked", "Completed", "Cancelled"];
 
 /** Whoever can sign off this task: its creator and the assignees' heads. */
-const reviewersOf = async (task) => [
+const reviewersOf = async (task) => (task.flow?.run ? [...(task.flow.approvers || [])] : [
     ...(task.createdBy || []),
     ...await departmentHeadsOf(task.assignedTo),
-];
+]);
 
 /** Ticks everything and stamps completion. Every path into Completed goes through here. */
 const markCompleted = (task) => {
@@ -206,6 +208,8 @@ const afterStatusChange = async (task, previousStatus, actor, { approved = false
 
     if (task.status === "Completed") {
         await spawnNext(task);
+        // Hands the process on to its next step. A failure here is repaired by the reminder scan.
+        if (task.flow?.run) await advance(task.flow.run).catch((error) => console.error("Process hand-off failed:", error.message));
         const everyone = await completionWatchers(task);
         const assignees = new Set((task.assignedTo || []).map(String));
         // An approval is news of its own to the people who did the work; the rest still get "completed".
@@ -715,6 +719,7 @@ const updateTask = async (req, res) => {
                 needsReview: task.requiresReview && !await canReview(req.user, task),
                 wasCompleted: statusBeforeEdit === "Completed",
             });
+            gate.holdStatus(task, statusBeforeEdit);
             logStatusChange(task, statusBeforeEdit, req.user);
         }
         task.attachments = body.attachments || task.attachments;
@@ -723,8 +728,9 @@ const updateTask = async (req, res) => {
         if ("startDate" in body) task.startDate = body.startDate || null;
         if ("tags" in body) task.tags = normalizeTags(body.tags);
 
-        if (typeof body.requiresReview === "boolean") task.requiresReview = body.requiresReview;
-        if (body.recurrence !== undefined) {
+        // A process step takes its sign-off from the approval rules and never repeats.
+        if (typeof body.requiresReview === "boolean" && !gate.isStep(task)) task.requiresReview = body.requiresReview;
+        if (body.recurrence !== undefined && !gate.isStep(task)) {
             if (!RECURRENCES.includes(body.recurrence)) {
                 return res.status(400).json({ message: `recurrence must be one of ${RECURRENCES.join(", ")}` });
             }
@@ -891,6 +897,7 @@ const updateTaskCheckList = async (req, res) => {
             needsReview: task.requiresReview && !await canReview(req.user, task),
             wasCompleted: previousStatus === "Completed",
         });
+        gate.holdStatus(task, previousStatus);
         if (task.status !== previousStatus && !["To Do", "Blocked", "Cancelled"].includes(task.status)) {
             const blockers = await openBlockers(task);
             if (blockers.length) {
@@ -936,6 +943,10 @@ const updateTaskStatus = async (req, res) => {
                 return res.status(409).json({ message: `Blocked: waiting for ${blockers.map((b) => b.title).join(", ")}` });
             }
         }
+
+        const refused = gate.refuseStatus(task, wanted)
+            || (wanted === "Completed" && !["Completed", "In Review"].includes(task.status) ? await gate.submitStep(task) : null);
+        if (refused) return res.status(409).json({ message: refused });
 
         const previousStatus = task.status;
 
@@ -1126,6 +1137,9 @@ const deleteTask = async (req, res) => {
         if (!task) {
             return res.status(404).json({ message: "Task not found" });
         }
+
+        const refused = await gate.refuseDelete(task);
+        if (refused) return res.status(409).json({ message: refused });
 
         await task.deleteOne();
         // Its messages go with it: nobody can open the task any more, so a pending one could never be read in context.

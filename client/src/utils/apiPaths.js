@@ -90,6 +90,15 @@ export const API_PATHS = {
         CHAT: "/api/ai/chat",                              // POST { question, history, path }
         SETTINGS: "/api/ai/settings",                      // GET / PUT - admin
     },
+    PROCESSES: {
+        TEMPLATES: "/api/processes/templates",             // GET; POST admin
+        TEMPLATE: (id) => `/api/processes/templates/${id}`, // GET; PUT / DELETE admin
+        START: (id) => `/api/processes/templates/${id}/start`, // { title, department }
+        RUNS: "/api/processes/runs",                       // GET ?status=
+        RUN: (id) => `/api/processes/runs/${id}`,
+        CANCEL: (id) => `/api/processes/runs/${id}/cancel`,
+        STEP: (taskId) => `/api/processes/steps/${taskId}`, // GET the step form; PUT { values }
+    },
     SEARCH: "/api/search",                                 // ?q= tasks, projects, people, departments
     CALENDAR: "/api/calendar",                             // ?start=&end= tasks, project deadlines, projected repeats
     SAVED_FILTERS: {

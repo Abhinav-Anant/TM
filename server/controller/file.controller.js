@@ -5,6 +5,7 @@ const User = require('../model/user.model.js');
 const Task = require('../model/task.model.js');
 const Lead = require('../model/lead.model.js');
 const Expense = require('../model/expense.model.js');
+const ProcessRun = require('../model/processRun.model.js');
 const storage = require('../storage/index.js');
 const { canAccessTask, scopeFor } = require('../utils/scope.js');
 const { logActivity } = require('../utils/activity.js');
@@ -126,6 +127,12 @@ const canReadFile = async (user, file) => {
     if (headed.length && await Expense.exists({ receipts: fileUrl(file), department: { $in: headed } })) return true;
 
     const url = fileUrl(file);
+    // A photo or document on a process step form: whoever can open any task of that process.
+    for (const run of await ProcessRun.find({ 'steps.files': url }).select('_id')) {
+        for (const task of await Task.find({ 'flow.run': run._id }).select('assignedTo flow')) {
+            if (await canAccessTask(user, task)) return true;
+        }
+    }
     const tasks = await Task.find({ $or: [{ attachments: url }, { 'comments.attachments.url': url }] }).select('assignedTo');
     for (const task of tasks) {
         if (await canAccessTask(user, task)) return true;

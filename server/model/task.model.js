@@ -42,6 +42,14 @@ const commentSchema = new mongoose.Schema({
     timestamps: true
 });
 
+// Set when the task is one step of a running process (utils/processEngine.js).
+const flowSchema = new mongoose.Schema({
+    run: { type: mongoose.Schema.Types.ObjectId, ref: "ProcessRun", required: true },
+    step: { type: String, required: true },
+    // Who the approval rules picked when it was handed in.
+    approvers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+}, { _id: false });
+
 const taskSchema = new mongoose.Schema({
     title: { type: String, required: true }, 
     description: { type: String },
@@ -98,6 +106,7 @@ const taskSchema = new mongoose.Schema({
     // Set when this task is a sales follow-up. The only link between the task
     // system and the pipeline - they share a database, so there is nothing to sync.
     lead: { type: mongoose.Schema.Types.ObjectId, ref: "Lead", default: null, index: true },
+    flow: { type: flowSchema, default: undefined },
 },
 {
     timestamps: true 
@@ -114,6 +123,7 @@ taskSchema.index({ project: 1, status: 1 });
 taskSchema.index({ department: 1 });
 taskSchema.index({ watchers: 1 });
 taskSchema.index({ blockedBy: 1 });
+taskSchema.index({ 'flow.run': 1 }, { sparse: true });
 
 const Task = mongoose.model("Task", taskSchema);
 

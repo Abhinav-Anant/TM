@@ -58,6 +58,8 @@ const canAccessTask = async (user, task) => {
 
     const assignees = (task.assignedTo || []).map(idStr);
     if (assignees.includes(idStr(user._id))) return true;
+    // Asked to approve a process step: they have to be able to read what they are approving.
+    if ((task.flow?.approvers || []).map(idStr).includes(idStr(user._id))) return true;
 
     const led = headedDepartmentIds(user);
     if (!led.length) return false;
@@ -100,6 +102,8 @@ const departmentHeadsOf = async (userIds) => {
 const canReview = async (user, task) => {
     if (user.role === "admin") return true;
     const me = idStr(user._id);
+    // A process step is signed off by whoever its approval rules picked, not by creator or head.
+    if (task.flow?.run) return (task.flow.approvers || []).map(idStr).includes(me);
     if ((task.createdBy || []).map(idStr).includes(me)) return true;
 
     const others = (task.assignedTo || []).map(idStr).filter((id) => id !== me);
